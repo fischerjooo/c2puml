@@ -40,6 +40,10 @@ assert result.model.files["pump.c"].includes == {"pump.h"}
 assert result.single() == result.diagrams["pump.puml"]
 ```
 
+Reusing a project keeps compiled inline templates while their source is
+unchanged. Each call uses fresh data and current variables. Templates
+loaded from files, including their partials, are read again on each run.
+
 Supply unique basenames. File filters apply before duplicate detection.
 `Result.single()` raises `ValueError` unless one diagram was generated. For
 more than one, iterate over `result.diagrams.items()`. To inspect a source
@@ -85,8 +89,9 @@ Automatic mode stays serial in interactive sessions, nested workers and
 multithreaded hosts. The in-memory `render_sources()` API always stays in
 the calling process. Explicit roots apply
 after renaming. Passing `roots=["api/*.h", "driver.h"]` requires each
-pattern to match. Selecting a new root for `run("generate")` rebuilds the
-include graph from the saved model without reapplying transformations.
+pattern to match. When you select roots or supply include settings,
+`run("generate")` rebuilds the include graph from the saved model without
+reapplying transformations. Otherwise it keeps the saved relationships.
 
 | Call | What it does |
 | --- | --- |
@@ -103,6 +108,22 @@ pipeline after changing inputs or build definitions. Keep model directories
 separate across profiles to avoid reusing a model from a different build.
 
 ## Work with individual stages
+
+To inspect several sources without generating diagrams, pass a mapping of
+logical paths to C text. Both parser methods apply file filters and build
+definitions before resolving types. They preserve the original C names.
+
+```python
+from c2puml import Config, Parser
+
+config = Config(defines={"MOTOR": 1})
+model = Parser().parse_sources({
+    "api/motor.h": "#if MOTOR\nvoid start(void);\n#endif",
+    "src/motor.c": '#include "motor.h"\nvoid start(void) {}',
+}, config=config)
+assert model.files["motor.h"].functions[0].is_declaration
+assert model.files["motor.c"].includes == {"motor.h"}
+```
 
 - `Parser.parse_model` reads each file, resolves type references across the
   project and runs `ModelVerifier`. For stricter checks, inspect the
@@ -170,6 +191,12 @@ saved models if an earlier run collapsed a pointer, array or callback
 typedef into its target record. A nested anonymous field receives an
 owner-qualified name. A self-reference such as `struct Node *next` refers
 to the tag without expanding the record again.
+
+For `typedef struct Impl { int id; } Device;`, a field of type
+`struct Impl *` links to `Device`, even if a separate typedef is called
+`Impl`. When several files define the same tag, a local definition wins.
+Otherwise the parser follows the includes in the model. If multiple
+definitions are reachable, it omits the ambiguous link.
 
 ### Limits
 

@@ -4,21 +4,18 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Optional
 
+from ..config import Config
 from ..models import FileModel, ProjectModel
 from ..utils import read_source
 from .declarations import extract_declarations
 from .preprocessor import ConditionalError, PreprocessorManager
 from .verifier import ModelVerifier
 from .workers import Source, parse_files
-
-if TYPE_CHECKING:
-    from ..config import Config
-
 
 _EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hxx"}
 _logger = logging.getLogger(__name__)
@@ -28,17 +25,21 @@ class DuplicateFilenameError(RuntimeError):
     """Two distinct source files cannot share a model key."""
 
 
-def _add_file(files, file):
-    previous = files.setdefault(file.name, file)
-    if previous.file_path != file.file_path:
-        raise DuplicateFilenameError(
-            f"Duplicate filename detected: '{file.name}' from '{file.file_path}' "
-            f"and '{previous.file_path}'. Use file_filters to select one relative path."
-        )
-
-
-def finalize_model(model: ProjectModel) -> ProjectModel:
-    """Resolve references and normalize mappings before exposing the model."""
+def _assemble(
+    name: str, folder: str, files: Iterable[FileModel], *, sort: bool = True
+) -> ProjectModel:
+    """Collect translation units and resolve references once across the project."""
+    model = ProjectModel(name, folder)
+    for file in files:
+        previous = model.files.get(file.name)
+        if previous is not None:
+            raise DuplicateFilenameError(
+                f"Duplicate filename detected: {file.name!r} from {previous.file_path!r} "
+                f"and {file.file_path!r}. Use file_filters to select one relative path."
+            )
+        model.files[file.name] = file
+    if sort:
+        model.files = dict(sorted(model.files.items()))
     model.update_uses_fields()
     for file in model.files.values():
         # Match the order of dictionary keys in a saved and reloaded model.
@@ -68,17 +69,15 @@ class CParser:
         self,
         source_folder: str,
         recursive_search: bool = True,
-        config: Config | None = None,
+        config: Optional[Config] = None,
     ) -> ProjectModel:
         """Read a single folder and resolve references across its files."""
         root = self._folder(source_folder)
-        model = ProjectModel(root.name or "project", str(root))
-        for file in self._parse_folders([root], recursive_search, config):
-            _add_file(model.files, file)
-        return finalize_model(model)
+        files = self._parse_folders([root], recursive_search, config)
+        return _assemble(root.name or "project", str(root), files, sort=False)
 
     @staticmethod
-    def _folder(source):
+    def _folder(source: str) -> Path:
         if not isinstance(source, str) or not source.strip():
             raise ValueError("Source folder must be a non-empty string")
         root = Path(source).resolve()
@@ -89,7 +88,7 @@ class CParser:
         return root
 
     def _parse_folders(
-        self, roots: list[Path], recursive: bool, config: Config | None
+        self, roots: list[Path], recursive: bool, config: Optional[Config]
     ) -> Iterator[FileModel]:
         """Read each selected path once and preserve discovery order across workers."""
 
@@ -97,7 +96,7 @@ class CParser:
             seen: set[str] = set()
             for root in roots:
                 for path, relative in self._find_c_files(root, recursive):
-                    if config is not None and not config._should_include_file(relative):
+                    if config is not None and not config.includes_file(relative):
                         continue
                     if len(roots) > 1:
                         if path in seen:
@@ -197,7 +196,7 @@ class Parser:
         source_folders: list[str],
         output_file: str = "model.json",
         recursive_search: bool = True,
-        config: Config | None = None,
+        config: Optional[Config] = None,
     ) -> str:
         model = self.parse_model(source_folders, recursive_search, config)
         try:
@@ -210,7 +209,7 @@ class Parser:
         self,
         source_folders: list[str],
         recursive_search: bool = True,
-        config: Config | None = None,
+        config: Optional[Config] = None,
     ) -> ProjectModel:
         """Resolve types across all source folders before verifying the model."""
         if not isinstance(source_folders, list):
@@ -222,7 +221,6 @@ class Parser:
         if not all(folder.strip() for folder in source_folders):
             raise ValueError("Source folders cannot be empty or whitespace")
 
-        files: dict[str, FileModel] = {}
         errors = []
         roots = []
         for folder in source_folders:
@@ -245,14 +243,36 @@ class Parser:
                 "\n".join(errors),
             )
 
-        for file in self.c_parser._parse_folders(roots, recursive_search, config):
-            _add_file(files, file)
-        model = ProjectModel(
-            getattr(config, "project_name", "C_Project"),
-            ",".join(source_folders),
-            dict(sorted(files.items())),
-        )
+        files = self.c_parser._parse_folders(roots, recursive_search, config)
+        name = config.project_name if config else "C_Project"
+        model = _assemble(name, ",".join(source_folders), files)
         _logger.info(
-            "Parsed %d files in %d source folders", len(files), len(source_folders)
+            "Parsed %d files in %d source folders",
+            len(model.files),
+            len(source_folders),
         )
-        return finalize_model(model)
+        return model
+
+    def parse_sources(
+        self, sources: Mapping[str, str], config: Optional[Config] = None
+    ) -> ProjectModel:
+        """Parse logical paths and C text into a raw model without file I/O.
+
+        File filters and build definitions apply before type resolution.
+        Transformations and rendering remain separate, as in parse_model().
+        """
+        if not isinstance(sources, Mapping):
+            raise TypeError(
+                "sources must map filenames to C text. Use convert() for a single string."
+            )
+
+        def files() -> Iterator[FileModel]:
+            defines = config.defines if config else None
+            for path, text in sources.items():
+                if not isinstance(path, str):
+                    raise TypeError("Source filenames must be strings")
+                path = path.replace("\\", "/")
+                if config is None or config.includes_file(path):
+                    yield self.c_parser.parse_source(text, path, defines=defines)
+
+        return _assemble(config.project_name if config else "C_Project", ".", files())

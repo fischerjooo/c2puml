@@ -7,9 +7,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from fnmatch import translate
 from pathlib import Path
-from typing import Any, TypeVar, Union
+from typing import TYPE_CHECKING, Any, TypeVar, Union
 
 from ..models import FileModel
+
+if TYPE_CHECKING:
+    from jinja2 import BaseLoader, Environment, Template
 
 KINDS = ("source", "header", "struct", "enum", "alias", "union")
 SECTIONS = {"macros": "Macros", "globals": "Global Variables", "functions": "Functions"}
@@ -55,6 +58,16 @@ def select_roots(
     files: Iterable[_File], patterns: list[str], *, strict: bool = False
 ) -> list[_File]:
     """Match literal names in constant time per file. Compile only wildcard patterns."""
+    # A leading star followed by literal text is a suffix test. This covers
+    # the default source and header selectors without per-file regexes.
+    if not strict and all(re.fullmatch(r"\*[^*?\[]*", p) for p in patterns):
+        suffixes = tuple(p[1:] for p in patterns)
+        return [
+            file
+            for file in files
+            if file.name.endswith(suffixes) or relative_path(file).endswith(suffixes)
+        ]
+
     globs = {
         p: re.compile(translate(p)).match
         for p in patterns
@@ -65,13 +78,20 @@ def select_roots(
     selected = []
     for file in files:
         path = relative_path(file)
-        matches = names.intersection((file.name, path))
+        matched = file.name in names
+        if matched and strict:
+            missing.discard(file.name)
+        if path in names:
+            matched = True
+            missing.discard(path)
         for pattern, match in globs.items():
             if match(file.name) or (file.name != path and match(path)):
-                matches.add(pattern)
-        if matches:
+                matched = True
+                if not strict:
+                    break
+                missing.discard(pattern)
+        if matched:
             selected.append(file)
-            missing.difference_update(matches)
     if strict and missing:
         raise ValueError(
             f"No file matches {', '.join(sorted(missing))} in render.roots. "
@@ -167,58 +187,85 @@ class RenderOptions:
         return options
 
 
-class Templates:
-    """Compile snippets once per run. Default diagrams do not need a Jinja import."""
+def _template_loader(directory: Path, inputs: set[Path]) -> BaseLoader:
+    """Track every file Jinja opens, including nested layout includes."""
+    from jinja2 import FileSystemLoader, TemplateError
+    from jinja2.loaders import split_template_path
 
-    def __init__(self, options: RenderOptions, directory: Path):
+    class TrackingLoader(FileSystemLoader):
+        def get_source(self, environment: Environment, template: str):
+            # Jinja rejects ".." but follows symlinks in the template directory.
+            target = directory.joinpath(*split_template_path(template)).resolve()
+            if not target.is_relative_to(directory):
+                raise TemplateError(f"Include outside template directory: {template}")
+            source = super().get_source(environment, template)
+            inputs.add(target)
+            return source
+
+    return TrackingLoader(str(directory))
+
+
+class Templates:
+    """Keep live inputs and variables separate from reusable inline templates."""
+
+    def __init__(
+        self,
+        options: RenderOptions,
+        directory: Path,
+        *,
+        previous: Templates | None = None,
+    ) -> None:
         self.inputs: set[Path] = set()
-        self.compiled = {}
+        self.compiled: dict[str, Template] = {}
+        self.template_error: type[Exception]
         self.variables = options.variables
         sources = {f"format.{k}": v for k, v in options.format.items()}
         for name in ("header", "footer", "filename", "inline"):
             if getattr(options, name):
                 sources[name] = getattr(options, name)
-        if not sources and not options.template:
-            return
+        # Literal hooks include empty strings, which deliberately hide members.
+        # Normalize newlines just as Jinja does with keep_trailing_newline.
+        self._literals = {
+            key: text.replace("\r\n", "\n").replace("\r", "\n")
+            for key, text in sources.items()
+            if not any(marker in text for marker in ("{{", "{%", "{#"))
+        }
+        self._sources = None if options.template else sources
+        self.template_name = options.template or "inline"
+        if not options.template:
+            if len(self._literals) == len(sources):
+                return
+            # A file loader owns its input tracking and may observe changed
+            # includes. Only reuse snippets compiled without a loader.
+            if previous is not None and previous._sources == sources:
+                self.compiled = previous.compiled.copy()
+                self.template_error = previous.template_error
+                return
 
-        from jinja2 import FileSystemLoader, StrictUndefined, TemplateError
-        from jinja2.loaders import split_template_path
+        from jinja2 import StrictUndefined, TemplateError
         from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-        inputs = self.inputs
-        path = (directory / options.template).resolve()
-
-        class TrackingLoader(FileSystemLoader):
-            def get_source(self, environment, template):
-                # Jinja rejects ".." but follows symlinks in the template directory.
-                target = path.parent.joinpath(*split_template_path(template)).resolve()
-                if not target.is_relative_to(path.parent):
-                    raise TemplateError(
-                        f"Include outside template directory: {template}"
-                    )
-                source, filename, fresh = super().get_source(environment, template)
-                inputs.add(target)
-                return source, filename, fresh
-
+        path = (directory / options.template).resolve() if options.template else None
         self.template_error = TemplateError
-        self.template_name = options.template or "inline"
         env = ImmutableSandboxedEnvironment(
             undefined=StrictUndefined,
             keep_trailing_newline=True,
             trim_blocks=True,
             lstrip_blocks=True,
             autoescape=False,
-            loader=TrackingLoader(str(path.parent)) if options.template else None,
+            loader=_template_loader(path.parent, self.inputs) if path else None,
         )
         env.filters.update(puml_id=identifier, puml_quote=quoted)
         try:
             for name, source in sources.items():
+                if name in self._literals:
+                    continue
                 template = env.from_string(source)
                 # Globals are fixed here. Flatten Jinja's ChainMap once instead
                 # of traversing it for each member in every diagram.
                 template.globals = dict(template.globals)
                 self.compiled[name] = template
-            if options.template:
+            if path:
                 name = str(path)
                 self.compiled["inline"] = env.get_template(path.name)
         except TemplateError as exc:
@@ -228,7 +275,7 @@ class Templates:
     def render(self, key: str, context: dict, default: str = "", **kwargs) -> str:
         template = self.compiled.get(key)
         if template is None:
-            return default
+            return self._literals.get(key, default)
         try:
             return template.render(
                 context, variables=self.variables, default=default, **kwargs

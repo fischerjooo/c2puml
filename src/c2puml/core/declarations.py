@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from tree_sitter import Node
 
 from ..models import Alias, Enum, EnumValue, Field, FileModel, Function, Struct, Union
-from .c_grammar import parse, translation_unit
+from .c_grammar import SourceMap, parse, translation_unit
 from .parse_utils import (
     clean_value_string,
     fix_array_bracket_spacing,
@@ -81,10 +81,10 @@ class Declarator:
 class Declarations:
     """One translation unit. No typedefs or synthetic names escape its scope."""
 
-    def __init__(self, model: FileModel, root: Node, spellings: dict[int, str]) -> None:
+    def __init__(self, model: FileModel, root: Node, source_map: SourceMap) -> None:
         self.root = root
         self.model = model
-        self.spellings = spellings
+        self.source, self.spellings = source_map
         self.origin = 0
         self.typedefs: set[str] = set()
         self.signatures: dict[bytes, tuple[tuple[str, str], ...]] = {}
@@ -341,15 +341,13 @@ class Declarations:
         params = decl.operators[0].child_by_field_name("parameters")
         if not params:
             return []
-        # Generated headers often repeat a small set of signatures. Reuse
-        # only context-free spellings, and never share mutable model fields.
+        # Different type macros can become identical grammar tokens. Key on
+        # original spellings, with offsets adjusted for reparsed statements.
         key = None
-        if (
-            not self.spellings
-            and not params.has_error
-            and params.end_byte - params.start_byte <= 1024
-        ):
-            text = params.text
+        if not params.has_error and params.end_byte - params.start_byte <= 1024:
+            text = self.source[
+                self.origin + params.start_byte : self.origin + params.end_byte
+            ]
             if text and b"{" not in text:
                 key = text
                 # Old-style definitions bind names outside the parameter list.
@@ -476,5 +474,5 @@ class Declarations:
 
 
 def extract_declarations(source: str, model: FileModel) -> None:
-    root, spellings = translation_unit(source.encode())
-    Declarations(model, root, spellings).visit(root)
+    root, source_map = translation_unit(source.encode())
+    Declarations(model, root, source_map).visit(root)

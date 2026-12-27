@@ -43,8 +43,18 @@ print(result.diagrams["motor.puml"])
 ```
 
 To read a directory, call `Project.load(sources="src").run()`. Pass
-`write=True` to `run` to save the model and diagrams. The
-[Python guide](https://github.com/fischerjooo/c2puml/blob/main/docs/specification.md)
+`write=True` to `run` to save the model and diagrams. Reuse a `Project`
+when rendering many inputs with the same inline templates. For just the
+raw declarations and type references, use the parser directly.
+
+```python
+from c2puml import Parser
+
+model = Parser().parse_sources({"motor.h": "void start(void);"})
+assert model.files["motor.h"].functions[0].name == "start"
+```
+
+The [Python guide](https://github.com/fischerjooo/c2puml/blob/main/docs/specification.md)
 covers working with individual stages and handling errors.
 
 ## From the command line
