@@ -8,6 +8,7 @@ Use the command line in a build, or call the Python library from your own tools.
 [![PyPI](https://img.shields.io/pypi/v/c2puml?color=404fdd)](https://pypi.org/project/c2puml/)
 [![Python versions](https://img.shields.io/pypi/pyversions/c2puml)](https://pypi.org/project/c2puml/)
 
+**[Open c2puml Studio](https://fischerjooo.github.io/c2puml/playground/)** ·
 [Documentation](https://fischerjooo.github.io/c2puml/) ·
 [CLI and configuration](https://fischerjooo.github.io/c2puml/configuration.html) ·
 [Python API](https://fischerjooo.github.io/c2puml/specification.html) ·
@@ -20,6 +21,15 @@ Use the command line in a build, or call the Python library from your own tools.
 This diagram comes from [one C header](https://github.com/fischerjooo/c2puml/blob/main/examples/controller/telemetry/packet.h).
 Switch off `WITH_TIME` to drop the timestamp field from the record.
 [Compare the builds](https://fischerjooo.github.io/c2puml/examples.html#compare-two-build-variants).
+
+## Try it in your browser
+
+[Run an editable example](https://fischerjooo.github.io/c2puml/playground/)
+or start an empty project. Add C files, headers, YAML and Jinja templates at
+any time by dropping files, a folder or a ZIP into Studio. The released Python
+package and PlantUML run in your browser. Download the diagram or save the
+project as a ZIP before clearing browser storage.
+[Studio guide and limits](https://github.com/fischerjooo/c2puml/blob/main/studio/README.md).
 
 ## Install
 

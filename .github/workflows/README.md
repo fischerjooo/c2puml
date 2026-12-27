@@ -6,8 +6,8 @@ All Actions dependencies use commit hashes. Dependabot checks them monthly.
 | Workflow | Trigger | Result |
 | --- | --- | --- |
 | [00. Test](00-test.yml) | Pull request to main or master, manual run, or workflow 01 | Linux tests on every Python version from 3.9 through 3.14, Windows tests on 3.12, package checks and workflow 02 |
-| [01. Test and coverage](01-test-and-coverage.yml) | Push to main or master, or manual run | Runs 00 and calls 03 only after success on the default branch |
-| [02. Diagrams](02-puml-to-png.yml) | Workflow 00 or manual run | Checks 4,281 C declarators against GCC, checks both telemetry builds, renders the gallery and validates the documentation site |
+| [01. Test and coverage](01-test-and-coverage.yml) | Push to main or master, successful workflow 11, or manual run | Runs 00 and calls 03 only after success on the default branch |
+| [02. Diagrams](02-puml-to-png.yml) | Workflow 00 or manual run | Checks 4,281 C declarators against GCC, checks both telemetry builds, renders the gallery, validates the guides and tests Studio in Chromium |
 | [03. Pages](03-deploy-website.yml) | Called by 01 | Publishes the gallery and reports from the same run to the github-pages environment |
 | [10. Release](10-release.yml) | Manual run on main | Builds and tests the distribution, updates the release branch and tag, and attaches the tested packages to a GitHub release |
 | [11. Publish to PyPI](11-pypi.yml) | Manual run on main | Verifies the selected release and uploads those packages to PyPI |
@@ -16,7 +16,12 @@ All Actions dependencies use commit hashes. Dependabot checks them monthly.
 
 Open the **00. Test** run and download **diagrams**. Extract the archive and open
 `diagram_index.html` to compare the generated images and PlantUML text.
-The **guides** artifact contains the HTML pages built from the same commit.
+The **guides** artifact contains the documentation and the tested
+[Studio playground](../../studio/README.md). Serve it over HTTP to run
+the WebAssembly modules. Studio builds with the latest stable PyPI wheel
+verified against the corresponding release tag. Workflow **01** refreshes
+the site after workflow **11** succeeds. Rerun **01** manually to refresh
+the playground if the package index was still updating during deployment.
 Place the unpacked diagrams under `artifacts/output_example/` beside `index.html`
 to preview the site locally. The **reports-Linux-3.12** artifact includes `test_reports/test_summary.html`,
 JUnit XML, `coverage/htmlcov/index.html` and coverage XML. Reports expire

@@ -37,6 +37,9 @@ jobs:
           for page in index configuration specification puml_template examples ci; do
             test -s "site/$page.html"
           done
+          test -s site/playground/index.html
+          test -s site/playground/runtime/worker.js
+          test -s site/playground/app.js
           test -s site/artifacts/test_reports/test_summary.html
           test -s site/artifacts/coverage/htmlcov/index.html
           test -s site/artifacts/output_example/diagram_index.html

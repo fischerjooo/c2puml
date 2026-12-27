@@ -1,0 +1,143 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+
+const text = (path) =>
+  readFile(new URL("../../" + path, import.meta.url), "utf8");
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("./");
+  await page.evaluate(() => {
+    const worker = new Worker("runtime/worker.js", { type: "module" });
+    let count = 0;
+    window.generateProject = (snapshot) =>
+      new Promise((resolve, reject) => {
+        const id = ++count;
+        worker.onerror = (error) => reject(new Error(error.message));
+        worker.onmessage = ({ data }) => {
+          if (data.id !== id) reject(new Error("Mismatched generation"));
+          else resolve(data);
+        };
+        worker.postMessage({ ...snapshot, id });
+      });
+  });
+});
+
+const generate = (page, request) =>
+  page.evaluate((snapshot) => window.generateProject(snapshot), request);
+
+test("browser wheel matches every native CLI golden byte for byte", async ({
+  page,
+}) => {
+  const files = {};
+  for (const path of [
+    "src/pump.c",
+    "src/pump.h",
+    "src/monitor.c",
+    "c2puml.yaml",
+    "architecture.puml.j2",
+    "telemetry/packet.h",
+    "telemetry.yaml",
+  ]) {
+    files[path] = await text("examples/controller/" + path);
+  }
+  for (const [config, profile, name] of [
+    ["c2puml.yaml", "api", "pump-api.puml"],
+    ["c2puml.yaml", "architecture", "system.puml"],
+    ["telemetry.yaml", "", "packet.puml"],
+    ["telemetry.yaml", "timestamped", "packet-time.puml"],
+  ]) {
+    const output = await generate(page, { files, config, profile });
+    expect(output.error).toBeUndefined();
+    expect(output.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(output.diagrams).toEqual({
+      [name]: await text("tests/golden/" + name),
+    });
+    expect(output.diagnostics).toEqual([]);
+  }
+});
+
+test("reports editable diagnostics then recovers in the same worker", async ({
+  page,
+}) => {
+  const config = "c2puml.yaml";
+  const template = "style.j2";
+  const source = { "motor.h": "typedef struct { int speed; } Motor;" };
+  const broken = await generate(page, {
+    files: { "motor.h": "int valid;\ntypedef struct { int speed;" },
+  });
+  expect(broken.diagnostics).toContainEqual(
+    expect.objectContaining({ severity: "warning", path: "motor.h", line: 2 }),
+  );
+  const unresolved = await generate(page, {
+    files: { "motor.c": '#include <stdio.h>\n#include "missing.h"\n' },
+  });
+  expect(unresolved.diagnostics).toEqual([
+    {
+      severity: "warning",
+      path: "motor.c",
+      line: 2,
+      message: "Unresolved include: missing.h",
+    },
+  ]);
+  const yaml = await generate(page, {
+    files: { ...source, [config]: "source_folders: [.]\nrender: ]" },
+    config,
+  });
+  expect(yaml.diagnostics[0]).toMatchObject({
+    severity: "error",
+    path: config,
+    line: 2,
+  });
+  const jinja = await generate(page, {
+    files: { ...source, [template]: "@startuml\n{{ bad %}" },
+    template,
+  });
+  expect(jinja.diagnostics[0]).toMatchObject({
+    severity: "error",
+    path: template,
+    line: 2,
+  });
+  const fixed = await generate(page, {
+    files: { ...source, [template]: "{{ default }}" },
+    template,
+  });
+  expect(fixed.diagnostics).toEqual([]);
+  expect(fixed.roots).toEqual(["*"]);
+  expect(fixed.diagrams["motor.puml"]).toContain("int speed");
+});
+
+test("preserves UTF-8 positions and isolates virtual projects", async ({
+  page,
+  context,
+}) => {
+  const requests = [];
+  context.on("request", (request) => requests.push(request.url()));
+  const config = "c2puml.yaml";
+  for (const yaml of [
+    "source_folders: [/tmp]",
+    "extends: ../base.yaml",
+    "source_folders: [.]\nrender: {template: ../outside.j2}",
+  ]) {
+    const result = await generate(page, {
+      files: { [config]: yaml, "bad.h": "int stale;" },
+      config,
+    });
+    expect(result.error).toContain("Outside the project");
+  }
+  const output = await generate(page, {
+    files: {
+      "core.h":
+        "/* température 🌡️ */ typedef struct { _Atomic(int) level; void (*callback)(int); } Gauge;",
+      "yaml.py": "raise RuntimeError('imported a project file')",
+      "config.json": '{"source_folders":["."],"jobs":4}',
+    },
+    config: "config.json",
+  });
+  expect(output.error).toBeUndefined();
+  expect(Object.keys(output.model.files)).toEqual(["core.h"]);
+  expect(output.diagrams["core.puml"]).toContain("_Atomic(int) level");
+  expect(output.diagrams["core.puml"]).toContain("(*callback)");
+  expect(
+    requests.every((url) => new URL(url).origin === new URL(page.url()).origin),
+  ).toBe(true);
+});
