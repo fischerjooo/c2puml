@@ -81,7 +81,8 @@ class Declarator:
 class Declarations:
     """One translation unit. No typedefs or synthetic names escape its scope."""
 
-    def __init__(self, model: FileModel, spellings: dict[int, str]):
+    def __init__(self, model: FileModel, root: Node, spellings: dict[int, str]) -> None:
+        self.root = root
         self.model = model
         self.spellings = spellings
         self.typedefs: set[str] = set()
@@ -168,6 +169,24 @@ class Declarations:
                 result.append(self.spellings.get(part.start_byte) or _text(part))
         return " ".join(result)
 
+    def anonymous_name(self, base: str, suffix: str = "") -> str:
+        """Reserve explicit type names before assigning the first synthetic name."""
+        if not self.names:
+            stack = [self.root]
+            while stack:
+                node = stack.pop()
+                if node.type in {"type_identifier", "primitive_type"}:
+                    self.names.add(_text(node))
+                elif node.type not in {"compound_statement", "initializer_list"}:
+                    stack.extend(node.named_children)
+        index = 1
+        name = base + suffix
+        while name in self.names:
+            index += 1
+            name = f"{base}_{index}{suffix}"
+        self.names.add(name)
+        return name
+
     def record(
         self, spec: Node, owner: str = "", label: str = "", primary: str = ""
     ) -> str:
@@ -180,21 +199,13 @@ class Declarations:
 
         name = primary or tag
         if not name:
-            indirect = spec.parent and spec.parent.type == "type_definition"
             if owner:
-                base = f"{owner}_{label}"
-            elif indirect:
-                base = f"{label}_target"
-            else:
-                base = f"__anonymous_{kind}__"
-            name = base
-            index = 1
-            while name in self.names:
-                index += 1
-                name = f"{base}_{index}"
-            if owner:
+                name = self.anonymous_name(f"{owner}_{label}")
                 self.model.anonymous_relationships.setdefault(owner, []).append(name)
-        self.names.add(name)
+            elif spec.parent and spec.parent.type == "type_definition":
+                name = self.anonymous_name(f"{label}_target")
+            else:
+                name = self.anonymous_name(f"__anonymous_{kind}", "__")
         tag_name = tag if primary else ""
         if kind == "enum":
             values = []
@@ -219,12 +230,12 @@ class Declarations:
         for child in node.named_children:
             if child == spec and child.type in _RECORDS:
                 parts.append(self.record(child, owner, label, primary))
-            elif child == spec or child.type in {
-                "storage_class_specifier",
-                "type_qualifier",
-            }:
-                if not any(n.type == "alignas_qualifier" for n in child.named_children):
-                    parts.append(self.words(child))
+            elif child == spec or child.type == "storage_class_specifier":
+                parts.append(self.words(child))
+            elif child.type == "type_qualifier" and not any(
+                n.type == "alignas_qualifier" for n in child.named_children
+            ):
+                parts.append(self.words(child))
         return " ".join(parts)
 
     def after(self, node: Node, delimiter: str) -> str:
@@ -379,7 +390,6 @@ class Declarations:
                 continue
             if typedef:
                 self.typedefs.add(decl.name)
-                self.names.add(decl.name)
                 if decl.name != primary:
                     suffix = any(_operator(op) != "pointer" for op in decl.operators)
                     text = self.type_text(
@@ -414,5 +424,5 @@ class Declarations:
 
 def extract_declarations(source: str, model: FileModel) -> None:
     data, spellings = prepare(source.encode())
-    tree = parse(data)
-    Declarations(model, spellings).visit(tree.root_node)
+    root = parse(data).root_node
+    Declarations(model, root, spellings).visit(root)

@@ -1,12 +1,13 @@
 """Compare c2puml's object and function return types with GCC's C17 type system."""
 
 import subprocess
+from collections.abc import Iterator
 from itertools import product
 
 from c2puml import CParser
 
 
-def chains():
+def chains() -> Iterator[str]:
     """Encode pointer, array and function operators in each identifier, inside out."""
     for depth in range(1, 9):
         for operators in product("paf", repeat=depth):
@@ -16,7 +17,7 @@ def chains():
                 yield chain
 
 
-def declaration(name, grouping):
+def declaration(name: str, grouping: str) -> str:
     text = f"(({name}))" if grouping == "name" else name
     for index, operator in enumerate(name):
         if operator == "p":
@@ -30,7 +31,7 @@ def declaration(name, grouping):
     return f"int {text};"
 
 
-def check(grouping):
+def check(grouping: str) -> int:
     cases = {name: declaration(name, grouping) for name in chains()}
     source = "\n".join(cases.values())
     model = CParser().parse_source(source, "declarators.h")

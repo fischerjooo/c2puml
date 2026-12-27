@@ -232,3 +232,28 @@ def test_atomic_qualifier_before_a_grouped_pointer_is_not_a_type_call():
     (table,) = model.globals
     assert table.name == "table"
     assert tokens(table.type) == tokens("int *_Atomic (*volatile *const)[4]")
+
+
+def test_generated_names_do_not_replace_later_c_tags_or_aliases():
+    model = CParser().parse_source("""
+        struct R { struct { int a; } x; };
+        struct R_x { long b; };
+        typedef struct { int n; } *Handle;
+        typedef int Handle_target;
+        enum { RED }; enum { BLUE };
+    """)
+    nested = model.structs["R"].fields[0].type
+    assert nested != "R_x"
+    assert model.structs[nested].fields[0].name == "a"
+    assert model.structs["R_x"].fields[0].name == "b"
+    assert model.aliases["Handle"].original_type != "Handle_target *"
+    assert model.aliases["Handle_target"].original_type == "int"
+    assert set(model.enums) == {"__anonymous_enum__", "__anonymous_enum_2__"}
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r", "\r\n"])
+def test_continued_strings_use_the_same_physical_lines_without_directives(newline):
+    source = 'const char *message = "line\\' + newline + 'two \\" end"; int after;'
+    model = CParser().parse_source(source)
+    assert [g.name for g in model.globals] == ["message", "after"]
+    assert model.globals[0].value == '"line\\\ntwo \\" end"'

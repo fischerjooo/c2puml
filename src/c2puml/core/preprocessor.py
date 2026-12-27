@@ -373,9 +373,9 @@ class PreprocessorManager:
         self, source: str, defines: dict[str, str | int | bool] | None = None
     ) -> tuple[str, set[str], list[str]]:
         """Select active text, includes and macros before parsing any declarations."""
+        source = source.replace("\r\n", "\n").replace("\r", "\n")
         if "#" not in source:
             return source, set(), []
-        source = source.replace("\r\n", "\n").replace("\r", "\n")
         regions = source_regions(source)
         includes: set[str] = set()
         macros: dict[str, None] = {}
