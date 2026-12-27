@@ -20,6 +20,16 @@ to reproduce the run outside the browser.
   duplicate, delete or download it. Changing a path does not rewrite C includes,
   YAML references or Jinja imports.
 
+## Explore the AUTOSAR Crypto Stack
+
+[Open the architecture](https://fischerjooo.github.io/c2puml/playground/?example=autosar)
+or [inspect the job types](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=types).
+Use the **Profile** selector above the preview to change views. You can bookmark
+or share the URL for any built-in profile. The
+[example sources](../examples/autosar/) are editable, including the C code,
+headers, configuration and Jinja layouts. Opening a link creates a separate
+project. Reloading that tab resumes its saved copy. Local edits stay in your browser.
+
 ## Choose a view
 
 The root selector overrides configured roots for the run. With no roots set,

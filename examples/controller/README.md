@@ -4,6 +4,9 @@ Run these commands from the repository root or the unpacked source distribution.
 They need c2puml and Python 3.9 or later. To see the finished images without
 installing PlantUML, open the [diagram gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html).
 
+For a larger project, [open the AUTOSAR Crypto Stack in Studio](https://fischerjooo.github.io/c2puml/playground/?example=autosar)
+and switch between module dependencies, job types, APIs and asynchronous completion.
+
 ## Map the firmware
 
 Which files depend on the pump header? Look at the include edges from

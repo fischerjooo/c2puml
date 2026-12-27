@@ -119,8 +119,13 @@ window.addEventListener("beforeunload", (e) => {
     e.returnValue = true;
   }
 });
+let profileTimer;
 const editor = new Editor((text) => {
   p.files[p.active] = text;
+  if (p.active === p.config) {
+    clearTimeout(profileTimer);
+    profileTimer = setTimeout(refreshProfiles, 300);
+  }
   persist();
   out.changed();
 });
@@ -135,6 +140,50 @@ const out = output(
   pane,
   saveZip,
 );
+function profileNames(project, config = project.config) {
+  if (!config) return [];
+  try {
+    const doc = parseDocument(project.files[config]);
+    if (doc.errors.length) return [];
+    return (
+      doc
+        .get("profiles")
+        ?.items.map((pair) => pair.key.value)
+        .filter((name) => typeof name === "string" && name) || []
+    );
+  } catch {
+    // The generation worker reports invalid or incomplete documents.
+    return [];
+  }
+}
+function refreshProfiles() {
+  clearTimeout(profileTimer);
+  const names = profileNames(p);
+  $("#profileChoice").hidden = !names.length && !p.profile;
+  if (p.profile && !names.includes(p.profile)) names.push(p.profile);
+  options($("#profile"), [["", "Base"], ...names], p.profile);
+}
+function syncExampleLink() {
+  const entry = examples[p.example];
+  if (!entry?.slug && !history.state?.studioExample) return;
+  const url = new URL(location.href);
+  url.searchParams.delete("profile");
+  if (entry?.slug) {
+    url.searchParams.set("example", entry.slug);
+    // Share only public profile names. Local edits and the project ID stay
+    // in the browser, even when the user has customized the example.
+    if (
+      p.config === entry.config &&
+      p.profile !== entry.profile &&
+      profileNames(entry).includes(p.profile)
+    )
+      url.searchParams.set("profile", p.profile);
+    history.replaceState({ studioExample: p.id }, "", url);
+  } else {
+    url.searchParams.delete("example");
+    history.replaceState(null, "", url);
+  }
+}
 function refresh() {
   $("#name").textContent = p.name;
   document.title = p.name + " · c2puml Studio";
@@ -152,6 +201,8 @@ function refresh() {
     p.root,
   );
   root.title = p.root || "Follow the config or default roots";
+  refreshProfiles();
+  syncExampleLink();
   openFile(p.active, false);
   persist();
 }
@@ -467,10 +518,12 @@ function showExamples() {
         "CodeXml",
         "FolderTree",
         "Files",
+        "FolderTree",
       ][i],
       async () => {
         try {
           await switchProject(example(i));
+          if (examples[i].slug) pane("output");
           d.close();
         } catch (e) {
           alert(e.message);
@@ -700,6 +753,16 @@ $("#root").onchange = (e) => {
   persist();
   out.changed(true);
 };
+$("#profile").onchange = (e) => {
+  p.profile = e.target.value;
+  syncExampleLink();
+  if (p.active === p.config) {
+    editor.profile = p.profile;
+    if (editor.form) editor.toggle(true);
+  }
+  persist();
+  out.changed(true);
+};
 $("#configure").onclick = () => {
   const d = modal("Generation settings"),
     form = el("form");
@@ -710,13 +773,7 @@ $("#configure").onclick = () => {
   );
   const profile = el("select");
   function update() {
-    let names = [];
-    try {
-      names =
-        parseDocument(p.files[config.value] || "")
-          .get("profiles")
-          ?.items.map((pair) => String(pair.key.value)) || [];
-    } catch {}
+    const names = profileNames(p, config.value);
     options(
       profile,
       [["", "Base settings"], ...names],
@@ -816,6 +873,31 @@ document.addEventListener(
   true,
 );
 async function start() {
+  const params = new URLSearchParams(location.search);
+  const index = examples.findIndex(
+    (item) => item.slug && item.slug === params.get("example"),
+  );
+  if (index >= 0) {
+    // A public link creates an independent copy. Its own history entry
+    // remembers the local copy across reloads without exposing its ID.
+    let savedCopy;
+    if (history.state?.studioExample) {
+      try {
+        savedCopy = await loadProject(history.state.studioExample);
+      } catch {
+        notice("Local projects unavailable. Export your work as ZIP.");
+      }
+    }
+    if (savedCopy?.example === index) mount(savedCopy);
+    else {
+      const next = example(index);
+      const requested = params.get("profile");
+      if (profileNames(next).includes(requested)) next.profile = requested;
+      mount(next);
+    }
+    pane("output");
+    return;
+  }
   try {
     const recent = (await listProjects())[0];
     if (recent) {

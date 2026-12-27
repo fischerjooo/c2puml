@@ -230,6 +230,7 @@ main {
   min-width: 280px;
 }
 #output {
+  container-type: inline-size;
   flex: 1.04 1 0;
   min-width: 350px;
 }
@@ -556,6 +557,49 @@ body[style*="--editor"] #editor {
 }
 .choice select:hover {
   border-color: var(--line);
+}
+#profileChoice {
+  margin-left: 0;
+  flex-shrink: 0;
+}
+#profile {
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 600;
+  padding: 5px 4px 5px 8px;
+  max-width: 142px;
+}
+@container (max-width:575px) {
+  #profileChoice:not([hidden]) ~ #configure span {
+    display: none;
+  }
+  #profileChoice:not([hidden]) ~ #configure {
+    padding: 0 6px;
+  }
+  #profileChoice:not([hidden]) ~ #live {
+    padding: 0 5px;
+  }
+}
+@container (max-width:490px) {
+  #profileChoice span,
+  #profileChoice:not([hidden]) ~ .choice span {
+    display: none;
+  }
+  #profileChoice:not([hidden]) ~ .choice {
+    margin-left: 0;
+  }
+  #profile {
+    max-width: 125px;
+  }
+}
+@container (max-width:365px) {
+  .options:has(#profileChoice:not([hidden])) {
+    gap: 1px;
+    padding: 0 6px;
+  }
+  #profile {
+    max-width: 111px;
+  }
 }
 #live {
   gap: 7px;
@@ -888,6 +932,9 @@ dialog p {
   border: 1px solid var(--line);
   font-weight: 610;
   min-width: 0;
+}
+.examples button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 .examples svg,
 .recent svg {

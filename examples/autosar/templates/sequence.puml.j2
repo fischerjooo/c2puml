@@ -1,0 +1,38 @@
+{% from "ids.j2" import number with context %}
+{% set public = nodes | selectattr("kind", "equalto", "source") | map(attribute="data.functions") | sum(start=[]) | rejectattr("is_static") | map(attribute="name") | list %}
+{% set required = ["Csm_Hash", "CryIf_ProcessJob", "Crypto_ProcessJob", "Crypto_MainFunction", "CryIf_CallbackNotification", "Csm_CallbackNotification", "Demo_HashComplete"] %}
+{% if required | reject("in", public) | list %}
+{{ default }}
+{% else %}
+@startuml {{ diagram_name }}
+' Scenario authored for this demo. Function presence and IDs come from C.
+title Asynchronous hash  /  example scenario
+hide footbox
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #1B2948
+skinparam sequenceParticipantBorderColor #6B7EAA
+skinparam sequenceLifeLineBorderColor #97A6C2
+skinparam sequenceArrowColor #465AC7
+skinparam sequenceMessageAlign center
+participant "Demo" as app #F1F4F9
+participant "Csm" as csm #E7E9FF
+participant "CryIf" as cryif #D8F5EC
+participant "Crypto" as driver #FFEDD4
+
+== Submit ==
+app -> csm : Csm_Hash(job {{ number("CSM_JOB_ASYNC") }})
+csm -> cryif : CryIf_ProcessJob\n(channel {{ number("CRYIF_CHANNEL_HASH") }})
+cryif -> driver : Crypto_ProcessJob\n(object {{ number("CRYPTO_OBJECT_HASH") }})
+driver --> cryif : E_OK
+cryif --> csm : E_OK
+csm --> app : accepted
+== Later scheduler tick ==
+app -> driver : Crypto_MainFunction()
+driver -> driver : SHA-256
+driver -[#14816F]> cryif : CryIf_CallbackNotification
+cryif -[#14816F]> csm : Csm_CallbackNotification
+csm -[#14816F]> app : Demo_HashComplete\n(job {{ number("CSM_JOB_ASYNC") }}, E_OK)
+@enduml
+{% endif %}

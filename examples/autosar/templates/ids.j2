@@ -1,0 +1,13 @@
+{# Read the public numeric IDs from the parsed headers. #}
+{% macro number(symbol) -%}
+  {%- set value = namespace(id="?") -%}
+  {%- for file in files -%}
+    {%- for line in file.macros -%}
+      {%- set words = line.split() -%}
+      {%- if words | length >= 3 and words[1] == symbol -%}
+        {%- set value.id = words[2].rstrip("uUlL") | puml_quote -%}
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endfor -%}
+  {{- value.id -}}
+{%- endmacro %}
