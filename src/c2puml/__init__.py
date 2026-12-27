@@ -3,7 +3,7 @@
 import sys
 
 from . import core
-from .config import Config
+from .config import Config, ConfigError
 from .core import (
     CParser,
     Generator,
@@ -25,7 +25,7 @@ from .models import (
     Struct,
     Union,
 )
-from .project import Project, Result
+from .project import Project, Result, convert
 
 __version__ = "2026.0.0"
 __author__ = "C2PUML Team"
@@ -36,6 +36,8 @@ for _module in ("parser", "generator", "transformer", "parser_tokenizer", "verif
 
 __all__ = [
     "main",
+    "convert",
+    "ConfigError",
     "Project",
     "Result",
     "Config",

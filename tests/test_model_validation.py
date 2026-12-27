@@ -53,3 +53,19 @@ def test_legacy_model_round_trip(tmp_path):
     path = tmp_path / "model.json"
     model.save(path)
     assert ProjectModel.load(path) == model
+
+
+@pytest.mark.parametrize("flag", ["is_static", "is_inline", "is_declaration"])
+def test_function_flags_are_not_truthy_strings(flag):
+    file = {
+        "file_path": "app.c",
+        "functions": [{"name": "work", "return_type": "void", flag: "false"}],
+    }
+    with pytest.raises(ValueError, match=flag):
+        ProjectModel.from_dict({"project_root": ".", "files": {"app.c": file}})
+
+
+def test_include_resolution_flag_must_be_boolean():
+    file = {"file_path": "app.c", "include_relations_resolved": 1}
+    with pytest.raises(ValueError, match="include_relations_resolved"):
+        ProjectModel.from_dict({"project_root": ".", "files": {"app.c": file}})

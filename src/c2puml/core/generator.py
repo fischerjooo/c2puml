@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import logging
 import re
+from copy import deepcopy
 from pathlib import Path
 
 from ..config import Config
@@ -27,6 +27,9 @@ COMMENTS = {
     "uses": "Uses relationships",
     "contains": "Anonymous structure relationships (composition)",
 }
+_STORAGE = re.compile(r"\b(?:extern|LOCAL_INLINE)\s+")
+_MACRO = re.compile(r"#\s*define\s+(\w+)(\([^)]*\))?")
+_NodeCache = dict[tuple[str, str, str], tuple[str, dict[str, list[str]]]]
 
 
 def _declaration(type_name, name):
@@ -75,7 +78,7 @@ class Generator:
 
     def __init__(self, config: Config | None = None, template_dir: str | Path = "."):
         config = config or Config()
-        self.options = RenderOptions.load(config.render)
+        self.options = RenderOptions.load(deepcopy(config.render))
         self.templates = Templates(self.options, Path(template_dir))
         self.max_function_signature_chars = config.max_function_signature_chars
         self.hide_macro_values = config.hide_macro_values
@@ -84,6 +87,8 @@ class Generator:
     def generate(self, model_file: str, output_dir: str = "./output") -> str:
         """Write just the requested diagrams. Failed rendering leaves existing files alone."""
         outputs = self.render_project(ProjectModel.load(model_file))
+        if not outputs:
+            raise ValueError(f"No files match render.roots {self.options.roots}")
         write_outputs(
             Path(output_dir),
             {name: content.encode("utf-8") for name, content in outputs.items()},
@@ -92,6 +97,7 @@ class Generator:
         return output_dir
 
     def render_project(self, project: ProjectModel) -> dict[str, str]:
+        """Return relative filenames and PlantUML text, or an empty mapping for no roots."""
         index = ProjectIndex(project, templated=bool(self.templates.compiled))
         roots = [
             file
@@ -99,17 +105,19 @@ class Generator:
             if matches_root(file, self.options.roots)
         ]
         if not roots:
-            logging.getLogger(__name__).warning(
-                "No files match render.roots %s", self.options.roots
-            )
             return {}
-        groups = (
-            [roots] if self.options.scope == "project" else ([file] for file in roots)
-        )
+        if self.options.scope == "project":
+            name, content = self._diagram(roots, index, {})
+            return {name: content}
         outputs = {}
         seen = set()
-        for group in groups:
-            name, content = self._diagram(group, index)
+        # A header may appear in hundreds of diagrams. Built-in formatting is
+        # independent of the root, while format hooks can read the entire graph.
+        shared: dict[str, _NodeCache] = {}
+        if len(roots) > 1 and not self.options.format:
+            shared = {name: {} for name in index.shared_includes(roots)}
+        for root in roots:
+            name, content = self._diagram([root], index, shared)
             if name.casefold() in seen:
                 raise ValueError(
                     f"Multiple diagrams target {name!r}. Use a unique render.filename."
@@ -123,9 +131,11 @@ class Generator:
     ) -> str:
         """Render a single root without writing to disk."""
         index = ProjectIndex(project_model, templated=bool(self.templates.compiled))
-        return self._diagram([index.files[file_model.name]], index)[1]
+        if file_model.name not in index.files:
+            raise ValueError(f"No file named {file_model.name!r} in the project model")
+        return self._diagram([index.files[file_model.name]], index, {})[1]
 
-    def _diagram(self, roots, index):
+    def _diagram(self, roots, index, shared):
         diagram = Diagram(index, roots, self.options)
         root = None if self.options.scope == "project" else roots[0]
         stem = identifier(index.name) if root is None else Path(root.name).stem
@@ -154,6 +164,14 @@ class Generator:
             title if re.fullmatch(r"[a-zA-Z0-9_-]+", title) else ""
         )
         for node in diagram.nodes:
+            cache = shared.get(node.filename)
+            if cache is not None and not node.placeholder:
+                # Aliases can differ between diagrams even for the same type.
+                key = (node.kind, node.name, node.id)
+                if key not in cache:
+                    cache[key] = self._node(node, index, context), node.sections
+                node.puml, node.sections = cache[key]
+                continue
             default = self._node(node, index, context)
             node.puml = render(
                 "format.node", context, default, node=node, sections=node.sections
@@ -254,12 +272,8 @@ class Generator:
                 if heading:
                     lines.append(self.options.indent + heading)
             for member in members:
-                if member == "":
-                    continue
-                lines.extend(
-                    self.options.indent + line if line else ""
-                    for line in member.splitlines()
-                )
+                for line in member.splitlines():
+                    lines.append(self.options.indent + line if line else "")
         lines.append("}")
         return "\n".join(lines)
 
@@ -313,54 +327,60 @@ class Generator:
                 node.sections[section] = members
 
     def _member(self, section, item, node, visibility, context):
-        render = self.templates.render
-        details = {"item": item, "node": node, "visibility": visibility}
-        prefix = visibility + " "
+        if section == "functions":
+            return self._function(item, node, visibility, context)
+
         if section == "macros":
-            macro = item.strip()
-            match = re.match(r"#define\s+(\w+)(\([^)]*\))?", macro)
+            declaration = item.strip()
+            match = _MACRO.match(declaration)
             if match and (self.hide_macro_values or match[2]):
-                macro = match[0]
-            return render(
-                "format.macro", context, prefix + macro, macro=macro, **details
-            )
-        if section == "globals":
+                declaration = match[0]
+            hook, details = "format.macro", {"macro": declaration}
+        else:
             type_name, name = normalize_type_and_name_for_arrays(item.type, item.name)
             type_name, declaration = _declaration(type_name, name)
-            return render(
-                "format.global",
-                context,
-                prefix + declaration,
-                type_name=type_name,
-                **details,
-            )
+            hook, details = "format.global", {"type_name": type_name}
+        return self.templates.render(
+            hook,
+            context,
+            f"{visibility} {declaration}",
+            item=item,
+            node=node,
+            visibility=visibility,
+            **details,
+        )
 
+    def _function(self, item, node, visibility, context):
         params = []
         for parameter in item.parameters:
-            bare, declaration = _declaration(parameter.type, parameter.name)
-            param = render(
-                "format.parameter",
-                context,
-                declaration,
-                node=node,
-                item=parameter,
-                function=item,
-                type_name=bare,
-            )
+            bare, param = _declaration(parameter.type, parameter.name)
+            if "parameter" in self.options.format:
+                param = self.templates.render(
+                    "format.parameter",
+                    context,
+                    param,
+                    node=node,
+                    item=parameter,
+                    function=item,
+                    type_name=bare,
+                )
             if param.strip():
                 params.append(param)
-        return_type = re.sub(
-            r"\b(?:extern|LOCAL_INLINE)\s+", "", item.return_type
-        ).strip()
+        return_type = _STORAGE.sub("", item.return_type).strip()
+        prefix = visibility + " "
         limit = self.max_function_signature_chars
         if limit > 0:
             limit = max(1, limit - len(self.options.indent) - len(prefix))
         default = prefix + _signature(return_type, item.name, params, limit)
-        return render(
+        if "function" not in self.options.format:
+            return default
+        return self.templates.render(
             "format.function",
             context,
             default,
             parameters=", ".join(params),
             return_type=return_type,
-            **details,
+            item=item,
+            node=node,
+            visibility=visibility,
         )

@@ -1,10 +1,10 @@
 ### Working Context for Future Sessions (AI Assistant)
 
-This project is a Python tool that converts C/C++ codebases into PlantUML diagrams. Keep these principles and workflows in mind for all future work in this repository.
+This project is a Python tool that converts C sources and headers into PlantUML diagrams. Keep these principles and workflows in mind for all future work in this repository.
 
 ## Project Overview
 - Pipeline steps:
-  1) Parse C/C++ files → model.json
+  1) Parse C files → model.json
   2) Verify model sanity
   3) Transform model based on configuration
   4) Generate PlantUML files
@@ -12,11 +12,11 @@ This project is a Python tool that converts C/C++ codebases into PlantUML diagra
 
 ## Code Style & Quality
 - Naming: variables/functions snake_case; classes PascalCase
-- Formatting: 4 spaces; line length ~88 (Black)
+- Formatting: 4 spaces; line length ~88 (Ruff)
 - Type hints required on all functions
 - Do not use wildcard imports or mutable defaults
 - Prefer early returns; avoid deep nesting
-- Static analysis: Flake8, Pylint, Mypy
+- Static analysis: Ruff and mypy
 - Public APIs: Google-style docstrings
 
 ## Tests & Workflow
@@ -24,7 +24,7 @@ This project is a Python tool that converts C/C++ codebases into PlantUML diagra
   - tests/unit/: individual components
   - tests/feature/: full workflows
   - tests/integration/: end-to-end scenarios
-- Aim for 90%+ coverage (pytest). Note: repo also supports unittest execution via scripts.
+- Run pytest with combined line and branch coverage of at least 90%.
 - Helpful scripts:
   - ./scripts/run_all_tests.sh (main test run)
   - ./scripts/run_example.sh (integration/example)
@@ -38,8 +38,8 @@ This project is a Python tool that converts C/C++ codebases into PlantUML diagra
 
 ## Pre-Merge Checklist
 - All tests green: ./scripts/run_all_tests.sh
-- Code formatted (Black, isort)
-- Static analysis clean (Flake8, Pylint, Mypy)
+- Check formatting with `python -m ruff format --check src tests scripts`
+- Static analysis clean (Ruff and mypy)
 - Public APIs documented and tested
 - Integration/example flow passes: ./scripts/run_example.sh
 
@@ -49,5 +49,5 @@ This project is a Python tool that converts C/C++ codebases into PlantUML diagra
 - Prefer safe, incremental edits; run scripts to validate
 - Keep output diagrams consistent with PlantUML template and spec in docs/
 - Always validate changes by running ./scripts/run_all.sh after any development or modification; it must be green before commit/merge
-- Any temporary/worker scripts must live in scripts/ and be named like temp_###.py (these are gitignored)
+- Keep temporary scripts outside distributable package and script directories.
 - Before starting work or making changes, read README.md (repo root) and tests/README.md to align with project behavior and the test framework

@@ -1,11 +1,18 @@
 @startuml {{ diagram_name }}
-title {{ project_name | puml_quote }}
+title {{ project_name | puml_quote }} / Dependencies
 left to right direction
+skinparam shadowing false
 skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam roundcorner 12
+skinparam defaultFontColor #17324D
+skinparam componentBorderColor #49647B
+skinparam packageBorderColor #8297A8
+skinparam arrowColor #49647B
 
 package "{{ variables.group | puml_quote }}" {
 {% for node in nodes %}
-  {{ "interface" if node.kind == "header" else "component" }} "{{ node.filename | puml_quote }}" as {{ node.id }} {{ node.color }}
+  component "**{{ node.filename | puml_quote }}**{% for fn in node.data.functions if not fn.is_static %}\n{{ fn.name | puml_quote }}(){% endfor %}" as {{ node.id }} {{ node.color }}
 {% endfor %}
 }
 

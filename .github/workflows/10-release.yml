@@ -106,25 +106,9 @@ jobs:
       - name: Build from source and test the installed wheel
         working-directory: ${{ runner.temp }}/snapshot
         run: |
-          python -m build
-          python -m twine check --strict dist/*
-          python -m pip install "dist/c2puml-$VERSION-py3-none-any.whl"
-          python -I - <<'PY'
-          import os
-          from importlib.metadata import version
-          from tarfile import open as open_tar
-          import c2puml
-
-          expected = os.environ["VERSION"]
-          assert c2puml.__version__ == version("c2puml") == expected
-          root = f"c2puml-{expected}"
-          with open_tar(f"dist/{root}.tar.gz") as archive:
-              for path in ("MANIFEST.in", "docs/configuration.md", "docs/puml_template.md",
-                           "examples/controller/c2puml.yaml", "examples/controller/architecture.puml.j2",
-                           "tests/test_rendering.py", "tests/golden/system.puml"):
-                  archive.getmember(f"{root}/{path}")
-          PY
-          python -m pytest -q
+          bash scripts/check_dist.sh "$RUNNER_TEMP/sdist"
+          test "$(c2puml --version)" = "c2puml $VERSION"
+          (cd "$RUNNER_TEMP/sdist" && python -m pytest -q)
           git diff --exit-code
           (cd dist && sha256sum -- *.whl *.tar.gz) > SHA256SUMS
           git add SHA256SUMS

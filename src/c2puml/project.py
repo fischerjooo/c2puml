@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import Config, ConfigError, load_config_from_path
-from .core import Generator, Parser, Transformer
+from .core import CParser, Generator, Parser, Transformer
+from .core.parser import DuplicateFilenameError, finalize_model
 from .models import ProjectModel
 from .outputs import safe_relative_path, validate_destinations, write_outputs
 
@@ -26,6 +28,15 @@ class Result:
     model: ProjectModel
     diagrams: dict[str, str] = field(default_factory=dict)
 
+    def single(self) -> str:
+        """Return the sole diagram, or explain how to select one."""
+        if len(self.diagrams) != 1:
+            raise ValueError(
+                f"Expected one diagram, got {len(self.diagrams)}. "
+                "Select one render.roots entry or set render.scope to project."
+            )
+        return next(iter(self.diagrams.values()))
+
 
 @dataclass
 class Project:
@@ -37,17 +48,18 @@ class Project:
     @classmethod
     def load(
         cls,
-        path=None,
+        path: str | Path | None = None,
         *,
-        profile=None,
-        sources=(),
-        output=None,
-        template=None,
-        defines=None,
-        variables=None,
+        profile: str | None = None,
+        sources: str | Path | Sequence[str | Path] = (),
+        output: str | Path | None = None,
+        template: str | Path | None = None,
+        defines: Mapping[str, str | int | bool] | None = None,
+        variables: Mapping[str, object] | None = None,
     ) -> Project:
         """Resolve configuration paths once. Explicit overrides use the caller's directory."""
-        inputs = set()
+        inputs: set[Path] = set()
+        data: dict
         directory = base = Path.cwd()
         if path is None:
             if profile:
@@ -69,7 +81,7 @@ class Project:
 
         try:
             config = Config(data)
-            if defines:
+            if defines is not None:
                 config.defines = {**(config.defines or {}), **defines}
                 config.validate(require_sources=False)
             if variables:
@@ -89,7 +101,43 @@ class Project:
             inputs.add(target)
         return cls(config, inputs)
 
-    def run(self, stage="build", *, write=False, diagrams_only=False) -> Result:
+    def render_sources(self, sources: Mapping[str, str]) -> Result:
+        """Build from logical filenames and C text. Do not read source directories or write outputs."""
+        if not isinstance(sources, Mapping):
+            raise TypeError(
+                "sources must map filenames to C text. Use convert() for a single string."
+            )
+        parser = CParser()
+        files = {}
+        for path, text in sources.items():
+            if not isinstance(path, str):
+                raise TypeError("Source filenames must be strings")
+            name = path.replace("\\", "/")
+            if not self.config._should_include_file(name):
+                continue
+            file = parser.parse_source(text, name, defines=self.config.defines)
+            if file.name in files:
+                raise DuplicateFilenameError(
+                    f"Duplicate filename detected: {file.name!r}"
+                )
+            files[file.name] = file
+        model = ProjectModel(self.config.project_name, ".", dict(sorted(files.items())))
+        Transformer().transform_model(finalize_model(model), self.config)
+        return self._render(model, set())
+
+    def _render(self, model: ProjectModel, inputs: set[Path]) -> Result:
+        generator = Generator(self.config)
+        diagrams = generator.render_project(model)
+        if not diagrams:
+            raise ValueError(
+                "No diagrams. Check source_folders, file_filters and render.roots."
+            )
+        inputs.update(generator.templates.inputs)
+        return Result(model, diagrams)
+
+    def run(
+        self, stage: str = "build", *, write: bool = False, diagrams_only: bool = False
+    ) -> Result:
         """Run in memory by default. A single stage reads any prerequisite model from disk."""
         if stage not in ("build", "check", *STAGES):
             raise ValueError(f"Unknown stage {stage!r}")
@@ -127,15 +175,11 @@ class Project:
             if save_models:
                 files[transformed] = model.to_bytes()
 
-        result = Result(model)
-        if stage in ("build", "check", "generate"):
-            generator = Generator(config)
-            result.diagrams = generator.render_project(model)
-            if not result.diagrams:
-                raise ValueError(
-                    "No diagrams. Check source_folders, file_filters and render.roots."
-                )
-            inputs.update(generator.templates.inputs)
+        result = (
+            self._render(model, inputs)
+            if stage in ("build", "check", "generate")
+            else Result(model)
+        )
         if stage == "check":
             names = [] if diagrams_only else [raw, transformed]
             validate_destinations(output, [*names, *result.diagrams], inputs)
@@ -145,3 +189,12 @@ class Project:
             )
             write_outputs(output, files, inputs)
         return result
+
+
+def convert(
+    source: str, *, filename: str = "main.c", config: Config | Mapping | None = None
+) -> str:
+    """Convert one C source or header into PlantUML text without creating files."""
+    settings = Config(config.to_dict() if isinstance(config, Config) else config)
+    settings.render.setdefault("roots", ["*"])
+    return Project(settings).render_sources({filename: source}).single()

@@ -2,93 +2,129 @@
 
 [![Tests](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml)
 
-Generate PlantUML from C sources and headers. Use one profile for an API review,
-another for implementation details, and a shared template for the architecture
-diagram. The same parsed model contains declarations, definitions, macros, globals,
-types, fields, and include relationships.
+Turn C source files and headers into PlantUML text. Generate a diagram for
+each implementation file, document a header API, or show dependencies across
+a project. Keep the same C sources and change the layout with a profile.
 
-## Try it
+## Install
 
-From a checkout with Python 3.9 or newer, install the package and run the controller example.
+Use Python 3.9 or newer. To try the 2026 API before its PyPI release,
+install the checkout with `python -m pip install .`. For a published version,
+run `python -m pip install --upgrade c2puml`. Check with `c2puml --version`.
+The examples below require the 2026 series.
 
-```sh
-python -m pip install -e .
-c2puml -c examples/controller/c2puml.yaml --profile api --stdout
-c2puml -c examples/controller/c2puml.yaml --profile architecture
+Generating text needs only Python and the installed package. To turn a
+`.puml` file into an image, run PlantUML locally, for example
+`plantuml -tsvg diagrams/*.puml`.
+
+## From Python
+
+```python
+from c2puml import convert
+
+diagram = convert("int start(unsigned int rpm);", filename="motor.h")
+assert "+ int start(unsigned int rpm)" in diagram
+print(diagram)
 ```
 
-| Public API | Component dependencies |
-| --- | --- |
-| ![Pump operations, state and mode](examples/controller/pump-api.png) | ![Two components use the pump header](examples/controller/system.png) |
+A header shows declarations and a source file shows implementations.
+For several files, use a project. This example reads and writes no files.
 
-Both views come from [the same three C files](examples/controller/src).
-The [API profile](examples/controller/c2puml.yaml) selects header functions,
-strips a prefix and changes signature formatting. The [component template](examples/controller/architecture.puml.j2)
-replaces the full layout. Omit the profile for detailed class diagrams.
+```python
+from c2puml import Project
 
-## Run on your project
-
-```sh
-c2puml -s src -o diagrams       # no configuration file required
-c2puml init -s src             # create c2puml.yaml without overwriting an existing file
-c2puml --list-profiles         # discover named builds and layouts
-c2puml --print-config          # review the effective settings
-c2puml check                   # parse and render in memory
-c2puml                         # write the models and diagrams
+project = Project.load(defines={"LOGGING": 1})
+result = project.render_sources({
+    "motor.h": "void start(void);",
+    "motor.c": '#include "motor.h"\\nvoid start(void) {}',
+})
+print(result.diagrams["motor.puml"])
 ```
 
-The default is one diagram per `.c` file with its direct includes. To change the
-generated text, edit the `render` section. This example preserves declaration order within
-each section and mirrors source directories under `api/`.
+To read a directory, call `Project.load(sources="src").run()`. Pass
+`write=True` to `run` to save the model and diagrams. The
+[Python guide](https://github.com/fischerjooo/c2puml/blob/main/docs/specification.md)
+covers working with individual stages and handling errors.
+
+## From the command line
+
+```sh
+c2puml --stdin motor.h < include/motor.h
+c2puml -s src -s include -o diagrams --diagrams-only
+```
+
+The first command prints one diagram. The second writes one per `.c` file
+with its direct includes. Leave off `--diagrams-only` to also save the raw
+and transformed JSON models for later use.
+
+For a repeatable build, start in the project directory.
+
+```sh
+c2puml init -s src -o diagrams
+c2puml --list-profiles
+c2puml --print-config
+c2puml check
+c2puml
+```
+
+`init` creates a new `c2puml.yaml` and refuses to overwrite an existing one.
+`check` renders in memory and checks the output paths. To give your team
+control of the exact signature format, try this configuration.
 
 ```yaml
 source_folders: [src]
 render:
+  roots: ["*.h"]
   filename: "api/{{ source_dir }}{{ stem }}.puml"
   member_order: source
   group_by_visibility: false
-  sections: [functions, globals]
+  sections: [functions]
   labels: {functions: Operations}
   format:
     parameter: "{{ item.name }}: {{ type_name }}"
     function: "{{ visibility }} {{ item.name }}({{ parameters }}) : {{ return_type }}"
 ```
 
-For example, a public `void start(int speed)` becomes `+ start(speed: int) : void`.
-Use `c2puml generate` to try another layout from a saved model. Use a full run
-after changing source filters, transformations or build definitions.
+A header declaration `void start(int speed);` becomes
+`+ start(speed: int) : void`. Use `c2puml generate` to try layout changes on
+a saved model. Rerun the whole pipeline when sources or build flags change.
 
-## Use it from Python
+## Two views of one controller
 
-```python
-from c2puml import Project
+These diagrams come from the same
+[three files](https://github.com/fischerjooo/c2puml/tree/main/examples/controller/src).
+The [API profile](https://github.com/fischerjooo/c2puml/blob/main/examples/controller/c2puml.yaml)
+removes the `Pump_` prefix and formats the public operations.
+The [architecture template](https://github.com/fischerjooo/c2puml/blob/main/examples/controller/architecture.puml.j2)
+lists non-static functions on each component and connects includes.
 
-project = Project.load("examples/controller/c2puml.yaml", profile="architecture")
-print(project.run().diagrams["system.puml"])
+| Public API | Component dependencies |
+| --- | --- |
+| ![Pump operations, state and mode](https://raw.githubusercontent.com/fischerjooo/c2puml/main/examples/controller/pump-api.svg) | ![Components and functions using pump.h](https://raw.githubusercontent.com/fischerjooo/c2puml/main/examples/controller/system.svg) |
+
+From the repository root or the unpacked source distribution, run
+
+```sh
+c2puml -c examples/controller/c2puml.yaml --profile api --stdout
+c2puml -c examples/controller/c2puml.yaml --profile architecture --var group=Controls
 ```
 
-Use `project.run(write=True)` to save the model and diagrams. To save only
-the PlantUML text, use `project.run(write=True, diagrams_only=True)` or
-`c2puml --diagrams-only`.
+- [Configuration and profiles](https://github.com/fischerjooo/c2puml/blob/main/docs/configuration.md) covers paths, selection rules, renaming and build conditions.
+- [Templates and formatting](https://github.com/fischerjooo/c2puml/blob/main/docs/puml_template.md) describes the variables available to each hook and the full diagram template.
+- [Example gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html) includes rendered diagrams and their PlantUML sources.
 
-## Reference
+## Scope and compatibility
 
-- [Configuration and profiles](docs/configuration.md) covers paths, selection rules, renaming, preprocessor conditions and CLI stages.
-- [Templates and formatting](docs/puml_template.md) describes the template variables, format hooks and complete layouts.
-- [Python API](docs/specification.md) shows how to generate diagrams in memory.
-- [Controller example](examples/controller/) includes the editable project and two rendered previews.
-- [Larger example](tests/example/config.json) exercises nested records, callbacks and ordered transformations.
+The parser extracts declarations and static dependencies. It skips function
+bodies, so it cannot produce a runtime call graph. It handles a subset of C
+preprocessor conditions. Full C++, arbitrary macro expansion and build-system
+include paths are outside its scope. Selected files must have unique basenames.
+Use `file_filters` to choose between platform variants.
 
-PlantUML is only needed to render `.puml` text to images. For example, run
-`plantuml -tsvg diagrams/*.puml` locally. The package does not upload source code.
-
-## Limits
-
-The parser extracts declarations from tokens. It does not evaluate arbitrary C
-expressions, compile a translation unit or build a runtime call graph. Each file
-must have a unique basename across the selected input folders. Use path filters
-to choose between platform variants. See the [build profile limits](docs/configuration.md#build-profiles)
-before relying on conditional compilation.
+Upgrading from 2025 requires Python 3.9 or later. YAML source and output
+paths resolve from the entry file. Legacy JSON and configuration directories
+keep working-directory paths. Regenerate saved models to retain declaration
+order. Use `defines: {}` for explicit branch selection without initial macros.
 
 ## Development
 
@@ -96,14 +132,9 @@ before relying on conditional compilation.
 python -m pip install -e . -r requirements-dev.txt
 python -m ruff check src tests scripts
 python -m pytest -q
-bash scripts/run_example.sh
+python scripts/benchmark.py
 ```
 
-The included VS Code tasks use the selected Python interpreter. Open the
-repository folder and run **c2puml · Install development tools** first.
-PlantUML previews use local rendering.
-
-The tests compare both controller profiles to [exact PlantUML output](tests/golden/).
-Pull request CI renders the examples to PNG and SVG. Open the **diagrams**
-artifact for the gallery. See the [workflow guide](https://github.com/fischerjooo/c2puml/blob/main/.github/workflows/README.md)
-for local coverage, Pages deployment and manual releases.
+See the [test guide](https://github.com/fischerjooo/c2puml/blob/main/tests/README.md)
+and [GitHub Actions guide](https://github.com/fischerjooo/c2puml/blob/main/.github/workflows/README.md)
+for package verification, coverage, gallery generation and manual releases.

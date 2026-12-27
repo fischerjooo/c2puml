@@ -3,11 +3,20 @@ source_folders: [src]
 output_dir: output/detail
 render:
   header: |
-    title {{ project_name }} / {{ stem }}
+    title {{ project_name | puml_quote }} / {{ relative_path | puml_quote }}
     hide circle
+    skinparam shadowing false
+    skinparam roundcorner 12
+    skinparam classAttributeIconSize 0
+    skinparam defaultFontColor #17324D
+    skinparam classBorderColor #49647B
+    skinparam arrowColor #49647B
+    skinparam ranksep 24
   colors:
-    source: "#E2F2FF"
-    header: "#E1F7EE"
+    source: "#E4EFFF"
+    header: "#D6F5E9"
+    struct: "#E4EFFF"
+    enum: "#FFF1D8"
 
 profiles:
   api:
@@ -23,12 +32,12 @@ profiles:
       sections: [functions]
       labels: {functions: Public operations}
       indent: "  "
-      relationships: [uses]
+      relationships: [declares, uses]
       format:
         parameter: "{{ item.name }}: {{ item.type }}"
         function: "{{ visibility }} {{ item.name }}({{ parameters }}) : {{ return_type }}"
         field: "+ {{ item.name }} : {{ item.type }}"
-        relationship: "{{ edge.source }} --> {{ edge.target }} : uses"
+        relationship: "{{ edge.source }} {{ edge.arrow }} {{ edge.target }} : {{ edge.kind }}"
 
   architecture:
     output_dir: output/architecture

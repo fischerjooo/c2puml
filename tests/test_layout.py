@@ -179,3 +179,87 @@ def test_complex_callback_names_stay_in_the_declarator_once(tmp_path):
     assert "dispatch: void ( * const[4]) ( int )" in custom
     assert "read: int ( * ) ( int )" in custom
     assert "set(cb: void ( * const ) ( int ))" in custom
+
+
+def test_shared_headers_keep_local_aliases_visibility_and_template_context():
+    common = FileModel(
+        "api.h", functions=[Function("start", "void", is_declaration=True)]
+    )
+    model = project(
+        FileModel("a.c", includes={"api.h"}),
+        FileModel("b.c", includes={"api.h"}),
+        FileModel("c.c", includes={"api.h"}, placeholder_headers={"api.h"}),
+        FileModel("header_api.c", includes={"api.h"}),
+        common,
+    )
+    generator = layout(
+        inline="{{ default }}\n' {{ nodes[1].sections.functions|default([])|join }}"
+    )
+    diagrams = generator.render_project(model)
+    for name in ("a", "b"):
+        assert diagrams[f"{name}.puml"].endswith("' + void start()")
+    assert "start()" not in diagrams["c.puml"]
+    assert 'class "api" as HEADER_API_2 ' in diagrams["header_api.puml"]
+    assert "HEADER_API --> HEADER_API_2" in diagrams["header_api.puml"]
+
+    common.functions[0].name = "reset"
+    assert generator.render_project(model)["a.puml"].endswith("' + void reset()")
+    custom = layout(format={"function": "{{ root.name }}: {{ item.name }}"})
+    diagrams = custom.render_project(model)
+    for name in ("a", "b", "header_api"):
+        assert f"{name}.c: reset" in diagrams[f"{name}.puml"]
+
+
+def test_repeated_local_names_skip_occupied_suffixes():
+    from c2puml import Struct
+
+    files = [
+        FileModel(f"file{i}.c", structs={name: Struct(name)})
+        for i, name in enumerate(("State", "State_2", "State", "State_2", "State"))
+    ]
+    text = layout(scope="project").render_project(project(*files))["Motor_control.puml"]
+    for i, alias in enumerate(("STATE", "STATE_2", "STATE_3", "STATE_2_2", "STATE_4")):
+        assert f"FILE{i} ..> TYPEDEF_{alias} " in text
+
+
+def test_generator_takes_a_snapshot_of_settings():
+    settings = Config(render={"format": {"function": "{{ item.name }}"}})
+    generator = Generator(settings)
+    settings.render["format"].clear()
+    model = project(FileModel("main.c", functions=[Function("start", "int")]))
+    assert "    start\n" in generator.render_project(model)["main.puml"]
+    assert (
+        "    - int start()\n" in Generator(settings).render_project(model)["main.puml"]
+    )
+
+
+def test_standalone_generation_reports_missing_roots(tmp_path):
+    model = project(FileModel("api.h"))
+    generator = Generator()
+    with pytest.raises(ValueError, match="missing.c"):
+        generator.generate_diagram(FileModel("missing.c"), model)
+    model.save(tmp_path / "model.json")
+    with pytest.raises(ValueError, match="render.roots"):
+        generator.generate(tmp_path / "model.json", tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_macro_value_hiding_understands_whitespace_in_saved_models():
+    source = FileModel(
+        "api.c", macros=["# define BUILD 12", "#\tdefine CALC(x) (x + 1)"]
+    )
+    text = Generator(Config(hide_macro_values=True)).render_project(project(source))[
+        "api.puml"
+    ]
+    assert "# define BUILD\n" in text
+    assert "#\tdefine CALC(x)\n" in text
+
+
+def test_nested_template_syntax_error_names_the_file_and_line(tmp_path):
+    (tmp_path / "layout.j2").write_text("{% include 'legend.j2' %}")
+    (tmp_path / "legend.j2").write_text("legend\n{% if %}\nendlegend")
+    generator = Generator(Config(render={"template": "layout.j2"}), tmp_path)
+    with pytest.raises(
+        ValueError, match=r"layout\.j2 .*legend\.j2, line 2.* for motor"
+    ):
+        generator.render_project(project(FileModel("motor.c")))

@@ -1,5 +1,7 @@
 """Model integrity for file-scope C declarations."""
 
+import pytest
+
 from c2puml import CParser
 from c2puml.core.parser_tokenizer import CTokenizer
 
@@ -105,3 +107,140 @@ def test_keyword_case_is_significant_for_identifiers(tmp_path):
     field = model.structs["Struct"].fields[0]
     assert (field.name, field.type) == ("Int", "INT")
     assert model.functions[0].return_type == "VOID"
+
+
+def test_in_memory_source_matches_file_and_respects_profiles(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    parser = CParser()
+    source = '\ufeff#if ENABLED\n#include "api.h"\nint read(void);\n#endif\n'
+    model = parser.parse_source(source, "driver.h", defines={"ENABLED": True})
+    assert model.name == model.file_path == model.relative_path == "driver.h"
+    assert model.includes == {"api.h"}
+    assert model.functions[0].name == "read"
+    assert not list(tmp_path.iterdir())
+    (tmp_path / "driver.h").write_text(source, encoding="utf-8")
+    assert model == parser.parse_file("driver.h", "driver.h", defines={"ENABLED": True})
+    assert not parser.parse_source(source, defines={}).functions
+
+
+def test_in_memory_diagnostics_name_the_failing_source():
+    parser = CParser()
+    with pytest.raises(ValueError, match=r"driver\.h: line 2: #error"):
+        parser.parse_source("int before;\n#error bad profile", "driver.h", defines={})
+    with pytest.raises(TypeError, match="source must be a string"):
+        parser.parse_source(b"int x;")
+    with pytest.raises(ValueError, match="filename"):
+        parser.parse_source("int x;", "  ")
+
+
+def test_compact_scanning_keeps_positions_and_skips_only_function_bodies():
+    source = r"""
+    typedef struct __attribute__((packed)) { int n; } Data;
+    Data value = (Data){ .n = 9 };
+    int run(int (*cb)(char c)) {
+        const char *txt = "escaped \" } { #";
+        /* } */ if (txt) { return cb('}'); } // }
+        return 0;
+    } int after;
+    """
+    tokenizer = CTokenizer()
+    full = tokenizer.tokenize(source)
+    compact = tokenizer.tokenize(source, compact=True)
+    assert "txt" not in [t.value for t in compact]
+    assert next(t for t in compact if t.value == "after") == next(
+        t for t in full if t.value == "after"
+    )
+    model = CParser().parse_source(source)
+    assert [f.name for f in model.structs["Data"].fields] == ["n"]
+    assert [f.name for f in model.functions] == ["run"]
+    assert [g.name for g in model.globals] == ["value", "after"]
+    assert ". n = 9" in model.globals[0].value
+
+
+def test_preprocessor_inside_function_body_still_affects_later_declarations():
+    source = """\
+    int f(void) {
+    #define FEATURE 1
+    #if 0
+    }
+    #endif
+    return 0;
+    }
+    #if FEATURE
+    int active;
+    #endif
+    """
+    model = CParser().parse_source(source, defines={})
+    assert [fn.name for fn in model.functions] == ["f"]
+    assert [g.name for g in model.globals] == ["active"]
+
+
+def test_macro_prefixed_compound_literals_are_not_function_bodies():
+    model = CParser().parse_source("""
+        #define LIT(t) (t)
+        struct Point { int x; };
+        int x = LIT(int){42};
+        int y[] = {LIT(int){1}, LIT(int){2}};
+        struct Point p = LIT(struct Point){.x=12};
+        int next(void) { return x; }
+    """)
+    assert [g.value for g in model.globals] == [
+        "LIT ( int ){42}",
+        "{LIT ( int ){1}, LIT ( int ){2}}",
+        "LIT ( struct Point ){. x = 12}",
+    ]
+    assert [f.name for f in model.functions] == ["next"]
+
+
+def test_padding_and_parenthesized_declarations():
+    model = CParser().parse_source("""
+        struct Flags { unsigned :1, ready:1, mode:2; unsigned int :2, value:3; };
+        int (start)(void);
+        int (counter);
+        static __inline__ FUNC(void, FAST) stop(void) {}
+    """)
+    assert [(f.name, f.type, f.bit_width) for f in model.structs["Flags"].fields] == [
+        ("ready", "unsigned", "1"),
+        ("mode", "unsigned", "2"),
+        ("value", "unsigned int", "3"),
+    ]
+    assert [f.name for f in model.functions] == ["start", "stop"]
+    assert model.functions[1].is_inline
+    assert [f.name for f in model.globals] == ["counter"]
+
+
+def test_parenthesized_parameter_type_and_name_are_distinct():
+    model = CParser().parse_source("""
+        typedef int T;
+        int run(int (T));
+        int run(int (*f)(T)) { return f(1); }
+        int other(int (value)) { return value; }
+    """)
+    assert [(p.name, p.type) for fn in model.functions for p in fn.parameters] == [
+        ("unnamed", "int ( T )"),
+        ("f", "int ( * f ) ( T )"),
+        ("value", "int"),
+    ]
+
+
+def test_directives_splice_lines_before_comments_and_include_paths():
+    source = r"""
+    #include /* "ignored.h" */ "driver's.h"
+    #include <api.h>
+    #include FILENAME  // "not-a-path.h"
+    #if WO\
+RD == 1 // comment \
+    && 0
+    int enabled;
+    #endif
+    """
+    model = CParser().parse_source(source, defines={"WORD": 1})
+    assert model.includes == {"driver's.h", "api.h"}
+    assert [g.name for g in model.globals] == ["enabled"]
+
+
+def test_truncated_annotated_declarations_preserve_complete_predecessors():
+    parser = CParser()
+    for partial in ("[[", "__attribute__((", "if (flag) {"):
+        model = parser.parse_source("int before; " + partial * 2000)
+        assert [g.name for g in model.globals] == ["before"]

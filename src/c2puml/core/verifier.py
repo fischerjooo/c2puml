@@ -6,7 +6,7 @@ import logging
 import re
 from collections import Counter
 
-from ..models import FileModel, ProjectModel
+from ..models import Enum, FileModel, ProjectModel, Struct, Union
 
 _IDENTIFIER = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*")
 _QUOTES = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""")
@@ -61,9 +61,9 @@ def _file_issues(file: FileModel):
         for name, record in records.items():
             if not _IDENTIFIER.fullmatch(name) or not record.name.strip():
                 yield f"Invalid {kind} name {name!r}"
-            if kind in ("struct", "union"):
+            if isinstance(record, (Struct, Union)):
                 yield from _members(record.fields, f"{kind} {name}")
-            elif kind == "enum":
+            elif isinstance(record, Enum):
                 for value in record.values:
                     if not _IDENTIFIER.fullmatch(value.name):
                         yield f"Invalid enum value name {value.name!r} in enum {name}"

@@ -25,13 +25,16 @@
       <a href="https://github.com/fischerjooo/c2puml">GitHub</a>
       <a href="https://github.com/fischerjooo/c2puml/blob/main/docs/configuration.md">Configuration</a>
       <a href="https://github.com/fischerjooo/c2puml/blob/main/docs/puml_template.md">Templates</a>
+      <a href="https://github.com/fischerjooo/c2puml/blob/main/docs/specification.md">Python API</a>
     </nav>
   </header>
   <main>
     <h1>Generate PlantUML from C</h1>
-    <p>These two views use the same pump controller sources. Select a profile to change the declarations, labels and layout.</p>
+    <p>Run the <a href="https://github.com/fischerjooo/c2puml/tree/main/examples/controller">pump controller example</a>
+      from a checkout. Switch profiles to see the same C sources as a public interface or a component diagram.</p>
     <pre><code>python -m pip install -e .
-c2puml -c examples/controller/c2puml.yaml --profile api --stdout</code></pre>
+c2puml -c examples/controller/c2puml.yaml --profile api --stdout
+c2puml -c examples/controller/c2puml.yaml --profile architecture --stdout</code></pre>
     <section aria-label="Controller diagrams">
       <a href="artifacts/output_example/api/pump-api.svg">Public API
         <img src="artifacts/output_example/api/pump-api.svg" alt="Pump operations, state and mode">

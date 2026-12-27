@@ -259,7 +259,7 @@ class PreprocessorEvaluator:
     Use explicit defines to select individual branches instead.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.defined_macros: set[str] = set()
         self.macro_values: dict[str, str] = {}
 
@@ -288,8 +288,8 @@ class PreprocessorEvaluator:
             return True
 
     def parse_preprocessor_blocks(self, tokens: list[Token]) -> list[PreprocessorBlock]:
-        blocks = []
-        stack = []
+        blocks: list[PreprocessorBlock] = []
+        stack: list[PreprocessorBlock] = []
         for i, token in enumerate(tokens):
             if token.type != TokenType.PREPROCESSOR:
                 continue
@@ -348,9 +348,15 @@ class PreprocessorEvaluator:
         return output
 
 
+_COMMENTS = re.compile(r"/\*.*?\*/|//.*")
+_COMMAND = re.compile(r"#\s*(\w+)(.*)")
+
+
 def _directive(token):
-    text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", token.value, flags=re.DOTALL)
-    command = re.match(r"#\s*(\w+)(.*)", text, re.DOTALL)
+    # Token values retain continued lines for display. In expressions C splices
+    # them before recognizing comments, including a continued // comment.
+    text = token.value.replace("\n", "")
+    command = _COMMAND.match(_COMMENTS.sub(" ", text) if "/" in text else text)
     return (command[1], command[2].strip()) if command else None
 
 
@@ -365,14 +371,14 @@ class PreprocessorManager:
         tokens: list[Token], defines: dict[str, str | int | bool]
     ) -> list[Token]:
         """Resolve branches in source order using a fresh macro table for each file."""
-        macros = {
+        macros: dict[str, str | None] = {
             name: str(int(value)) if isinstance(value, bool) else str(value)
             for name, value in defines.items()
         }
         active = True
-        stack = []
-        output = []
-        definitions = {}
+        stack: list[_Branch] = []
+        output: list[Token | None] = []
+        definitions: dict[str, int] = {}
         for token in tokens:
             if token.type not in (TokenType.PREPROCESSOR, TokenType.DEFINE):
                 if active:

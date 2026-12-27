@@ -14,11 +14,20 @@ All Actions dependencies use commit hashes. Dependabot checks them monthly.
 
 ## Review a pull request
 
-Open the test run and download **diagrams**. Extract the archive and open
+Open the **00. Test** run and download **diagrams**. Extract the archive and open
 `diagram_index.html` to compare the generated images and PlantUML text.
 The **reports-Linux-3.12** artifact includes `test_reports/test_summary.html`,
 JUnit XML, `coverage/htmlcov/index.html` and coverage XML. Reports expire
 after seven days. The checks use read-only repository access.
+
+The Linux 3.12 job builds a source distribution and then a wheel from it.
+It compares shipped source files, scripts, documentation, examples and tests
+with the Git checkout. It runs the packaged tests against the installed wheel
+and checks CLI startup, dependencies, type annotations and combined
+line and branch coverage (minimum 90%). Other platforms
+install directly from the checkout.
+
+## Reproduce the checks
 
 To reproduce the reports locally, install the development dependencies and
 PlantUML with Graphviz. Run from the repository root.
@@ -30,7 +39,20 @@ python scripts/render_examples.py gallery
 ```
 
 Use `--jar PATH` or the `PLANTUML_JAR` environment variable to select a
-specific local PlantUML jar. Java must be on the path.
+specific local PlantUML jar. Java must be on the path. Only diagrams from
+the current run appear in the gallery. To render your own top-level PlantUML
+files in a directory, run `python scripts/render_examples.py diagrams --existing`.
+
+For the package checks, start with a clean Git checkout, a fresh virtual
+environment and an empty or absent `dist/`. The helper installs the wheel
+and creates the unpack directory. Run these commands in Bash.
+
+```sh
+python -m pip install -r requirements-dev.txt
+bash scripts/check_dist.sh reports-sdist
+python scripts/check_tests_mapping.py
+(cd reports-sdist && python -m pytest -q)
+```
 
 ## Deploy reports
 
@@ -46,9 +68,18 @@ job requests Pages and identity token write permissions.
    `v2026.0.0`. For a release candidate, set it to a version such as
    `2026.0.0rc1`. An override only changes the release snapshot. Existing tags
    cannot be reused. The optional `release_notes` field accepts Markdown.
-2. Review the tag, wheel, source distribution and `SHA256SUMS` on GitHub.
+2. Workflow **10** runs the same distribution checks as the Linux test job
+   and reruns the packaged tests under Python 3.13. It pushes the release
+   branch and tag atomically before creating the GitHub release. Review its
+   wheel, source distribution and `SHA256SUMS`.
 3. To publish that release, run **11** from main with the exact `tag`,
    including the leading `v`. The workflow compares the downloaded files with
    the checksums in the tag before using the repository secret `PYPI_TOKEN`.
+
+For a new stable release, update `version` in `pyproject.toml` and
+`__version__` in `src/c2puml/__init__.py` together. The installed package,
+CLI and Python API must agree. Choose a version above the previous PyPI
+release so pip recognizes the upgrade. Workflow **11** uses the tested
+release packages directly. It does not rebuild or accept a branch name.
 
 Neither release workflow runs automatically on a push or pull request.

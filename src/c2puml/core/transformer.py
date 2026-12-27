@@ -44,6 +44,9 @@ class _Rule:
             return None
         if _matches(self.remove, name):
             return None
+        return self.renamed(name)
+
+    def renamed(self, name: str) -> str:
         for pattern, replacement in self.rename:
             new_name = pattern.sub(replacement, name)
             if not new_name.strip():
@@ -69,7 +72,7 @@ class _Rule:
 def _filter_list(items, rule: _Rule, filename: str) -> list:
     """Preserve both a declaration and a definition, even when renaming them."""
     result = []
-    origins = {}
+    origins: dict[str, str] = {}
     macros = rule.category == "macros"
     for item in items:
         if macros:
@@ -129,9 +132,9 @@ def _rewrite_types(
         alias.original_type = substitute(alias.original_type)
         alias.uses = dependencies(alias.uses)
     anonymous = {
-        changes.get(parent, parent): dependencies(children)
+        updated: dependencies(children)
         for parent, children in file.anonymous_relationships.items()
-        if changes.get(parent, parent)
+        if (updated := changes.get(parent, parent))
     }
     file.anonymous_relationships = dict(sorted(anonymous.items()))
 
@@ -172,7 +175,7 @@ def _propagate_scoped_changes(files, local, conflicts):
 def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -> None:
     """Apply definition changes and propagate references across the model."""
     updates = {}
-    local = {}
+    local: dict[str, dict[str, str | None]] = {}
     unchanged = set()
     removed_aliases = set()
     for key, file in files.items():
@@ -182,7 +185,7 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
                 unchanged.update(elements)
                 continue
             result = {}
-            origins = {}
+            origins: dict[str, str] = {}
             for name, element in elements.items():
                 new_name = rules[category].apply_unique(name, origins, file.name)
                 if new_name == name:
@@ -218,9 +221,9 @@ def _rename_files(model: ProjectModel, targets: set[str], rule: _Rule) -> None:
         path = PurePosixPath(relative_path(file))
         new_path = path
         if key in targets:
-            new_name = rule.apply(file.name)
+            new_name = rule.renamed(file.name)
             if new_name == file.name:
-                new_path = PurePosixPath(rule.apply(path.as_posix()))
+                new_path = PurePosixPath(rule.renamed(path.as_posix()))
             else:
                 new_path = path.parent / new_name
             if new_path != path:

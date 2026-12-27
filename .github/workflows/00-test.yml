@@ -42,23 +42,30 @@ jobs:
         if: runner.os != 'Linux' || matrix.python != '3.12'
         run: |
           python -m pip install . pytest
+          python -m pip check
+          c2puml --version
           python -m pytest -q --junitxml=reports/test_reports/results.xml
-      - name: Validate workflows, build distributions and measure coverage
+      - name: Validate source and workflows
         if: runner.os == 'Linux' && matrix.python == '3.12'
         run: |
-          python -m pip install -e . -r requirements-dev.txt actionlint-py==1.7.12.25
+          python -m pip install -r requirements-dev.txt actionlint-py==1.7.12.25
           actionlint
           python -m ruff check src tests scripts
           python -m ruff format --check src tests scripts
+          shellcheck scripts/*.sh
+          python -m mypy src/c2puml
+          bash scripts/check_dist.sh "$RUNNER_TEMP/sdist"
           python scripts/check_tests_mapping.py
-          python -m build
-          python -m twine check --strict dist/*
-          bash scripts/run_tests_with_coverage.sh reports
+      - name: Test installed wheel against shipped tests and measure coverage
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        working-directory: ${{ runner.temp }}/sdist
+        run: bash scripts/run_tests_with_coverage.sh "$GITHUB_WORKSPACE/reports"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: reports-${{ runner.os }}-${{ matrix.python }}
           path: reports/
+          if-no-files-found: error
           retention-days: 7
 
   diagrams:

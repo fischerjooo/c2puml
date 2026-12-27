@@ -26,10 +26,11 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Software Development :: Code Generators",
     "Topic :: Documentation",
+    "Typing :: Typed",
 ]
 requires-python = ">=3.9"
 dependencies = ["Jinja2>=3.1.6", "PyYAML>=6.0"]
-keywords = ["c", "cpp", "plantuml", "uml", "diagram", "code-generation", "documentation"]
+keywords = ["c", "plantuml", "uml", "diagram", "code-generation", "documentation", "jinja2"]
 
 [project.urls]
 Homepage = "https://github.com/fischerjooo/c2puml"
@@ -41,6 +42,9 @@ Documentation = "https://fischerjooo.github.io/c2puml"
 
 [project.scripts]
 c2puml = "c2puml.main:main"
+
+[tool.setuptools.package-data]
+c2puml = ["py.typed"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -62,3 +66,7 @@ addopts = ["--strict-markers", "--strict-config", "--tb=short"]
 [tool.coverage.run]
 source = ["c2puml"]
 branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true

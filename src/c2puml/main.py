@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .config import read_config
 from .core.rendering import RenderOptions
-from .project import STAGES, Project
+from .project import STAGES, Project, convert
 
 COMMANDS = ("init", "check", *STAGES)
 CONFIG_FILES = ("c2puml.yaml", "c2puml.yml", "c2puml.json", "config.json")
@@ -43,7 +43,15 @@ def _arguments(argv):
     add("--version", action="version", version=f"c2puml {__version__}")
     add("steps", nargs="*", metavar="COMMAND", help=", ".join(COMMANDS))
     add("-c", "--config", help="JSON/YAML file or directory of ordered fragments")
-    add("-s", "--source", action="append", help="Source directory, repeat for more")
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument(
+        "-s", "--source", action="append", help="Source directory, repeat for more"
+    )
+    inputs.add_argument(
+        "--stdin",
+        metavar="NAME",
+        help="Read one C file from stdin and print its diagram, e.g. --stdin api.h",
+    )
     add("-o", "--output", "--output-dir", help="Override output directory")
     add("--profile", help="Apply a named configuration profile")
     add(
@@ -83,6 +91,16 @@ def _arguments(argv):
             args.config = part
         else:
             parser.error(f"unexpected argument: {part}")
+    if args.stdin is not None:
+        if (
+            args.command
+            or args.diagrams_only
+            or args.print_config
+            or args.list_profiles
+            or args.output
+        ):
+            parser.error("--stdin reads one source and writes a diagram to stdout")
+        args.stdout = True
     if args.stdout and args.command not in (None, "generate"):
         parser.error("--stdout requires a full run or generate")
     if args.diagrams_only and args.command not in (None, "check"):
@@ -171,7 +189,12 @@ def _run(args):
         for name in sorted(read_config(path).get("profiles", {}) if path else ()):
             print(name)
         return
-    if not path and not args.source and args.command not in ("generate", "transform"):
+    if (
+        not path
+        and not args.source
+        and args.stdin is None
+        and args.command not in ("generate", "transform")
+    ):
         raise ValueError("No config found. Use c2puml init, -c FILE, or -s SOURCE_DIR.")
     project = Project.load(
         path,
@@ -179,10 +202,13 @@ def _run(args):
         sources=args.source,
         output=args.output,
         template=args.template,
-        defines=_assignments(args.define, macro=True),
+        defines=_assignments(args.define, macro=True) if args.define else None,
         variables=_assignments(args.var),
     )
     config = project.config
+    if args.stdin is not None:
+        sys.stdout.write(convert(sys.stdin.read(), filename=args.stdin, config=config))
+        return
     if args.print_config:
         settings = config.to_dict()
         settings["render"] = vars(RenderOptions.load(config.render))
@@ -195,11 +221,7 @@ def _run(args):
     )
     diagrams = result.diagrams
     if args.stdout:
-        if len(diagrams) != 1:
-            raise ValueError(
-                f"--stdout needs one diagram, got {len(diagrams)}. Set render.roots or render.scope: project."
-            )
-        sys.stdout.write(next(iter(diagrams.values())))
+        sys.stdout.write(result.single())
     elif args.command == "check":
         print(
             f"Checked {len(result.model.files)} files. Would write {len(diagrams)} diagram(s) to {config.output_dir}"
@@ -218,7 +240,7 @@ def _run(args):
         )
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = _arguments(argv)
     stream = (
         sys.stderr
