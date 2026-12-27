@@ -1,22 +1,28 @@
 @startuml {{ diagram_name }}
-title {{ project_name | puml_quote }} / Dependencies
 left to right direction
+skinparam backgroundColor transparent
 skinparam shadowing false
 skinparam componentStyle rectangle
 skinparam packageStyle rectangle
-skinparam roundcorner 12
-skinparam defaultFontColor #17324D
-skinparam componentBorderColor #49647B
-skinparam packageBorderColor #8297A8
-skinparam arrowColor #49647B
+skinparam roundcorner 16
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #172449
+skinparam componentBorderColor #48568A
+skinparam packageBorderColor #8D9BCC
+skinparam packageFontColor #48568A
+skinparam arrowColor #4456CA
+skinparam arrowFontColor #42527A
+skinparam arrowThickness 1.5
+skinparam nodesep 24
+skinparam ranksep 42
 
-package "{{ variables.group | puml_quote }}" {
+package "{{ variables.group | puml_quote }}" #F7F9FF {
 {% for node in nodes %}
-  component "**{{ node.filename | puml_quote }}**{% for fn in node.data.functions if not fn.is_static %}\n{{ fn.name | puml_quote }}(){% endfor %}" as {{ node.id }} {{ node.color }}
+  component "<size:16>**{{ node.filename | puml_quote }}**</size>\n{% for fn in node.data.functions if not fn.is_static %}\n{{ fn.name | puml_quote }}(){% endfor %}" as {{ node.id }} {{ node.color }}
 {% endfor %}
 }
 
 {% for edge in edges %}
-{{ edge.source }} ..> {{ edge.target }} : includes
+{{ edge.source }} --> {{ edge.target }} : includes
 {% endfor %}
 @enduml

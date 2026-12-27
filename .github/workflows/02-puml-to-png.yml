@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install c2puml and local renderers
         run: |
-          python -m pip install .
+          python -m pip install . 'markdown-it-py>=3,<5' 'Pygments>=2.16,<3'
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends plantuml graphviz
       - name: Check parsed C declarators against GCC
@@ -30,12 +30,25 @@ jobs:
       - name: Compile the controller and render all examples
         run: |
           gcc -Wall -Wextra -Werror -fsyntax-only examples/controller/src/*.c
+          for flag in 0 1; do
+            gcc -std=c17 -Wall -Wextra -Werror -fsyntax-only -x c -DWITH_TIME="$flag" examples/controller/telemetry/packet.h
+          done
           python scripts/render_examples.py gallery
           cmp tests/golden/pump-api.puml gallery/api/pump-api.puml
           cmp tests/golden/system.puml gallery/architecture/system.puml
+          cmp tests/golden/packet.puml gallery/packet/packet.puml
+          cmp tests/golden/packet-time.puml gallery/timestamped/packet-time.puml
+      - name: Build guides and verify links to the rendered examples
+        run: python .github/pages/build.py site --gallery gallery
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diagrams
           path: gallery/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guides
+          path: site/
           if-no-files-found: error
           retention-days: 7

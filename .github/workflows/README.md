@@ -7,7 +7,7 @@ All Actions dependencies use commit hashes. Dependabot checks them monthly.
 | --- | --- | --- |
 | [00. Test](00-test.yml) | Pull request to main or master, manual run, or workflow 01 | Linux tests on Python 3.9, 3.12 and 3.14, Windows tests on 3.12, package checks and workflow 02 |
 | [01. Test and coverage](01-test-and-coverage.yml) | Push to main or master, or manual run | Runs 00 and calls 03 only after success on the default branch |
-| [02. Diagrams](02-puml-to-png.yml) | Workflow 00 or manual run | Checks 4,281 C declarators against GCC, compiles the controller for syntax and renders the gallery |
+| [02. Diagrams](02-puml-to-png.yml) | Workflow 00 or manual run | Checks 4,281 C declarators against GCC, checks both telemetry builds, renders the gallery and validates the documentation site |
 | [03. Pages](03-deploy-website.yml) | Called by 01 | Publishes the gallery and reports from the same run to the github-pages environment |
 | [10. Release](10-release.yml) | Manual run on main | Builds and tests the distribution, updates the release branch and tag, and attaches the tested packages to a GitHub release |
 | [11. Publish to PyPI](11-pypi.yml) | Manual run on main | Verifies the selected release and uploads those packages to PyPI |
@@ -16,7 +16,9 @@ All Actions dependencies use commit hashes. Dependabot checks them monthly.
 
 Open the **00. Test** run and download **diagrams**. Extract the archive and open
 `diagram_index.html` to compare the generated images and PlantUML text.
-The **reports-Linux-3.12** artifact includes `test_reports/test_summary.html`,
+The **guides** artifact contains the HTML pages built from the same commit.
+Place the unpacked diagrams under `artifacts/output_example/` beside `index.html`
+to preview the site locally. The **reports-Linux-3.12** artifact includes `test_reports/test_summary.html`,
 JUnit XML, `coverage/htmlcov/index.html` and coverage XML. Reports expire
 after seven days. The checks use read-only repository access.
 
@@ -36,8 +38,13 @@ PlantUML with Graphviz. Run from the repository root.
 python -m pip install -e . -r requirements-dev.txt
 bash scripts/run_tests_with_coverage.sh reports
 python scripts/check_declarators.py
-python scripts/render_examples.py gallery
+python scripts/render_examples.py site/artifacts/output_example
+python .github/pages/build.py site --gallery site/artifacts/output_example
 ```
+
+Open `site/index.html` to check the guides. The build rejects missing local
+links, section anchors and diagram assets. Deployment downloads these same
+pages and adds the test and coverage reports under `site/artifacts/`.
 
 Use `--jar PATH` or the `PLANTUML_JAR` environment variable to select a
 specific local PlantUML jar. Java must be on the path. Only diagrams from

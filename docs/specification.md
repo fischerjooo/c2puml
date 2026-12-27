@@ -1,59 +1,101 @@
 # Python API and processing stages
 
+[Configuration and CLI](configuration.md) · [Templates and formatting](puml_template.md) · [C parser](#c-parser)
+
+Install with `python -m pip install --upgrade c2puml`. Import the public
+API directly from `c2puml`. Pick an entry point by the result you need.
+
+| I have | I need | Call | Returns |
+| --- | --- | --- | --- |
+| One C string | [One diagram](#convert-a-string) | `convert(text, filename="pump.h")` | `str` |
+| Named source strings | [Diagrams and declarations](#render-a-set-of-strings) | `Project.load().render_sources(sources)` | `Result` |
+| Files or a configuration | [A project build](#run-a-project) | `Project.load("c2puml.yaml").run()` | `Result` |
+| Files or strings | [Original declarations and type links](#work-with-individual-stages) | `Parser().parse_model(["src"])` or `Parser().parse_sources(sources)` | `ProjectModel` |
+| One translation unit | [Declarations in one file](#c-parser) | `CParser().parse_source(text, "pump.h")` | `FileModel` |
+
 ## Convert a string
 
-`convert` returns the PlantUML text for one logical file. Use a header name
-for function declarations and a source name for function bodies. The default
-filename is `main.c`. No source tree or temporary output directory is needed.
+The filename tells the renderer how to interpret the code. Use a header
+for declarations and a source file for function bodies. The default name
+is `main.c`. The result is PlantUML text ready to save as a `.puml` file.
+
+```python
+from c2puml import convert
+
+source = "void Pump_SetSpeed(unsigned int rpm);"
+diagram = convert(source, filename="pump.h")
+assert "+ void Pump_SetSpeed(unsigned int rpm)" in diagram
+print(diagram)
+```
+
+Pass a `Config` or a mapping to change the output. This example removes
+a prefix and moves each type after its name.
 
 ```python
 from c2puml import Config, convert
 
 options = Config(
-    defines={"TRACE": True},
     transformations={"rename": {"functions": {"^Pump_": ""}}},
-    render={"format": {"function": "{{ item.name }}({{ parameters }})"}},
+    render={
+        "format": {
+            "parameter": "{{ item.name }}: {{ type_name }}",
+            "function": (
+                "{{ visibility }} {{ item.name }}"
+                "({{ parameters }}) : {{ return_type }}"
+            ),
+        }
+    },
 )
-print(convert("void Pump_Start(int rpm);", filename="pump.h", config=options))
+source = "void Pump_SetSpeed(unsigned int rpm);"
+diagram = convert(source, filename="pump.h", config=options)
+assert "+ SetSpeed(rpm: unsigned int) : void" in diagram
 ```
 
-`config` can also be a mapping. The caller's configuration stays unchanged.
-The default root for this one-file operation matches any name. Explicit
-`render.roots` and `file_filters` still apply.
+`convert` leaves the caller's configuration unchanged. Its default root
+matches the supplied filename. Explicit `render.roots` and `file_filters`
+still apply. See [format hooks](puml_template.md#customize-individual-lines)
+for fields, enum values, callbacks and relationships.
 
 ## Render a set of strings
 
-Use `Project.render_sources` with a mapping of logical paths to C text.
-This uses the project's profiles, templates, include rules and transformations.
-It ignores source directories and writes nothing. Template files are read
-when the selected layout uses them.
+Use a mapping of logical paths to C text when the files are already in
+memory. The example uses a header to mark a public source function and
+a `static` helper to show the difference in visibility.
 
 ```python
 from c2puml import Project
 
-project = Project.load(defines={})
-result = project.render_sources({
-    "src/pump.c": '#include "pump.h"\nvoid start(void) {}',
-    "include/pump.h": "void start(void);",
-})
+sources = {
+    "include/pump.h": "void Pump_Start(void);",
+    "src/pump.c": (
+        '#include "pump.h"\n'
+        "static void prime(void) {}\n"
+        "void Pump_Start(void) { prime(); }"
+    ),
+}
+project = Project.load(roots="pump.c")
+result = project.render_sources(sources)
+
 assert result.model.files["pump.c"].includes == {"pump.h"}
 assert result.single() == result.diagrams["pump.puml"]
+assert "+ void Pump_Start()" in result.single()
+assert "- static void prime()" in result.single()
 ```
 
-Reusing a project keeps compiled inline templates while their source is
-unchanged. Each call uses fresh data and current variables. Templates
-loaded from files, including their partials, are read again on each run.
-
-Supply unique basenames. File filters apply before duplicate detection.
-`Result.single()` raises `ValueError` unless one diagram was generated. For
-more than one, iterate over `result.diagrams.items()`. To inspect a source
-without rendering it, call `CParser().parse_source(text, "pump.h")`.
+- `result.model` holds the transformed declarations. File keys are unique
+  basenames. File filters apply before duplicate detection.
+- `result.diagrams` maps relative output names to PlantUML strings. Use
+  `result.single()` when you expect exactly one diagram. It raises
+  `ValueError` for zero or multiple diagrams.
+- `render_sources` ignores configured source directories, reads any required
+  template files and writes nothing. Reuse a `Project` to keep compiled
+  inline templates across calls. Each run uses fresh input, current variables
+  and the latest contents of file templates and partials.
 
 ## Run a project
 
-Use the same [settings](configuration.md) as the CLI. This example returns
-a transformed model and a mapping of relative filenames to PlantUML text.
-It runs from the repository root and writes nothing.
+Run these examples from the repository root or the unpacked source
+distribution. They use the [controller project](../examples/controller/c2puml.yaml).
 
 ```python
 from c2puml import Project
@@ -61,159 +103,226 @@ from c2puml import Project
 project = Project.load("examples/controller/c2puml.yaml", profile="api")
 result = project.run()
 assert list(result.diagrams) == ["pump-api.puml"]
-print(result.diagrams["pump-api.puml"])
+assert "+ SetSpeed(rpm: unsigned int) : void" in result.single()
+print(result.single())
 ```
 
-`Project.load(sources="src")` works without a configuration file. A list of
-folders works too. Keyword arguments `sources`, `output` and `template` use the
-working directory. Use `defines={"TRACE": True}` to select a build and
-`variables={"team": "Controls"}` to supply template values. The resolved
-configuration is available as `project.config`.
-
-For a header diagram from a large checkout, use `roots` to select one or
-more files and `jobs` to parse source files in parallel. For portable
-multiprocessing, put the call to `run()` inside the main guard of a script.
+For the same sources without a configuration file, select the directory and
+root explicitly. Use the main guard in scripts that may start worker processes.
 
 ```python
 from c2puml import Project
 
 if __name__ == "__main__":
-    project = Project.load(sources=["src", "include"], roots="motor.h", jobs="auto")
-    print(project.run().single())
+    project = Project.load(
+        sources="examples/controller/src", roots="pump.h", jobs="auto"
+    )
+    result = project.run("check")
+    assert "Pump_SetSpeed" in result.single()
+    print(*result.diagrams)
 ```
 
-`jobs` defaults to `"auto"` and applies to files read from disk. Large
-projects can use up to four workers automatically. Pass `jobs=1` for serial
-parsing or a higher positive integer to set the worker limit directly.
-Automatic mode stays serial in interactive sessions, nested workers and
-multithreaded hosts. The in-memory `render_sources()` API always stays in
-the calling process. Explicit roots apply
-after renaming. Passing `roots=["api/*.h", "driver.h"]` requires each
-pattern to match. When you select roots or supply include settings,
-`run("generate")` rebuilds the include graph from the saved model without
-reapplying transformations. Otherwise it keeps the saved relationships.
+### Load settings
 
-| Call | What it does |
+`Project.load()` uses only the arguments supplied to it. Pass a configuration
+path explicitly to load a file. The CLI also supports
+[automatic discovery](configuration.md#configuration-files-and-paths).
+Inspect the resolved settings on `project.config`.
+
+| Keyword | Example | Effect |
+| --- | --- | --- |
+| `profile` | `"api"` | Apply one named profile from the configuration. |
+| `sources` | `["src", "include"]` | Override the source folders. One string or `Path` works too. |
+| `roots` | `["api/*.h", "driver.h"]` | Select subjects after renaming. Every explicit pattern must match. |
+| `defines` | `{"TRACE": True}` | Select a preprocessor build. Use `{}` to enable selection with no additional macros. |
+| `variables` | `{"team": "Controls"}` | Set layout data such as `variables.team`. |
+| `template` | `"layout.j2"` | Override the selected full layout. |
+| `output` | `"diagrams"` | Select the directory for diagrams and saved models. |
+| `jobs` | `"auto"`, `1` or `4` | Automatically choose up to four workers, force serial parsing or set a limit. |
+
+`sources`, `output` and `template` keyword paths use the working directory.
+Worker processes apply to [large on-disk inputs](configuration.md#large-projects).
+Automatic mode stays serial in interactive sessions, nested workers and
+multithreaded hosts. In-memory inputs stay in the calling process.
+
+### Save and reuse a model
+
+The default `run()` returns the result in memory. To try several layouts
+against one build, write the models once, then call `run("generate")`.
+
+```python
+from tempfile import TemporaryDirectory
+
+from c2puml import Project
+
+with TemporaryDirectory() as output:
+    config = "examples/controller/c2puml.yaml"
+    project = Project.load(config, profile="architecture", output=output)
+    project.run(write=True)
+
+    preview = Project.load(
+        config, profile="architecture", output=output, variables={"group": "Drives"}
+    )
+    assert 'package "Drives"' in preview.run("generate").single()
+```
+
+| Call | Effect |
 | --- | --- |
-| `project.run()` | Parse, transform and render in memory. |
-| `project.run("check")` | Also verify that every source directory exists and the proposed output paths are usable. |
-| `project.run(write=True)` | Write the raw model, transformed model and diagrams. |
-| `project.run(write=True, diagrams_only=True)` | Write diagrams and leave model files alone. |
+| `project.run()` | Parse, transform and render. |
+| `project.run("check")` | Also require every source directory and validate proposed output paths. Always read-only. |
+| `project.run(write=True)` | Save both models and all diagrams. |
+| `project.run(write=True, diagrams_only=True)` | Write diagrams and leave models untouched. |
 | `project.run("parse", write=True)` | Write the raw model to `model.json`. |
 | `project.run("transform", write=True)` | Read the raw model and write `model_transformed.json`. |
 | `project.run("generate", write=True)` | Render the most recently modified model. The transformed model wins a tie. |
 
-A partial run reads its prerequisite model even when `write=False`. Run the full
-pipeline after changing inputs or build definitions. Keep model directories
-separate across profiles to avoid reusing a model from a different build.
+A partial run reads its prerequisite model even with `write=False`.
+Selecting roots or supplying include settings rebuilds the include graph
+without applying rename rules again. With no override, saved relationships
+carry over. Rebuild fully after changing sources, file filters or definitions.
+Keep separate output directories for different builds.
+
+Each write checks destinations and stages a batch before replacing files.
+Unchanged diagrams keep their timestamps. Each replacement is atomic. If
+one fails, the writer attempts to restore earlier files. A process or machine
+failure can interrupt a multi-file update. Unrelated files stay in place.
 
 ## Work with individual stages
 
-To inspect several sources without generating diagrams, pass a mapping of
-logical paths to C text. Both parser methods apply file filters and build
-definitions before resolving types. They preserve the original C names.
+To collect declarations without rendering, use `Parser`. Both `parse_model`
+and `parse_sources` apply build definitions and file filters, resolve types
+across the project and run consistency checks. They keep the original C names.
 
 ```python
-from c2puml import Config, Parser
+from c2puml import Config, ModelVerifier, Parser
 
 config = Config(defines={"MOTOR": 1})
-model = Parser().parse_sources({
-    "api/motor.h": "#if MOTOR\nvoid start(void);\n#endif",
-    "src/motor.c": '#include "motor.h"\nvoid start(void) {}',
-}, config=config)
+model = Parser().parse_sources(
+    {
+        "api/motor.h": "#if MOTOR\nvoid start(void);\n#endif",
+        "src/motor.c": '#include "motor.h"\nvoid start(void) {}',
+    },
+    config=config,
+)
+valid, issues = ModelVerifier().verify_model(model)
+assert valid, issues
 assert model.files["motor.h"].functions[0].is_declaration
 assert model.files["motor.c"].includes == {"motor.h"}
 ```
 
-- `Parser.parse_model` reads each file, resolves type references across the
-  project and runs `ModelVerifier`. For stricter checks, inspect the
-  `(valid, issues)` pair from `ModelVerifier().verify_model(model)`.
-- `Transformer.transform_model` edits the supplied model in place. Copy the
-  model before applying independent rule sets. It resolves include cycles,
-  filters and depth limits separately for each root.
-- `Generator.render_project` builds an ordered graph, then formats members,
-  nodes and edges for the [layout](puml_template.md). It returns an empty
-  mapping when no roots match. The CLI and `Project.run` treat this as an error.
-- `Generator.generate` raises `ValueError` if no roots match. It writes no
-  output in that case. A generator snapshots its settings on construction.
-  Create a new one when you change the configuration.
-- `ProjectModel.save` and `ProjectModel.load` round-trip the JSON model. The
-  default is compact UTF-8. Use `model.save("review.json", indent=2)` or
-  `model.to_bytes(indent=2)` for a readable copy. File keys are basenames. Member lists keep declaration order. The default renderer
-  sorts file members by name. Older saved models retain whatever order they
-  already contain.
+To reuse a parsed model for several independent views, copy it before each
+transformation. `transform_model` **edits its argument in place**.
 
-The output writer preflights every destination and stages a batch before
-replacing files. It skips unchanged diagrams and attempts to restore earlier
-files if a replacement fails. Each replacement is atomic. A process or machine
-failure can interrupt a multi-file update. Unrelated files are never cleaned
-out of the destination.
+```python
+from copy import deepcopy
+
+from c2puml import Config, Generator, Parser, Transformer
+
+raw = Parser().parse_model(["examples/controller/src"])
+options = Config(
+    transformations={"rename": {"functions": {"^Pump_": ""}}},
+    render={"roots": ["pump.h"]},
+)
+view = Transformer().transform_model(deepcopy(raw), options)
+outputs = Generator(options).render_project(view)
+assert "SetSpeed(" in outputs["pump.puml"]
+assert any(f.name == "Pump_SetSpeed" for f in raw.files["pump.h"].functions)
+```
+
+- `ModelVerifier().verify_model(model)` returns `(valid, issues)`. The
+  parser logs these issues as warnings. Applications can reject a model
+  with issues before rendering it.
+- `Transformer` resolves includes separately for each root, respecting
+  cycles, filters and depth limits.
+- `Generator` snapshots settings at construction. Build a new one after
+  changing them. `render_project` returns an empty mapping for no matching
+  roots. `generate(model_file, output_dir)` raises `ValueError` in that
+  case and writes nothing.
+- `model.save("review.json", indent=2)` and `ProjectModel.load("review.json")`
+  round-trip the model. `model.to_bytes()` returns compact UTF-8 JSON.
+  Lists keep their existing order, including in older saved models. Use
+  `member_order: source` under `render` to show declaration order in a new build.
 
 ## Errors
 
-Use `from c2puml import ConfigError` to catch invalid project settings.
-`ValueError` covers invalid models, template errors, unsupported explicit
-preprocessor conditions and output collisions. A missing input file may
-raise `OSError`. Duplicate filenames and other source parsing failures can
-raise `RuntimeError`. The library leaves logging configuration to its caller.
+The library leaves logging configuration to its caller. Catch `ConfigError`
+before its parent `ValueError` when you need separate diagnostics.
+
+| Exception | What to inspect |
+| --- | --- |
+| `ConfigError` | Unknown options, profile names, invalid patterns and values |
+| `ValueError` | Invalid models, templates, explicit preprocessor conditions, missing roots or output collisions |
+| `OSError` | Missing files, unreadable directories or permissions |
+| `RuntimeError` | Duplicate basenames, failures while parsing files or no usable source folders |
+
+With multiple source folders, a regular build can log a warning and
+continue with valid folders. Use `run("check")` to require all of them.
 
 ## C parser
 
-`CParser.parse_file()` and `CParser.parse_source()` share a translation-unit
-pipeline. Pip installs `tree-sitter` and `tree-sitter-c` with compatible
-grammar versions. Parsing never invokes a compiler or runs source code.
+Use `CParser` for one translation unit. The order of operators around the
+name determines whether a declaration represents a function or an object.
 
-1. Select the active text using the file’s [build profile](configuration.md#build-profiles).
-   Record includes and macros separately. A directive inside a function can
-   still affect the declarations that follow it.
-2. Parse declarations with Tree-sitter’s C grammar. The adapter retains
-   the spelling of type macros such as `FUNC(Status, CODE)` and ignores
-   compiler attributes when forming a type. For large inputs, the parser
-   can omit the interiors of balanced blocks. It checks every omitted span
-   against a function body in the syntax tree. If any span fails that check,
-   it parses the full input, preserving initializers and compound literals.
-3. Visit file declarations and recursively follow member declarations.
-   Grouped declarators share the same base type. Each name has its own chain
-   of pointer, array and function operators. The first operator encountered
-   from the name determines what was declared.
+```python
+from c2puml import CParser
+
+file = CParser().parse_source("int *lookup(int id); int (*notify)(int id);", "api.h")
+assert file.functions[0].name == "lookup"
+assert file.functions[0].return_type == "int *"
+assert file.globals[0].name == "notify"
+```
 
 | C declaration | Model |
 | --- | --- |
 | `int *lookup(int id);` | Function returning a pointer to `int` |
 | `int (*lookup)(int id);` | Object holding a function pointer |
-| `int (*lookup(int id))[4];` | Function returning a pointer to four integers |
+| `int (*lookup(int id))[4];` | Function returning a pointer to an array of four integers |
 | `int (*table[4])(int id);` | Array of four function pointers |
 
-An anonymous record with a direct typedef takes the typedef name. When
-only an indirect alias exists, as in `typedef struct { int n; } *Handle;`,
-`Handle` remains an alias and `Handle_target` is the record. Regenerate
-saved models if an earlier run collapsed a pointer, array or callback
-typedef into its target record. A nested anonymous field receives an
-owner-qualified name. A self-reference such as `struct Node *next` refers
-to the tag without expanding the record again.
+### From source to model
+
+`CParser().parse_file(path, relative_path)` and `parse_source(text, filename)`
+share the same pipeline. Pip installs Tree-sitter and the C grammar. Parsing
+does not invoke a compiler or execute the input.
+
+1. Select the active text using the [build profile](configuration.md#build-profiles).
+   Record includes and macros separately. A directive inside a function can
+   still affect later declarations.
+2. Parse with Tree-sitter. The adapter retains type macro spellings such as
+   `FUNC(Status, CODE)` and skips compiler attributes when forming a type.
+   For large inputs it may omit balanced block interiors. If any omitted
+   span fails the function-body check, the parser reparses the full input,
+   preserving initializers and compound literals.
+3. Visit file declarations and recursively follow member declarations.
+   Grouped declarators share a base type. Each name has its own chain of
+   pointer, array and function operators.
+
+A direct typedef gives an anonymous record its name. For
+`typedef struct { int n; } *Handle;`, `Handle` remains a pointer alias and
+`Handle_target` is the record. A nested anonymous field receives an
+owner-qualified name. A self-reference such as `struct Node *next` points
+back to the tag without expanding the record again.
 
 For `typedef struct Impl { int id; } Device;`, a field of type
-`struct Impl *` links to `Device`, even if a separate typedef is called
-`Impl`. When several files define the same tag, a local definition wins.
-Otherwise the parser follows the includes in the model. If multiple
-definitions are reachable, it omits the ambiguous link.
+`struct Impl *` links to `Device` even if another typedef is called `Impl`.
+When several files define the same tag, a local definition wins. Otherwise
+the parser follows the includes in the model. It omits ambiguous links
+when multiple definitions are reachable.
 
 ### Limits
 
 The parser recovers recognizable declarations from incomplete input.
-A successful parse does not check C validity or guarantee that every
-declaration was recovered. Use your compiler for diagnostics. Local
-declarations inside functions are excluded from the model. Include and
-type links describe static dependencies.
+Use a compiler for C diagnostics. A successful parse cannot guarantee
+every declaration was recovered. Local variables and runtime calls are
+outside the model. Include and type links describe static dependencies.
 
 Typedefs and preprocessor state are local to each file. A declaration
 that depends on a typedef from another header can remain ambiguous, for
 example `int (T)` in a parameter list. For full macro expansion or
-compiler-specific includes, preprocess the translation unit with the
-project’s compiler flags before passing it to c2puml. This flattens
-includes, so the resulting diagram loses the original include boundaries.
-The grammar targets C and accepts some linkage syntax such as `extern "C"`.
-It does not implement full C++.
+compiler-specific includes, preprocess with the project's flags before
+calling c2puml. This flattens includes and loses the original file boundaries.
+The grammar accepts some linkage syntax such as `extern "C"` and targets C.
+Full C++ is outside its scope.
 
-See the [test guide](../tests/README.md) for running the suite or adding a
+See the [test guide](../tests/README.md) to run the suite or add a
 regression case.

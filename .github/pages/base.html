@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Generate PlantUML diagrams from C files. Learn the c2puml CLI and Python API with working examples, build profiles and templates.">
+  <title>{% block title %}C to PlantUML{% endblock %} · c2puml</title>
+  <style>{% include 'style.css' %}</style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="wrap bar">
+      <a class="brand" href="index.html">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#404fdd"/>
+          <path d="M9 10h7v12H9m7-6h6" stroke="white" fill="none" stroke-width="2"/>
+          <path fill="white" d="M6 7h6v6H6zm0 12h6v6H6z"/><path fill="#79f5d6" d="M20 12h8v8h-8z"/>
+        </svg>c2puml
+      </a>
+      <nav aria-label="Documentation">
+        {% for path, label in guides.items() %}
+        <a href="{{ path }}"{% if current == path %} aria-current="page"{% endif %}>{{ "CLI" if path == "configuration.html" else label }}</a>
+        {% endfor %}
+      </nav>
+      <a class="repo" href="{{ repo }}">GitHub →</a>
+    </div>
+  </header>
+  <main id="main" class="wrap">
+    {% block body %}{% endblock %}
+  </main>
+  <footer class="wrap">
+    <a href="https://pypi.org/project/c2puml/">c2puml {{ version }} · PyPI</a>
+    <a href="{{ gallery }}diagram_index.html">Diagram gallery</a>
+    <a href="artifacts/test_reports/test_summary.html">Test results</a>
+    <a href="artifacts/coverage/htmlcov/index.html">Coverage</a>
+    <a href="{{ repo }}/issues">Report an issue →</a>
+  </footer>
+  <script>
+    // Keep every example readable with JavaScript disabled.
+    for (const group of document.querySelectorAll("[data-choices]")) {
+      const tabs = group.querySelector(".switch");
+      const buttons = tabs.querySelectorAll("button");
+      const panels = group.querySelectorAll("[data-panel]");
+      function select(index) {
+        buttons.forEach((button, i) => button.setAttribute("aria-pressed", i === index));
+        panels.forEach((panel, i) => panel.hidden = i !== index);
+      }
+      buttons.forEach((button, i) => button.addEventListener("click", () => select(i)));
+      tabs.hidden = false;
+      select(0);
+    }
+    for (const pre of document.querySelectorAll("pre")) {
+      const box = document.createElement("div");
+      box.className = "snippet";
+      pre.before(box);
+      box.append(pre);
+      const button = document.createElement("button");
+      button.className = "copy";
+      button.textContent = "Copy";
+      button.setAttribute("aria-live", "polite");
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(pre.textContent.trimEnd());
+          button.textContent = "Copied";
+        } catch {
+          window.getSelection().selectAllChildren(pre);
+          button.textContent = "Selected";
+        }
+        setTimeout(() => button.textContent = "Copy", 1800);
+      });
+      box.append(button);
+    }
+  </script>
+</body>
+</html>

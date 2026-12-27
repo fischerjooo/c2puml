@@ -16,9 +16,15 @@ SAMPLE = HERE.parent / "examples" / "controller" / "c2puml.yaml"
 
 
 @pytest.mark.parametrize(
-    "profile,name", [("api", "pump-api"), ("architecture", "system")]
+    "config,profile,name",
+    [
+        ("c2puml.yaml", "api", "pump-api"),
+        ("c2puml.yaml", "architecture", "system"),
+        ("telemetry.yaml", None, "packet"),
+        ("telemetry.yaml", "timestamped", "packet-time"),
+    ],
 )
-def test_examples_match_exact_plantuml(tmp_path, profile, name):
+def test_examples_match_exact_plantuml(tmp_path, config, profile, name):
     """Check all whitespace, aliases, edge ordering and escaping, from outside the repo."""
     result = subprocess.run(
         [
@@ -26,9 +32,8 @@ def test_examples_match_exact_plantuml(tmp_path, profile, name):
             "-m",
             "c2puml",
             "-c",
-            str(SAMPLE),
-            "--profile",
-            profile,
+            str(SAMPLE.with_name(config)),
+            *(["--profile", profile] if profile else []),
             "--stdout",
         ],
         capture_output=True,

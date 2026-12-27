@@ -1,0 +1,35 @@
+project_name: Telemetry
+source_folders: [telemetry]
+output_dir: output/packet
+defines: {WITH_TIME: false}
+render:
+  roots: [packet.h]
+  kinds: [struct, enum]
+  relationships: [uses]
+  header: |
+    left to right direction
+    hide circle
+    skinparam backgroundColor transparent
+    skinparam shadowing false
+    skinparam roundcorner 16
+    skinparam classAttributeIconSize 0
+    skinparam defaultFontName SansSerif
+    skinparam defaultFontColor #172449
+    skinparam classFontStyle bold
+    skinparam classBorderColor #48568A
+    skinparam arrowColor #4456CA
+    skinparam arrowThickness 1.5
+    skinparam ranksep 52
+  colors:
+    struct: "#E7ECFF"
+    enum: "#D4F5EE"
+  format:
+    field: "{{ item.name }} : {{ type_name }}"
+    relationship: "{{ edge.source }} --> {{ edge.target }}"
+
+profiles:
+  timestamped:
+    output_dir: output/timestamped
+    defines: {WITH_TIME: true}
+    render:
+      filename: packet-time.puml

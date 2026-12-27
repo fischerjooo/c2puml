@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Diagram gallery · c2puml</title>
+  <style>
+    * {box-sizing:border-box}
+    body {max-width:76rem;margin:auto;padding:0 clamp(1rem,4vw,3rem) 4rem;color:#152341;background:#f7f9ff;font:1rem/1.5 system-ui,sans-serif}
+    header,nav,footer,.tools {display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+    header,.tools {justify-content:space-between}
+    header {padding:1.2rem 0;border-bottom:1px solid #d5deed}
+    a {color:#3646c9;text-underline-offset:.25rem}
+    a:hover {color:#17216c}
+    header a:first-child {font:750 1.5rem ui-monospace,monospace;text-decoration:none;color:#172449}
+    header span {color:#4252df}
+    h1 {font-size:clamp(2rem,4vw,3.2rem);letter-spacing:-.05em;line-height:1.1;margin:0}
+    .tools {margin:3rem 0 1.4rem}
+    input {padding:.72rem .95rem;width:min(100%,21rem);border:1px solid #bac6db;border-radius:.65rem;background:white;font:inherit;color:inherit}
+    nav {gap:.55rem}
+    nav a {font-size:.92rem;padding:.45rem .75rem;border-radius:.5rem;text-decoration:none;background:#e8edff}
+    nav a:hover {background:#dce4ff}
+    section {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));gap:1.4rem;margin-top:2rem}
+    [hidden] {display:none!important}
+    article {background:white;border:1px solid #d5deed;min-width:0;border-radius:1rem;overflow:hidden;scroll-margin-top:1rem}
+    h2 {margin:0;padding:1rem 1.3rem;font-size:1.05rem;overflow-wrap:anywhere}
+    h2 small {display:block;font:normal .85rem/1.6 ui-monospace,monospace;color:#506084}
+    .preview {display:grid;place-items:center;padding:1rem;background:radial-gradient(#dbe2ef .8px,transparent 1px) 0 0/14px 14px;cursor:zoom-in;border-block:1px solid #e6ecf5}
+    img {width:100%;height:clamp(19rem,30vw,24rem);object-fit:contain;transition:transform .18s}
+    @media (prefers-reduced-motion:no-preference) {.preview:hover img {transform:scale(1.03)}}
+    footer {padding:1rem 1.3rem;font-weight:600;font-size:.94rem}
+    footer a:first-child {margin-right:auto}
+    :focus-visible {outline:3px solid #374add;outline-offset:-3px}
+  </style>
+</head>
+<body>
+  <header>
+    <a href="https://fischerjooo.github.io/c2puml/">c<span>2</span>puml</a>
+    <a href="https://github.com/fischerjooo/c2puml">GitHub →</a>
+  </header>
+  <main>
+    <div class="tools">
+      <h1>Diagram gallery</h1>
+      <input hidden type="search" aria-label="Filter diagrams" placeholder="Filter by filename or view">
+    </div>
+    <nav aria-label="Jump to a view">
+      {% for title, files in groups.items() %}
+      <a href="#view-{{ loop.index }}">{{ title }} ({{ files|length }})</a>
+      {% endfor %}
+    </nav>
+    <p role="status">{{ count }} diagram{{ '' if count == 1 else 's' }}. Open a preview to inspect the full SVG.</p>
+    <section aria-label="Rendered diagrams">
+      {% for title, files in groups.items() %}
+      {% set group = loop.index %}
+      {% for path in files %}
+      {% set url = path|stem_url %}
+      <article{% if loop.first %} id="view-{{ group }}"{% endif %}>
+        <h2>{{ title }}<small>{{ path.as_posix() }}</small></h2>
+        <a class="preview" href="{{ url }}.svg">
+          <img loading="lazy" src="{{ url }}.svg" alt="Open {{ path.stem }} at full size">
+        </a>
+        <footer>
+          <a href="{{ url }}.puml">PlantUML source</a>
+          <a href="{{ url }}.svg" download>SVG</a>
+          <a href="{{ url }}.png" download>PNG</a>
+        </footer>
+      </article>
+      {% endfor %}
+      {% endfor %}
+    </section>
+  </main>
+  <script>
+    const search = document.querySelector("input");
+    const statusLine = document.querySelector('[role="status"]');
+    const hint = statusLine.textContent;
+    const items = Array.from(document.querySelectorAll("article"), item =>
+      [item, item.querySelector("h2").textContent.toLowerCase()]);
+    function filter() {
+      const term = search.value.toLowerCase().trim();
+      let count = 0;
+      for (const [item, label] of items) {
+        item.hidden = !label.includes(term);
+        if (!item.hidden) count++;
+      }
+      statusLine.textContent = term ? (count ? count + " of " + items.length + " diagrams" :
+        "No matches. Try another filename or view.") : hint;
+    }
+    search.hidden = false;
+    search.addEventListener("input", filter);
+    document.querySelector("nav").addEventListener("click", () => { search.value = ""; filter(); });
+    filter();
+  </script>
+</body>
+</html>
