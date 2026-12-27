@@ -103,13 +103,14 @@ _KINDS = {"define": TokenType.DEFINE, "include": TokenType.INCLUDE}
 
 def _directive_token(text: str, line: int, column: int) -> Token:
     # Preserve line breaks in displayed macros. Evaluation removes splices.
-    value = _SPLICE.sub("\n", text)
+    value = _SPLICE.sub("\n", text) if "\\" in text else text
     command = _COMMAND.match(value)
     kind = TokenType.PREPROCESSOR
     if command:
         name = command[1].replace("\n", "")
         kind = _KINDS.get(name, kind)
-        value = "#" + name + value[command.end() :]
+        if command.end() != len(name) + 1:
+            value = "#" + name + value[command.end() :]
     return Token(kind, value, line, column)
 
 
@@ -129,7 +130,9 @@ def source_regions(source: str) -> list[Token]:
                 regions.append(
                     _directive_token(source[directive : match.start()], first, 0)
                 )
-                start, first = match.start(), line
+                # The next span's physical line restores this newline. Avoid
+                # one empty code region for every pair of adjacent directives.
+                start, first = match.start() + 1, line + 1
                 directive = None
             if match.start() > last_hash:
                 break

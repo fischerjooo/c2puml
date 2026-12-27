@@ -8,7 +8,6 @@ unchanged to objects, parameters, members, aliases and function definitions.
 from __future__ import annotations
 
 import logging
-import re
 from copy import copy
 from dataclasses import dataclass
 
@@ -17,6 +16,7 @@ from tree_sitter import Node
 from ..models import Alias, Enum, EnumValue, Field, FileModel, Function, Struct, Union
 from .c_grammar import SourceMap, parse, translation_unit
 from .parse_utils import (
+    clean_alias_string,
     clean_value_string,
     fix_array_bracket_spacing,
     fix_pointer_spacing,
@@ -269,7 +269,7 @@ class Declarations:
                 qualifiers = [
                     self.words(q)
                     for q in operator.named_children
-                    if q.type == "type_qualifier"
+                    if q.type in {"type_qualifier", "ms_pointer_modifier"}
                 ]
                 text = " ".join(["*", *qualifiers, text]).rstrip()
             else:
@@ -445,7 +445,7 @@ class Declarations:
                         base, decl.operators, decl.name, decl.name if suffix else ""
                     )
                     self.model.aliases[decl.name] = Alias(
-                        decl.name, re.sub(r" *(\(|\)) *", r"\1", text)
+                        decl.name, clean_alias_string(text)
                     )
             elif owner and node.type == "declaration":
                 fields.append(self.parameter(base, decl, owner))

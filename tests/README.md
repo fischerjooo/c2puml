@@ -83,6 +83,7 @@ Run these commands from an installed checkout on Python 3.12 or newer.
 python -m mypy src/c2puml
 python scripts/benchmark.py
 python scripts/benchmark.py --shared --functions 100
+python scripts/benchmark_tags.py --headers 2000 --runs 5
 python scripts/benchmark.py --files 2500 --functions 1
 python scripts/benchmark.py --files 1 --functions 1 --statements 50000
 python scripts/benchmark.py --files 150 --functions 250 --jobs 1
@@ -102,6 +103,13 @@ Compare `--jobs 1` with the default `--jobs auto` on the same input.
 `tests/test_large_sources.py` and `tests/test_parallel.py` check declaration
 preservation, worker selection, output ordering and recovery from a failed
 pool without relying on machine-dependent timing thresholds.
+
+`benchmark_tags.py` isolates type resolution in a chain of headers that
+can see one of two definitions of the same C tag. It verifies every
+resolved reference and reports the median time for that step alone.
+`test_tag_scaling.py` guards against repeated graph walks without timing
+assumptions. `test_ci_reports.py` covers the CLI exit codes and read-only
+comparison used by the [CI recipes](../docs/ci.md).
 
 The Linux packaging job runs tests from the unpacked source distribution
 against the installed wheel. It enforces 90% combined line and branch

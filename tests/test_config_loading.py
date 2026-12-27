@@ -272,3 +272,8 @@ def test_layout_exclusivity_does_not_change_template_variables(tmp_path):
     )
     variables = load_config_from_path(entry, "api")["render"]["variables"]
     assert variables["render"] == {"inline": "first", "template": "second"}
+
+
+def test_signature_length_must_be_nonnegative():
+    with pytest.raises(ValueError, match="max_function_signature_chars"):
+        Config(max_function_signature_chars=-1)

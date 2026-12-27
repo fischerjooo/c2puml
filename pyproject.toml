@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "c2puml"
-version = "2026.1.0"
+version = "2026.2.0"
 description = "Generate customizable PlantUML diagrams from C sources and headers"
 readme = "README.md"
 authors = [
@@ -14,8 +14,10 @@ license = "MIT"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
+    "Environment :: Console",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -45,8 +47,8 @@ Homepage = "https://github.com/fischerjooo/c2puml"
 Repository = "https://github.com/fischerjooo/c2puml"
 Issues = "https://github.com/fischerjooo/c2puml/issues"
 Documentation = "https://fischerjooo.github.io/c2puml"
-"Download ZIP" = "https://github.com/fischerjooo/c2puml/archive/refs/heads/release.zip"
-"Download TAR.GZ" = "https://github.com/fischerjooo/c2puml/archive/refs/heads/release.tar.gz"
+Changelog = "https://github.com/fischerjooo/c2puml/releases"
+"CI and coverage" = "https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml"
 
 [project.scripts]
 c2puml = "c2puml.main:main"

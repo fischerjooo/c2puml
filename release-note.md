@@ -1,7 +1,7 @@
-# c2puml v2026.1.0
+# c2puml v2026.2.0
 
-Built on 2026-12-27 from 9ebf88d14c612b8604f1216a2389fb87f5f6d2ae.
+Built on 2026-12-27 from b38462fd11721688b048b7771d7f762ae332f39e.
 
 The source distribution includes the documentation, controller example and tests.
 
-Explore the [new guides](https://fischerjooo.github.io/c2puml/) and [search 18 diagrams](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html). Compare the public API and dependencies of a firmware project, or see how a build flag changes a telemetry packet. This release speeds up parsing on large C inputs, fixes continued comments that could expose hidden directives, and renders SVG and PNG in parallel when four CPUs are available. Requires Python 3.9 or later.
+Use `c2puml check --up-to-date --json` to catch stale diagrams without changing the checkout, or call `Result.outdated_diagrams()` from Python. This release fixes conditional C declarations, qualified callbacks, multiline macros, quoted array bounds and links between files that reuse type names. It also speeds up repeated tag resolution in long include chains. **Upgrade guidance** — regenerate saved models and review the diagrams. Every configured root must now match in `check` mode. Set `defines: {}` or provide build flags for explicit nested branch selection. See the [CI guide](https://fischerjooo.github.io/c2puml/ci.html) and [changes and benchmarks](https://github.com/fischerjooo/c2puml/pull/299).

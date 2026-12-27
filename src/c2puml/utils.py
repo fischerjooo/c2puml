@@ -1,4 +1,4 @@
-"""Decode source files once, independently of the host locale."""
+"""Shared input decoders for C sources, configuration and saved models."""
 
 from __future__ import annotations
 
@@ -28,3 +28,13 @@ def read_source(file_path: str | Path) -> str:
 
 def detect_file_encoding(file_path: Path) -> str:
     return _decode(file_path.read_bytes())[0]
+
+
+def unique_mapping(pairs):
+    """Preserve mapping order and reject silent key overwrites at decode time."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate key {key!r}")
+        result[key] = value
+    return result

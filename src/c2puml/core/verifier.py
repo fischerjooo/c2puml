@@ -10,7 +10,7 @@ from ..models import Enum, FileModel, ProjectModel, Struct, Union
 from .parse_utils import LITERAL
 
 _IDENTIFIER = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*")
-_LITERALS_AND_BRACKETS = re.compile(LITERAL + r"|[][(){}]")
+_TOKENS = re.compile(LITERAL + r"|[][(){}\\\n]")
 _STRUCTURAL = re.compile(r"[(){}\[\]\\\n]")
 _PAIRS = {")": "(", "]": "[", "}": "{"}
 
@@ -21,19 +21,24 @@ def _suspicious(text: str, *, value=False) -> bool:
         return True
     if not _STRUCTURAL.search(text):
         return False
-    if text.count("\n") > (3 if value else 5) or text.count("\\") > (
-        5 if value else 10
-    ):
-        return True
     if not value and re.search(r"}\s+\w+;\s*struct\s*\{", text):
         return True
     stack = []
-    for token in _LITERALS_AND_BRACKETS.finditer(text):
+    newlines = backslashes = 0
+    for token in _TOKENS.finditer(text):
         char = text[token.start()]
         if char in "([{":
             stack.append(char)
         elif char in _PAIRS and (not stack or stack.pop() != _PAIRS[char]):
             return True
+        elif char == "\n":
+            newlines += 1
+            if newlines > (3 if value else 5):
+                return True
+        elif char == "\\":
+            backslashes += 1
+            if backslashes > (5 if value else 10):
+                return True
     return bool(stack)
 
 

@@ -16,6 +16,13 @@ from .outputs import safe_relative_path, validate_destinations, write_outputs
 STAGES = ("parse", "transform", "generate")
 
 
+def _override_path(value: str | Path, key: str) -> Path:
+    """Keep explicit paths relative to the caller, rejecting accidental empty inputs."""
+    if not isinstance(value, (str, Path)) or not str(value).strip():
+        raise ConfigError(f"{key} must be a non-empty path")
+    return Path.cwd() / value
+
+
 def _latest_model(output: Path, raw: str, transformed: str) -> Path:
     # A later parse-only run supersedes a previous transformation.
     candidates = [p for p in (output / transformed, output / raw) if p.is_file()]
@@ -47,6 +54,22 @@ def _root_pattern(root: str | Path, folders: list[str]) -> str:
 class Result:
     model: ProjectModel
     diagrams: dict[str, str] = field(default_factory=dict)
+
+    def outdated_diagrams(self, output: str | Path) -> dict[str, str]:
+        """Compare expected UTF-8 diagrams without writing or scanning unrelated files.
+
+        Return only mismatches, keyed by relative output path. Each value is
+        "missing" or "changed". Invalid paths and read failures raise as usual.
+        """
+        folder = Path(output)
+        existing = validate_destinations(folder, self.diagrams, ())
+        differences = {}
+        for name, text in self.diagrams.items():
+            if name not in existing:
+                differences[name] = "missing"
+            elif (folder / name).read_bytes() != text.encode("utf-8"):
+                differences[name] = "changed"
+        return differences
 
     def single(self) -> str:
         """Return the sole diagram, or explain how to select one."""
@@ -98,7 +121,7 @@ class Project:
                 raise ConfigError("--profile needs a configuration file")
             data = {"project_name": base.name or "project"}
         else:
-            path = Path(path).resolve()
+            path = _override_path(path, "path").resolve()
             data = load_config_from_path(path, profile, inputs=inputs)
             directory = path if path.is_dir() else path.parent
             # Legacy JSON and fragment directories use working-directory paths.
@@ -107,11 +130,14 @@ class Project:
         if isinstance(sources, (str, Path)):
             sources = [sources]
         if sources:
-            data["source_folders"] = [str(Path(p).resolve()) for p in sources]
+            data["source_folders"] = [
+                str(_override_path(p, f"sources[{index}]"))
+                for index, p in enumerate(sources)
+            ]
         if jobs is not None:
             data["jobs"] = jobs
-        if output:
-            data["output_dir"] = str(Path(output).resolve())
+        if output is not None:
+            data["output_dir"] = str(_override_path(output, "output"))
 
         try:
             config = Config(data)
@@ -135,9 +161,9 @@ class Project:
         except ValueError as exc:
             raise ConfigError(f"{path or 'configuration'}: {exc}") from exc
         config.output_dir = str((base / config.output_dir).resolve())
-        if template:
+        if template is not None:
             config.render.pop("inline", None)
-            config.render["template"] = str(Path(template).resolve())
+            config.render["template"] = str(_override_path(template, "template"))
         if config.render.get("template"):
             target = (directory / config.render["template"]).resolve()
             config.render["template"] = str(target)
@@ -150,10 +176,9 @@ class Project:
         self._transform(model)
         return self._render(model, set())
 
-    def _transform(self, model: ProjectModel) -> None:
-        Transformer().transform_model(
-            model, self.config, strict_roots=self._explicit_roots
-        )
+    def _transform(self, model: ProjectModel, *, check: bool = False) -> None:
+        strict = self._explicit_roots or (check and "roots" in self.config.render)
+        Transformer().transform_model(model, self.config, strict_roots=strict)
 
     def _render(self, model: ProjectModel, inputs: set[Path]) -> Result:
         generator = Generator(self.config, previous=self._generator)
@@ -210,7 +235,7 @@ class Project:
                 files[raw] = model.to_bytes()
 
         if stage in ("build", "check", "transform"):
-            self._transform(model)
+            self._transform(model, check=stage == "check")
             if save_models:
                 files[transformed] = model.to_bytes()
 

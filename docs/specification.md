@@ -9,6 +9,7 @@ API directly from `c2puml`. Pick an entry point by the result you need.
 | --- | --- | --- | --- |
 | One C string | [One diagram](#convert-a-string) | `convert(text, filename="pump.h")` | `str` |
 | Named source strings | [Diagrams and declarations](#render-a-set-of-strings) | `Project.load().render_sources(sources)` | `Result` |
+| Expected diagrams and a folder | [Missing or changed files](ci.md#publish-from-python) | `result.outdated_diagrams("docs/diagrams")` | `dict[str, str]` |
 | Files or a configuration | [A project build](#run-a-project) | `Project.load("c2puml.yaml").run()` | `Result` |
 | Files or strings | [Original declarations and type links](#work-with-individual-stages) | `Parser().parse_model(["src"])` or `Parser().parse_sources(sources)` | `ProjectModel` |
 | One translation unit | [Declarations in one file](#c-parser) | `CParser().parse_source(text, "pump.h")` | `FileModel` |
@@ -182,6 +183,12 @@ without applying rename rules again. With no override, saved relationships
 carry over. Rebuild fully after changing sources, file filters or definitions.
 Keep separate output directories for different builds.
 
+For a build gate, `project.run("check", diagrams_only=True)` requires every
+configured source directory and root selector, renders the diagrams and
+validates their paths without writing files. Call `result.outdated_diagrams`
+with the output directory to compare the expected files. An empty mapping
+means all expected diagrams match. See the [CI guide](ci.md).
+
 Each write checks destinations and stages a batch before replacing files.
 Unchanged diagrams keep their timestamps. Each replacement is atomic. If
 one fails, the writer attempts to restore earlier files. A process or machine
@@ -250,10 +257,16 @@ before its parent `ValueError` when you need separate diagnostics.
 
 | Exception | What to inspect |
 | --- | --- |
+| `ConditionalError` | Invalid conditions and active `#error` in explicit build mode. Subclass of `ValueError`. |
+| `DuplicateFilenameError` | Two files share a basename. Subclass of `RuntimeError`. |
 | `ConfigError` | Unknown options, profile names, invalid patterns and values |
 | `ValueError` | Invalid models, templates, explicit preprocessor conditions, missing roots or output collisions |
 | `OSError` | Missing files, unreadable directories or permissions |
 | `RuntimeError` | Duplicate basenames, failures while parsing files or no usable source folders |
+
+Import these exceptions directly from `c2puml`. Saved model loading
+rejects duplicate JSON keys, mismatched names and malformed field values.
+When a model fails validation, regenerate it with the original build flags.
 
 With multiple source folders, a regular build can log a warning and
 continue with valid folders. Use `run("check")` to require all of them.
@@ -307,7 +320,10 @@ For `typedef struct Impl { int id; } Device;`, a field of type
 `struct Impl *` links to `Device` even if another typedef is called `Impl`.
 When several files define the same tag, a local definition wins. Otherwise
 the parser follows the includes in the model. It omits ambiguous links
-when multiple definitions are reachable.
+when multiple definitions are reachable. Combined diagrams use the selected
+include graph to distinguish repeated type names. If a tag and a callback
+typedef share a spelling in one file, both declarations are shown. A saved
+`uses` entry that contains only the ambiguous name cannot select a target.
 
 ### Limits
 
