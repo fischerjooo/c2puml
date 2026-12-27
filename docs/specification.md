@@ -3,16 +3,19 @@
 [Configuration and CLI](configuration.md) · [Templates and formatting](puml_template.md) · [C parser](#c-parser)
 
 Install with `python -m pip install --upgrade c2puml`. Import the public
-API directly from `c2puml`. Pick an entry point by the result you need.
+API directly from `c2puml`. Choose `convert` for one diagram, `Project`
+to build a set of diagrams, or `Parser` to inspect C declarations directly.
+Configuration, transformation rules and templates are optional.
 
 | I have | I need | Call | Returns |
 | --- | --- | --- | --- |
-| One C string | [One diagram](#convert-a-string) | `convert(text, filename="pump.h")` | `str` |
+| One C string | [One diagram](#convert-a-string) | `convert(text, filename="api.h")` | `str` |
 | Named source strings | [Diagrams and declarations](#render-a-set-of-strings) | `Project.load().render_sources(sources)` | `Result` |
+| C with conditional declarations | [One build variant](#select-a-build) | `Project.load(defines={"FEATURE": 1}).render_sources(sources)` | `Result` |
 | Expected diagrams and a folder | [Missing or changed files](ci.md#publish-from-python) | `result.outdated_diagrams("docs/diagrams")` | `dict[str, str]` |
 | Files or a configuration | [A project build](#run-a-project) | `Project.load("c2puml.yaml").run()` | `Result` |
 | Files or strings | [Original declarations and type links](#work-with-individual-stages) | `Parser().parse_model(["src"])` or `Parser().parse_sources(sources)` | `ProjectModel` |
-| One translation unit | [Declarations in one file](#c-parser) | `CParser().parse_source(text, "pump.h")` | `FileModel` |
+| One C file | [Declarations in one file](#c-parser) | `CParser().parse_source(text, "api.h")` | `FileModel` |
 
 ## Convert a string
 
@@ -23,20 +26,21 @@ is `main.c`. The result is PlantUML text ready to save as a `.puml` file.
 ```python
 from c2puml import convert
 
-source = "void Pump_SetSpeed(unsigned int rpm);"
-diagram = convert(source, filename="pump.h")
-assert "+ void Pump_SetSpeed(unsigned int rpm)" in diagram
+source = "int Api_Read(unsigned int index);"
+diagram = convert(source, filename="api.h")
+assert "+ int Api_Read(unsigned int index)" in diagram
 print(diagram)
 ```
 
-Pass a `Config` or a mapping to change the output. This example removes
-a prefix and moves each type after its name.
+Pass a `Config` or a mapping to customize the output. Use a transformation
+to rename symbols in the model and a format hook to control the order of
+names and types in the diagram.
 
 ```python
 from c2puml import Config, convert
 
 options = Config(
-    transformations={"rename": {"functions": {"^Pump_": ""}}},
+    transformations={"rename": {"functions": {"^Api_": ""}}},
     render={
         "format": {
             "parameter": "{{ item.name }}: {{ type_name }}",
@@ -47,9 +51,9 @@ options = Config(
         }
     },
 )
-source = "void Pump_SetSpeed(unsigned int rpm);"
-diagram = convert(source, filename="pump.h", config=options)
-assert "+ SetSpeed(rpm: unsigned int) : void" in diagram
+source = "int Api_Read(unsigned int index);"
+diagram = convert(source, filename="api.h", config=options)
+assert "+ Read(index: unsigned int) : int" in diagram
 ```
 
 `convert` leaves the caller's configuration unchanged. Its default root
@@ -57,30 +61,69 @@ matches the supplied filename. Explicit `render.roots` and `file_filters`
 still apply. See [format hooks](puml_template.md#customize-individual-lines)
 for fields, enum values, callbacks and relationships.
 
+## Select a build
+
+Pass `defines` to select active C declarations and includes before parsing.
+Use `Project.load(defines=flags)` for a project, `config={"defines": flags}` with
+`convert`, or `defines=flags` with `CParser.parse_source`.
+These options correspond to the [CLI build flags](configuration.md#build-profiles).
+
+```python
+from c2puml import Project
+
+sources = {"api.h": """
+void init(void);
+#ifdef FEATURE
+#if FEATURE >= 2
+void configure(void);
+#endif
+#endif
+"""}
+
+def function_names(defines):
+    project = Project.load(roots="*.h", defines=defines)
+    result = project.render_sources(sources)
+    return [fn.name for fn in result.model.files["api.h"].functions]
+
+assert function_names({}) == ["init"]
+assert function_names({"FEATURE": 2}) == ["init", "configure"]
+```
+
+Even `defines={}` enables nested conditional evaluation. It adds no macros
+and retains definitions inherited from configuration. Omitting `defines`
+everywhere allows the default scan to show multiple nested alternatives.
+A value of `0` is false in `#if FEATURE` and still present for `#ifdef FEATURE`.
+
+Each file receives the same initial definitions. Local `#define` and
+`#undef` affect that file alone. Use your compiler's preprocessor first if
+you need macro state shared through includes or macro-generated declarations.
+See [preprocessing scope](configuration.md#preprocessing-scope).
+
 ## Render a set of strings
 
-Use a mapping of logical paths to C text when the files are already in
-memory. The example uses a header to mark a public source function and
-a `static` helper to show the difference in visibility.
+Use a mapping of logical paths to C text for editors and other in-memory
+inputs. Supply both sources and headers so c2puml can resolve includes and
+identify public functions. Selecting a source root keeps the headers
+available for [dependency resolution](configuration.md#select-files-and-includes).
 
 ```python
 from c2puml import Project
 
 sources = {
-    "include/pump.h": "void Pump_Start(void);",
-    "src/pump.c": (
-        '#include "pump.h"\n'
-        "static void prime(void) {}\n"
-        "void Pump_Start(void) { prime(); }"
+    "include/api.h": "void Api_Init(void);",
+    "src/api.c": (
+        '#include "api.h"\n'
+        "static void helper(void) {}\n"
+        "void Api_Init(void) { helper(); }"
     ),
 }
-project = Project.load(roots="pump.c")
+project = Project.load(roots="api.c")
 result = project.render_sources(sources)
 
-assert result.model.files["pump.c"].includes == {"pump.h"}
-assert result.single() == result.diagrams["pump.puml"]
-assert "+ void Pump_Start()" in result.single()
-assert "- static void prime()" in result.single()
+assert result.model.files["api.c"].includes == {"api.h"}
+assert result.single() == result.diagrams["api.puml"]
+assert "+ void Api_Init()" in result.single()
+assert "- static void helper()" in result.single()
 ```
 
 - `result.model` holds the transformed declarations. File keys are unique
@@ -95,15 +138,15 @@ assert "- static void prime()" in result.single()
 
 ## Trace a type dependency
 
-The field `Pump_Mode mode` links `State` to the enum. The rename rule
-shortens `Pump_Mode` to `Mode` in both the field and the dependency.
-The relationship hook only changes how the arrow looks.
+Read `uses` to inspect the type dependencies inferred from declarations.
+A type rename updates references in the model. A relationship format
+hook changes how the diagram displays those references.
 
 ```python
 from c2puml import Config, Project
 
 config = Config(
-    transformations={"rename": {"enums": {"^Pump_": ""}}},
+    transformations={"rename": {"enums": {"^Api_": ""}}},
     render={
         "roots": ["*.h"],
         "kinds": ["struct", "enum"],
@@ -111,62 +154,46 @@ config = Config(
         "format": {"relationship": "{{ edge.source }} --> {{ edge.target }}"},
     },
 )
-project = Project(config)
 header = """
-typedef enum { STOP, RUN } Pump_Mode;
-typedef struct { Pump_Mode mode; } State;
+typedef enum { STOP, RUN } Api_Mode;
+typedef struct { Api_Mode mode; } State;
 """
-before = project.render_sources({"pump.h": header})
-state = before.model.files["pump.h"].structs["State"]
+project = Project(config)
+result = project.render_sources({"types.h": header})
+state = result.model.files["types.h"].structs["State"]
 assert state.fields[0].type == "Mode"
 assert state.uses == ["Mode"]
-assert "TYPEDEF_STATE --> TYPEDEF_MODE" in before.single()
+assert "TYPEDEF_STATE --> TYPEDEF_MODE" in result.single()
 
-edited = header.replace("Pump_Mode mode", "int mode")
-after = project.render_sources({"pump.h": edited})
-assert after.model.files["pump.h"].structs["State"].uses == []
-assert "TYPEDEF_STATE --> TYPEDEF_MODE" not in after.single()
+# The same rules and format follow a change in the field type.
+edited = header.replace("Api_Mode mode", "int mode")
+updated = project.render_sources({"types.h": edited})
+assert updated.model.files["types.h"].structs["State"].uses == []
+assert "TYPEDEF_STATE --> TYPEDEF_MODE" not in updated.single()
 ```
-
-The enum still exists in the second header. Only the field type changed,
-so both types remain visible and the link disappears.
 
 ## Run a project
 
-Run these examples from the repository root or the unpacked source
-distribution. They use the [controller project](../examples/controller/c2puml.yaml).
+Use `sources` to select directories and `roots` to choose which files to
+diagram. The default roots are C implementation files. Pass `roots="*.h"`
+for one diagram per header, or supply a list of patterns. The other
+selected files still contribute to type and include resolution.
 
-```python
-from c2puml import Project
+| Task | Call from your project directory |
+| --- | --- |
+| Diagram all headers | `Project.load(sources=["src", "include"], roots="*.h").run()` |
+| Select a saved profile | `Project.load("c2puml.yaml", profile="api").run()` |
+| Preview one build without writing files | `Project.load(sources="src", defines={"TRACE": 1}).run()` |
+| Save only the diagrams | `Project.load(sources="src", output="diagrams").run(write=True, diagrams_only=True)` |
 
-project = Project.load("examples/controller/c2puml.yaml", profile="api")
-result = project.run()
-assert list(result.diagrams) == ["pump-api.puml"]
-assert "+ SetSpeed(rpm: unsigned int) : void" in result.single()
-print(result.single())
-```
-
-For the same sources without a configuration file, select the directory and
-root explicitly. Use the main guard in scripts that may start worker processes.
-
-```python
-from c2puml import Project
-
-if __name__ == "__main__":
-    project = Project.load(
-        sources="examples/controller/src", roots="pump.h", jobs="auto"
-    )
-    result = project.run("check")
-    assert "Pump_SetSpeed" in result.single()
-    print(*result.diagrams)
-```
+In scripts that may start worker processes, place the call inside an
+`if __name__ == "__main__":` guard.
 
 ### Apply a separate transformation file
 
-From version 2026.3.0, `Project.load()` accepts the same
-[rules file](configuration.md#ordered-transformations) as the CLI. This
-example writes one temporary file, changes the model in memory and checks
-the resulting function name.
+Pass `transformations="rules.yaml"` to apply a separate YAML or JSON
+[rules file](configuration.md#ordered-transformations) with or without a
+project configuration. This option is available from version 2026.3.0.
 
 ```python
 from pathlib import Path
@@ -177,18 +204,19 @@ from c2puml import Project
 with TemporaryDirectory() as directory:
     rules = Path(directory) / "rules.yaml"
     rules.write_text(
-        "transformations:\n  rename:\n    functions: {'^Pump_': ''}\n",
+        "transformations:\n  rename:\n    functions: {'^Api_': ''}\n",
         encoding="utf-8",
     )
-    project = Project.load(roots="pump.h", transformations=rules)
-    result = project.render_sources({"pump.h": "void Pump_Stop(void);"})
-    assert result.model.files["pump.h"].functions[0].name == "Stop"
-    assert "+ void Stop()" in result.single()
+    project = Project.load(roots="*.h", transformations=rules)
+    result = project.render_sources({"api.h": "void Api_Init(void);"})
+    assert result.model.files["api.h"].functions[0].name == "Init"
+    assert "+ void Init()" in result.single()
 ```
 
-The rules file is optional. When you supply a project configuration as
-well, its active transformations run first. Each stage receives the
-previous stage's output.
+The configuration and active profile's transformation stages run first.
+Each subsequent stage receives the previous stage's output. Inspect
+`result.model` to see the transformed names and `result.diagrams` to get
+the PlantUML text.
 
 ### Load settings
 
@@ -216,23 +244,25 @@ multithreaded hosts. In-memory inputs stay in the calling process.
 
 ### Save and reuse a model
 
-The default `run()` returns the result in memory. To try several layouts
-against one build, write the models once, then call `run("generate")`.
+The default `run()` returns the result in memory. Use `write=True` to
+save the model and diagrams. To change only the roots or presentation,
+read the saved model with `run("generate")` and use the same output directory.
 
 ```python
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from c2puml import Project
 
-with TemporaryDirectory() as output:
-    config = "examples/controller/c2puml.yaml"
-    project = Project.load(config, profile="architecture", output=output)
-    project.run(write=True)
+with TemporaryDirectory() as directory:
+    source = Path(directory)
+    (source / "api.h").write_text("void init(void);", encoding="utf-8")
+    (source / "api.c").write_text('#include "api.h"\nvoid init(void) {}', encoding="utf-8")
+    output = source / "diagrams"
+    Project.load(sources=source, output=output).run(write=True)
 
-    preview = Project.load(
-        config, profile="architecture", output=output, variables={"group": "Drives"}
-    )
-    assert 'package "Drives"' in preview.run("generate").single()
+    headers = Project.load(output=output, roots="*.h")
+    assert "+ void init()" in headers.run("generate").single()
 ```
 
 | Call | Effect |
@@ -271,18 +301,18 @@ across the project and run consistency checks. They keep the original C names.
 ```python
 from c2puml import Config, ModelVerifier, Parser
 
-config = Config(defines={"MOTOR": 1})
+config = Config(defines={"FEATURE": 1})
 model = Parser().parse_sources(
     {
-        "api/motor.h": "#if MOTOR\nvoid start(void);\n#endif",
-        "src/motor.c": '#include "motor.h"\nvoid start(void) {}',
+        "include/api.h": "#if FEATURE\nvoid start(void);\n#endif",
+        "src/api.c": '#include "api.h"\nvoid start(void) {}',
     },
     config=config,
 )
 valid, issues = ModelVerifier().verify_model(model)
 assert valid, issues
-assert model.files["motor.h"].functions[0].is_declaration
-assert model.files["motor.c"].includes == {"motor.h"}
+assert model.files["api.h"].functions[0].is_declaration
+assert model.files["api.c"].includes == {"api.h"}
 ```
 
 To reuse a parsed model for several independent views, copy it before each
@@ -293,15 +323,15 @@ from copy import deepcopy
 
 from c2puml import Config, Generator, Parser, Transformer
 
-raw = Parser().parse_model(["examples/controller/src"])
+raw = Parser().parse_sources({"api.h": "void Api_Init(void);"})
 options = Config(
-    transformations={"rename": {"functions": {"^Pump_": ""}}},
-    render={"roots": ["pump.h"]},
+    transformations={"rename": {"functions": {"^Api_": ""}}},
+    render={"roots": ["api.h"]},
 )
 view = Transformer().transform_model(deepcopy(raw), options)
 outputs = Generator(options).render_project(view)
-assert "SetSpeed(" in outputs["pump.puml"]
-assert any(f.name == "Pump_SetSpeed" for f in raw.files["pump.h"].functions)
+assert "Init(" in outputs["api.puml"]
+assert any(f.name == "Api_Init" for f in raw.files["api.h"].functions)
 ```
 
 - `ModelVerifier().verify_model(model)` returns `(valid, issues)`. The
@@ -341,7 +371,7 @@ continue with valid folders. Use `run("check")` to require all of them.
 
 ## C parser
 
-Use `CParser` for one translation unit. The order of operators around the
+Use `CParser` to inspect a single C file. The order of operators around the
 name determines whether a declaration represents a function or an object.
 
 ```python
@@ -384,8 +414,8 @@ A direct typedef gives an anonymous record its name. For
 owner-qualified name. A self-reference such as `struct Node *next` points
 back to the tag without expanding the record again.
 
-For `typedef struct Impl { int id; } Device;`, a field of type
-`struct Impl *` links to `Device` even if another typedef is called `Impl`.
+A reference to a tagged record follows the tag even if an unrelated
+typedef has the same spelling.
 When several files define the same tag, a local definition wins. Otherwise
 the parser follows the includes in the model. It omits ambiguous links
 when multiple definitions are reachable. Combined diagrams use the selected

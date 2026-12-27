@@ -4,10 +4,10 @@
     <div class="intro">
       <a class="eyebrow" href="https://pypi.org/project/c2puml/"><span class="dot"></span> c2puml {{ version }}</a>
       <h1>Turn C into<br><em>PlantUML.</em></h1>
-      <p>Map header dependencies, inspect data types and document public APIs. Generate editable diagrams from your C files with one command or a few lines of Python.</p>
+      <p>Document APIs, type relationships and header dependencies directly from C. Supply build flags to select conditional code, then filter symbols or customize the layout.</p>
       <div class="actions">
         <a class="primary" href="#quickstart">Get started <span>↓</span></a>
-        <a href="https://fischerjooo.github.io/c2puml/playground/">Open Studio →</a>
+        <a href="{{ studio_url }}">Open Studio →</a>
         <a href="{{ gallery }}diagram_index.html">Browse diagrams →</a>
       </div>
     </div>
@@ -16,9 +16,9 @@
         <button>Dependencies</button><button>Header API</button><button>Data types</button>
       </div>
       {% for stem, caption in [
-        ("architecture/system", "Both C files include pump.h"),
-        ("api/pump-api", "PumpState uses PumpMode"),
-        ("timestamped/packet-time", "Packet includes a timestamp when WITH_TIME is on")] %}
+        ("architecture/system", "Arrows follow #include directives across files."),
+        ("api/pump-api", "Headers expose public functions and their types."),
+        ("timestamped/packet-time", "Field types determine the links between records and enums.")] %}
       <figure data-panel>
         <a class="drawing" href="{{ gallery }}{{ stem }}.svg" aria-label="Open full size diagram. {{ caption }}">
           <img src="{{ gallery }}{{ stem }}.svg" alt="{{ caption }}">
@@ -31,23 +31,23 @@
   <section id="quickstart" class="start">
     <div>
       <div class="eyebrow">Quick start</div>
-      <h2>Try a single header</h2>
-      <p>Install with Python 3.9 or later. Each example prints PlantUML text for the same declaration.</p>
+      <h2>Generate your first diagram</h2>
+      <p>Install with Python 3.9 or later. Use the CLI or Python to turn a C declaration into editable PlantUML text.</p>
       <pre><code>python -m pip install -U c2puml</code></pre>
-      <p>Save the text as <code>motor.puml</code> and run <code>plantuml -tsvg motor.puml</code> to render an SVG with a local PlantUML installation.</p>
+      <p>To use your own files, <a href="configuration.html#start-a-diagram-at-a-header">choose a header or source directory</a>. Add <code>-DFEATURE=1</code> to <a href="configuration.html#build-profiles">select active preprocessor branches</a> or pass <a href="specification.html#select-a-build"><code>defines</code> in Python</a>.</p>
     </div>
     <div class="terminal" data-choices>
       <div class="switch" hidden role="group" aria-label="Quick start language">
         <button>Shell</button><button>Python</button><button>PowerShell</button>
       </div>
       {% for lang, snippet in [
-        ("sh", "echo 'int start(unsigned int rpm);' | c2puml --stdin motor.h"),
-        ("python", "from c2puml import convert\n\nsource = 'int start(unsigned int rpm);'\nprint(convert(source, filename='motor.h'))"),
-        ("powershell", "'int start(unsigned int rpm);' | c2puml --stdin motor.h")] %}
+        ("sh", "echo 'int Api_Init(unsigned int flags);' | c2puml --stdin api.h"),
+        ("python", "from c2puml import convert\n\nsource = 'int Api_Init(unsigned int flags);'\nprint(convert(source, filename='api.h'))"),
+        ("powershell", "'int Api_Init(unsigned int flags);' | c2puml --stdin api.h")] %}
       <div data-panel><pre><code>{{ code_block(snippet, lang)|safe }}</code></pre></div>
       {% endfor %}
-      <div class="output">Inside motor.puml</div>
-      <pre><code>+ int start(unsigned int rpm)</code></pre>
+      <div class="output">Generated signature</div>
+      <pre><code>+ int Api_Init(unsigned int flags)</code></pre>
     </div>
   </section>
   <section class="more">

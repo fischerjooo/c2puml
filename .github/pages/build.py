@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -24,19 +25,19 @@ GALLERY = "artifacts/output_example/"
 GUIDES = {
     "docs/configuration.md": (
         "CLI & configuration",
-        "Choose files, set build flags and reuse a model.",
+        "Select roots, set macros and filter or rename symbols.",
     ),
     "docs/specification.md": (
         "Python API",
-        "Parse strings and folders from your own code.",
+        "Extract declarations and generate diagrams in memory or from files.",
     ),
     "docs/puml_template.md": (
         "Templates",
-        "Change a signature or design a full Jinja layout.",
+        "Format signatures, choose relationships or supply a Jinja layout.",
     ),
     "examples/controller/README.md": (
         "Examples",
-        "Compare a pump controller and a telemetry packet.",
+        "Compare build variants, API views and include graphs.",
     ),
     "docs/ci.md": ("CI guide", "Check diagrams in GitHub Actions, Jenkins or Python."),
 }
@@ -150,8 +151,10 @@ def build(output: Path, gallery: Path) -> None:
     env = Environment(
         loader=FileSystemLoader(HERE), autoescape=True, undefined=StrictUndefined
     )
+    studio = json.loads((ROOT / "studio/package.json").read_text(encoding="utf-8"))
     env.globals.update(
         repo=REPO,
+        studio_url=f"https://fischerjooo.github.io/c2puml/playground/?studio={studio['version']}",
         gallery=GALLERY,
         version=__version__,
         code_block=code_block,

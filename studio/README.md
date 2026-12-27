@@ -1,9 +1,16 @@
-# [c2puml Studio](https://fischerjooo.github.io/c2puml/playground/)
+# [c2puml Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1)
 
-The first visit opens an editable motor controller. Change a field in
-`include/motor.h` and watch the diagram update. Click **PlantUML** to inspect
-the generated text, **Model** to inspect the transformed JSON, or **CLI & Python**
-to reproduce the run outside the browser.
+Edit C files and headers and generate PlantUML diagrams in your browser.
+Start with your own files or open a built-in example. Add a configuration
+to select a build or view, a rules file to transform the extracted model,
+or a template to change the layout. All three are optional.
+
+| Output tab | What you can inspect |
+| --- | --- |
+| **Diagram** | The rendered preview of the selected diagram |
+| **PlantUML** | The generated text for that diagram |
+| **Model** | The transformed declarations and relationships as JSON |
+| **CLI & Python** | Commands and code to reproduce the current settings locally |
 
 On a touchscreen, open **Output → Diagram** and spread two fingers to zoom
 in or pinch them together to zoom out. Drag with one finger to pan. Tap the
@@ -21,8 +28,8 @@ workspace. You can always reopen it under **Open saved project**.
 ## Start a project
 
 - Click the project name and select **New project** for an empty workspace.
-  Create a file such as `include/motor.h` with the file-plus icon. Parent folders
-  are created automatically. Try `int start(unsigned int rpm);`.
+  Use the file-plus icon to create a source file or header. Studio creates
+  parent folders for paths such as `include/api.h`.
 - Choose **Import** to add files, a folder or a ZIP at any time. Drop files
   directly onto the workspace to add them to the current project. **Import as
   new project** keeps the old project separate. Conflicts require confirmation.
@@ -33,29 +40,32 @@ workspace. You can always reopen it under **Open saved project**.
   duplicate, delete or download it. Changing a path does not rewrite C includes,
   YAML references or Jinja imports.
 
-## Explore the AUTOSAR Crypto Stack
+## Select a build
 
-[Open the architecture](https://fischerjooo.github.io/c2puml/playground/?example=autosar)
-or [inspect the job types](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=types).
-Use the **Profile** selector above the preview to change views. You can bookmark
-or share the URL for any built-in profile. The
-[example sources](../examples/autosar/) are editable, including the C code,
-headers, configuration and Jinja layouts. Opening a link creates a separate
-project. Reloading that tab resumes its saved copy. Local edits stay in your browser.
+Open a YAML or JSON configuration in **Code** and add a `defines` mapping.
+Set definitions at the top level for all views or under a named profile for
+one build variant. Select the profile above the preview to switch variants.
 
-To see what a source edit does, remove `#include "CryIf.h"` from `Csm/Csm.c`.
-The corresponding arrow disappears from **architecture**. Restore the line
-to put it back. The diagram shows includes and declarations. It cannot
-determine call order or prove that a callback ran.
+```yaml
+defines: {FEATURE: false, API_LEVEL: 1}
+profiles:
+  extended:
+    defines: {FEATURE: true, API_LEVEL: 2}
+```
+
+With explicit definitions, Studio evaluates nested preprocessor conditions
+before extracting declarations and includes. **Form → Build flags** toggles
+existing Boolean definitions. Use **Code** to add names, change numeric
+values or remove a definition. A false value disables `#if FEATURE` but
+leaves `#ifdef FEATURE` active. See [build profiles](../docs/configuration.md#build-profiles)
+for inheritance, per-file macro scope and expression support.
 
 ## Apply a transformation file
 
-C files can run on their own. Use **Configure → Transformation file** to
-apply optional YAML or JSON rules, with or without a project configuration.
-For example, open the AUTOSAR **types** profile, select
-`transformations.yaml` and click **Apply**. The resulting `Job` refers to
-`JobConfig` and `JobAction`. Select **No additional transformations** to see
-the original names. The C files stay unchanged.
+Use **Configure → Transformation file** to filter or rename symbols with
+YAML or JSON rules. The same rules work with or without a configuration.
+Select **No additional transformations** to remove that step. The C files
+stay unchanged.
 
 Use **New file → Standalone transformations** to create a rules file, or
 choose **Use transformations** in an existing file's menu. A single imported
@@ -74,8 +84,7 @@ entry file. Use the config file's **Form** and **Code** views interchangeably.
 The form edits the selected profile or base options and only shows local
 settings and defaults for externally inherited values.
 
-Use **Configure** to choose a configuration file, profile or template. For an
-example, open **Telemetry packet**, then choose the **timestamped** profile.
+Use **Configure** to choose a configuration file, profile or template.
 To build a layout from scratch use **New file → Jinja diagram template**.
 The [template guide](../docs/puml_template.md) describes the available data.
 Turn off **Live** to work manually. **Ctrl/Cmd + Enter** runs the project.
@@ -83,14 +92,24 @@ Click a problem with a file location to jump there. A failed run leaves the
 last valid preview marked as previous. Tree-sitter warnings are best effort.
 Use a compiler for complete C validation.
 
+## Explore the AUTOSAR Crypto Stack
+
+[Open the architecture](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar)
+or [inspect type relationships](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar&profile=types).
+Switch profiles to compare include dependencies, public APIs and data types
+from the same C project. The [example guide](../examples/autosar/) explains
+the individual views. Each public link opens a separate copy. Reloading that
+tab resumes the saved copy. Shared links exclude your local edits.
+
 ## Save and share
 
 Studio saves workspaces to IndexedDB in this browser profile. Clearing site
 data or closing private browsing can remove them. Export a **Project ZIP** for
 a backup. A ZIP comment records the selected configuration, root, profile,
-transformation file and template for a new or empty Studio project. The files are ordinary text files
-and can be extracted without Studio. Export the current SVG, PNG, PlantUML,
-JSON or Python recipe, print to PDF, or download all PlantUML files together.
+transformation file and template for a new or empty Studio project. The
+files are ordinary text files and can be extracted without Studio. Export
+the current SVG, PNG, PlantUML, JSON or Python recipe, print to PDF, or
+download all PlantUML files together.
 
 The browser fetches static assets from the site. Processing takes place on
 your device. There is no project upload or remote diagram server. As with other

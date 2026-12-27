@@ -124,7 +124,7 @@ function demo(name, description, files, active, config = "", profile = "") {
 export const examples = [
   demo(
     "Motor controller",
-    "Explore an embedded API, its records and operating modes.",
+    "Inspect a public API, structs and their enum fields.",
     motor,
     "include/motor.h",
     "c2puml.yaml",
@@ -140,7 +140,7 @@ export const examples = [
   ),
   demo(
     "Firmware architecture",
-    "Follow include relationships across the pump project.",
+    "Map direct includes across C files and headers.",
     pump,
     "src/monitor.c",
     "c2puml.yaml",
@@ -156,14 +156,14 @@ export const examples = [
   ),
   demo(
     "Telemetry packet",
-    "Switch to the timestamped profile to include time_ms.",
+    "Switch build profiles to compare conditional fields.",
     packet,
     "telemetry/packet.h",
     "telemetry.yaml",
   ),
   demo(
     "Time-stamped data",
-    "Inspect the other build variant and edit its defines.",
+    "Toggle a preprocessor definition to control #if branches.",
     packet,
     "telemetry/packet.h",
     "telemetry.yaml",
@@ -171,7 +171,7 @@ export const examples = [
   ),
   demo(
     "Template workshop",
-    "Change a Jinja layout for a whole project.",
+    "Group files and format include links with Jinja.",
     pump,
     "architecture.puml.j2",
     "c2puml.yaml",
@@ -203,7 +203,7 @@ Status start(Driver *driver);
   ),
   demo(
     "Layered firmware",
-    "Follow the headers used by an application, a service and a sensor driver.",
+    "Change include depth to follow dependencies across layers.",
     {
       "app/main.c":
         '#include "service.h"\nint main(void) { return Service_Run(); }\n',
@@ -245,7 +245,7 @@ int Sensor_Read(void) {
     revision: 2,
     name: "AUTOSAR Crypto Stack",
     description:
-      "Explore Csm, CryIf and the Crypto Driver. Switch profiles to inspect job types and interfaces.",
+      "Compare public APIs, shared types and header dependencies across modules.",
     files: AUTOSAR_FILES,
     active: "Csm/Csm.c",
     config: "c2puml.yaml",
