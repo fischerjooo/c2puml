@@ -69,3 +69,45 @@ def test_include_resolution_flag_must_be_boolean():
     file = {"file_path": "app.c", "include_relations_resolved": 1}
     with pytest.raises(ValueError, match="include_relations_resolved"):
         ProjectModel.from_dict({"project_root": ".", "files": {"app.c": file}})
+
+
+@pytest.mark.parametrize(
+    ("bad_data", "location"),
+    [
+        ({"name": "other.c"}, "name"),
+        ({"structs": {"S": {"name": "Bad"}}}, "structs['S'].name"),
+        ({"globals": [{"name": "n", "type": "int", "value": []}]}, "globals[0].value"),
+        (
+            {
+                "structs": {
+                    "S": {"fields": [{"name": "n", "type": "int", "bit_width": {}}]}
+                }
+            },
+            "structs['S'].fields[0].bit_width",
+        ),
+        (
+            {"enums": {"Mode": {"values": [{"name": "X", "value": False}]}}},
+            "enums['Mode'].values[0].value",
+        ),
+    ],
+)
+def test_inconsistent_records_fail_before_rendering(bad_data, location):
+    file = {"file_path": "app.c", **bad_data}
+    with pytest.raises(ValueError) as error:
+        ProjectModel.from_dict({"source_folder": ".", "files": {"app.c": file}})
+    assert f"files['app.c'].{location}" in str(error.value)
+
+
+def test_duplicate_declarations_in_json_are_not_silently_discarded(tmp_path):
+    path = tmp_path / "model.json"
+    path.write_text(
+        '{"source_folder":".","files":{"app.c":{"file_path":"app.c","aliases":{"T":"int","T":"long"}}}}'
+    )
+    with pytest.raises(ValueError, match="model.json.*Duplicate key 'T'"):
+        ProjectModel.load(path)
+
+
+def test_model_with_windows_paths_loads_on_posix():
+    file = {"file_path": r"C:\src\app.c"}
+    model = ProjectModel.from_dict({"source_folder": ".", "files": {"app.c": file}})
+    assert model.files["app.c"].name == "app.c"

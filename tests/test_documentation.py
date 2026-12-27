@@ -28,7 +28,13 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.mark.parametrize(
-    "guide", ["docs/specification.md", "README.md", "examples/controller/README.md"]
+    "guide",
+    [
+        "docs/specification.md",
+        "docs/ci.md",
+        "README.md",
+        "examples/controller/README.md",
+    ],
 )
 def test_python_guide(workspace: Path, guide: str) -> None:
     text = (ROOT / guide).read_text(encoding="utf-8")
@@ -78,3 +84,23 @@ def test_cli_recipes(
                 monkeypatch.setattr(sys, "stdin", StringIO(source))
             assert main(args) == 0, command
         output = capsys.readouterr().out
+
+
+def test_ci_quickstart_and_stale_report(
+    workspace: Path, capsys: pytest.CaptureFixture
+) -> None:
+    import json
+
+    guide = (DOCS / "ci.md").read_text(encoding="utf-8")
+    commands = re.search(r"^```sh\n(.*?)^```$", guide, re.M | re.S)
+    assert commands
+    for command in commands[1].splitlines():
+        program, *args = shlex.split(command)
+        assert program == "c2puml" and main(args) == 0
+        report = capsys.readouterr().out
+    assert json.loads(report)["ok"]
+    (workspace / "build/api/pump-api.puml").write_text("stale")
+    assert main(args) == 1
+    sample = re.search(r"^```json\n(.*?)^```$", guide, re.M | re.S)
+    assert sample
+    assert json.loads(capsys.readouterr().out) == json.loads(sample[1])

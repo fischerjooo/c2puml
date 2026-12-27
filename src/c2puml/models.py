@@ -7,10 +7,11 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
 from functools import cache
 from itertools import chain
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from .references import TypeIndex
+from .utils import unique_mapping
 
 
 def _text(value, label):
@@ -131,6 +132,10 @@ def _items(values, model, path):
         if model is EnumValue and isinstance(value, str):
             value = {"name": value}
         entry = _object(value, location)
+        if model is Field or model is EnumValue:
+            for key in ("value", "bit_width") if model is Field else ("value",):
+                if entry.get(key) is not None and not isinstance(entry[key], str):
+                    raise ValueError(f"{location}.{key} must be a string or null")
         if model is Function:
             entry = dict(
                 entry,
@@ -155,7 +160,9 @@ def _named_types(values, model, path):
         if model is Alias and isinstance(value, str):
             value = {"original_type": value}
         entry = _object(value, location)
-        fields = {"name": entry.get("name", name)}
+        if entry.get("name", name) != name:
+            raise ValueError(f"{location}.name does not match the type key")
+        fields = {"name": name}
         if model is Alias:
             fields["original_type"] = entry.get("original_type", "")
         else:
@@ -200,7 +207,7 @@ class FileModel:
 
     def __post_init__(self):
         if not self.name:
-            self.name = Path(self.file_path).name
+            self.name = PureWindowsPath(self.file_path).name
 
     def to_dict(self) -> dict:
         """Return a detached copy in the same form as the saved JSON."""
@@ -300,7 +307,11 @@ class ProjectModel:
         files = {}
         for path, file_data in _object(data.get("files", {}), "files").items():
             try:
-                files[path] = FileModel.from_dict(file_data)
+                _text(path, "key")
+                file = FileModel.from_dict(file_data)
+                if file.name != path and file.name != PureWindowsPath(path).name:
+                    raise ValueError(f"name {file.name!r} does not match the file key")
+                files[path] = file
             except (TypeError, ValueError) as exc:
                 raise ValueError(f"files[{path!r}].{exc}") from exc
         return cls(
@@ -313,9 +324,12 @@ class ProjectModel:
     def load(cls, file_path: str | Path) -> ProjectModel:
         try:
             return cls.from_dict(
-                json.loads(Path(file_path).read_text(encoding="utf-8-sig"))
+                json.loads(
+                    Path(file_path).read_text(encoding="utf-8-sig"),
+                    object_pairs_hook=unique_mapping,
+                )
             )
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             raise ValueError(f"Failed to load model from {file_path}: {exc}") from exc
 
     def update_uses_fields(self) -> None:

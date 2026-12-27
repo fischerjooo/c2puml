@@ -30,6 +30,20 @@ FORMATS = (
     "section",
 )
 
+_COMMENT = r"/\*(?:[^*]|\*(?!/))*\*/"
+_DEFINE = re.compile(
+    rf"\s*#\s*define(?:\s|{_COMMENT})+(?P<name>[A-Za-z_]\w*)"
+    rf"(?P<params>\((?:[^/)]|{_COMMENT})*\))?"
+)
+
+
+def macro_definition(text: str) -> tuple[str, re.Match[str] | None]:
+    """Match the logical directive, including names split across physical lines."""
+    # The scanner preserves physical line breaks after removing backslashes.
+    # They must not become separate PlantUML commands or split a C identifier.
+    line = "".join(text.splitlines())
+    return line, _DEFINE.match(line)
+
 
 class TemplateFile:
     """Expose sorted include lists without changing the model's set fields."""

@@ -262,6 +262,8 @@ class PreprocessorDirective(Enum):
 
     IF = "if"
     ELIF = "elif"
+    ELIFDEF = "elifdef"
+    ELIFNDEF = "elifndef"
     ELSE = "else"
     ENDIF = "endif"
     IFDEF = "ifdef"
@@ -286,9 +288,8 @@ class PreprocessorBlock:
 class PreprocessorEvaluator:
     """Compatibility mode without a build profile.
 
-    Historically a top-level guard controls a whole region. A visible
-    header includes declarations even from alternative nested branches.
-    Use explicit defines to select individual branches instead.
+    Select a top-level branch, but keep alternatives inside visible header
+    guards. Use explicit defines to select individual nested branches too.
     """
 
     def __init__(self, macros: dict[str, str] | None = None) -> None:
@@ -320,39 +321,43 @@ class PreprocessorEvaluator:
             return True
 
     def parse_preprocessor_blocks(self, tokens: list[Token]) -> list[PreprocessorBlock]:
+        """Group sibling arms without letting nested guards choose their parent."""
         blocks: list[PreprocessorBlock] = []
-        stack: list[PreprocessorBlock] = []
+        stack: list[tuple[PreprocessorBlock, bool]] = []
         for i, token in enumerate(tokens):
-            if token.type != TokenType.PREPROCESSOR:
+            if token.type not in (TokenType.PREPROCESSOR, TokenType.DEFINE):
                 continue
             command = _directive(token)
             if not command:
                 continue
             op, body = command
-            parent = stack[-1] if stack else None
+            parent = stack[-1][0] if stack else None
             if op in ("if", "ifdef", "ifndef"):
-                active = parent is None or parent.is_active
-                if op == "if":
-                    active = active and self.evaluate_condition(body)
-                else:
-                    active = active and self.is_defined(body) == (op == "ifdef")
-                block = PreprocessorBlock(
-                    PreprocessorDirective(op), body, i, -1, active, [], parent
-                )
-                (parent.children if parent else blocks).append(block)
-                stack.append(block)
-            elif parent and op in ("elif", "else"):
-                parent.is_active = (
-                    parent.is_active
-                    and not any(child.is_active for child in parent.children)
-                    and (op == "else" or self.evaluate_condition(body))
-                )
-            elif parent and op == "endif":
-                stack.pop().end_token = i
-            elif op == "define":
-                self._record_define(body)
-            elif op == "undef":
-                self.add_undef(body)
+                taken = False
+            elif stack and op in ("elif", "elifdef", "elifndef", "else"):
+                previous, taken = stack.pop()
+                previous.end_token = i - 1
+                parent = previous.parent
+            else:
+                if stack and op == "endif":
+                    stack.pop()[0].end_token = i
+                elif parent is None or parent.is_active:
+                    if op == "define":
+                        self._record_define(body)
+                    elif op == "undef":
+                        self.add_undef(body)
+                continue
+
+            active = not taken and (parent is None or parent.is_active)
+            if active and op.endswith("def"):
+                active = self.is_defined(body) != op.endswith("ndef")
+            elif active and op != "else":
+                active = self.evaluate_condition(body)
+            block = PreprocessorBlock(
+                PreprocessorDirective(op), body, i, -1, active, [], parent
+            )
+            (parent.children if parent else blocks).append(block)
+            stack.append((block, taken or active))
         return blocks
 
     def _record_define(self, body):
@@ -496,7 +501,10 @@ class PreprocessorManager:
         if defines is not None:
             return self.process_conditional(tokens, defines)
 
-        # Legacy #undef directives apply only to the current translation unit.
+        # A file containing only includes and definitions needs no guard table.
+        if not any(token.type is TokenType.PREPROCESSOR for token in tokens):
+            return tokens.copy()
+        # Legacy macro changes apply only to the current translation unit.
         return PreprocessorEvaluator(self.evaluator.macro_values).filter_tokens(tokens)
 
     def add_defines_from_content(self, tokens: list[Token]):

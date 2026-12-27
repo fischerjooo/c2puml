@@ -9,9 +9,10 @@ from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 from ..config import Config, load_config_from_path
+from ..literals import sub_unquoted
 from ..models import FileModel, IncludeRelation, ProjectModel
 from ..references import TYPE_REFERENCE, include_paths
-from .rendering import RenderOptions, relative_path, select_roots
+from .rendering import RenderOptions, macro_definition, relative_path, select_roots
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,6 @@ _TYPES = {
     "unions": "unions",
     "enums": "enums",
 }
-_MACRO = re.compile(r"(\s*#\s*define\s+)([A-Za-z_]\w*)")
 
 
 def _matches(patterns, name: str, path: str = "") -> bool:
@@ -76,8 +76,8 @@ def _filter_list(items, rule: _Rule, filename: str) -> list:
     macros = rule.category == "macros"
     for item in items:
         if macros:
-            match = _MACRO.match(item)
-            name = match[2] if match else item
+            line, match = macro_definition(item)
+            name = match["name"] if match else item
         else:
             name = item.name
         new_name = rule.apply_unique(name, origins, filename)
@@ -85,7 +85,11 @@ def _filter_list(items, rule: _Rule, filename: str) -> list:
             continue
         if new_name != name:
             if macros:
-                item = match[1] + new_name + item[match.end() :] if match else new_name
+                if match:
+                    start, end = match.span("name")
+                    item = line[:start] + new_name + line[end:]
+                else:
+                    item = new_name
             else:
                 item.name = new_name
         result.append(item)
@@ -112,7 +116,7 @@ def _rewrite_types(
         return changes.get(name, name) or ("void" if name in removed_aliases else name)
 
     def substitute(text):
-        return TYPE_REFERENCE.sub(replace_identifier, text)
+        return sub_unquoted(TYPE_REFERENCE, replace_identifier, text)
 
     def dependencies(names):
         return sorted(

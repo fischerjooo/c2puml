@@ -12,6 +12,7 @@ Use the command line in a build, or call the Python library from your own tools.
 [CLI and configuration](https://fischerjooo.github.io/c2puml/configuration.html) ·
 [Python API](https://fischerjooo.github.io/c2puml/specification.html) ·
 [Templates](https://fischerjooo.github.io/c2puml/puml_template.html) ·
+[CI guide](https://fischerjooo.github.io/c2puml/ci.html) ·
 [Gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html)
 
 [![Packet contains a timestamp and a Sample. Each Sample references a Channel enum.](https://raw.githubusercontent.com/fischerjooo/c2puml/main/examples/controller/packet-time.svg)](https://fischerjooo.github.io/c2puml/examples.html#compare-two-build-variants)
@@ -103,6 +104,23 @@ Set `write=True` on `run` to save output. Large projects automatically use
 up to four workers. Use `-j 1` to force serial parsing or `-j 8` to allow
 up to eight workers. See [large projects](https://fischerjooo.github.io/c2puml/configuration.html#large-projects).
 
+## Keep documentation current
+
+For projects that commit diagrams, check for drift before merging. With
+`c2puml.yaml` in the project root, run the first command locally, review and
+commit the diagrams, then run only the second command in CI.
+
+```sh
+c2puml -o docs/diagrams --diagrams-only
+c2puml check -o docs/diagrams --diagrams-only --up-to-date --json
+```
+
+The check leaves the checkout untouched. A missing or changed diagram
+produces exit code 1 and a list of relative paths. For projects that
+publish build artifacts, generate into a clean output directory instead.
+See the [GitHub Actions, Jenkins and Python recipes](https://fischerjooo.github.io/c2puml/ci.html)
+for sample jobs, report fields and exit codes.
+
 ## One controller, two audiences
 
 [![monitor.c and pump.c both include pump.h](https://raw.githubusercontent.com/fischerjooo/c2puml/main/examples/controller/system.svg)](https://fischerjooo.github.io/c2puml/examples.html#map-the-firmware)
@@ -154,10 +172,15 @@ extracts declarations and static dependencies. It distinguishes functions
 returning pointers from pointers to functions and follows nested records.
 Function bodies contribute no local variables or runtime call edges.
 
-Use `defines` to select preprocessor branches and `file_filters` to choose
+Use `defines: {}` or set specific macros to select nested preprocessor branches and `file_filters` to choose
 between files with the same basename. Full C++, general macro expansion and
 compiler include paths are outside the parser’s scope. For generated APIs,
 pass preprocessed C to `CParser.parse_source()` or `convert()`.
+
+**Upgrading to 2026.2** — `check` now requires every configured root pattern
+to match. Normal builds can keep optional patterns. Default scanning now
+respects local macro changes and top-level fallback branches. Rebuild saved
+models and review any changed diagrams.
 
 Upgrading from 2025 requires Python 3.9 or later. YAML paths resolve from
 the entry file. Legacy JSON and configuration directories keep working-directory

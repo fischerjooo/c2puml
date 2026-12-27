@@ -119,9 +119,13 @@ _KEYWORDS = {
     b"LOCAL_INLINE": b"inline",
     b"local_inline": b"inline",
     b"_Complex": b"volatile",
+    b"_Imaginary": b"volatile",
+    b"_Thread_local": b"__thread",
+    b"_Nullable": b"const",
+    b"_Null_unspecified": b"const",
 }
 _ATTRIBUTE = rb"__attribute(?:__)?|__declspec"
-_TYPE = rb"_Atomic|typeof|__typeof__"
+_TYPE = rb"_Atomic|_BitInt|typeof|typeof_unqual|__typeof|__typeof__"
 _WORD = rb"(?P<keyword>" + b"|".join(_KEYWORDS) + rb")\b"
 _CALL = (
     rb"(?:(?P<attribute>"
