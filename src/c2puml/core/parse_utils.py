@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 
-_PAIRS = {"(": ")", "[": "]", "{": "}"}
 _LITERALS = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""", re.DOTALL)
 
 
@@ -30,52 +29,6 @@ def fix_array_bracket_spacing(type_str: str) -> str:
 
 def fix_pointer_spacing(type_str: str) -> str:
     return re.sub(r"(?<=\*)\s+(?=\*)", "", type_str)
-
-
-def matching_delimiter(tokens, start: int) -> int | None:
-    """Find a balanced token range without recursive calls."""
-    if not 0 <= start < len(tokens):
-        return None
-    opening = tokens[start].value
-    closing = _PAIRS.get(opening)
-    if closing is None:
-        return None
-    depth = 1
-    for i in range(start + 1, len(tokens)):
-        if tokens[i].value == opening:
-            depth += 1
-        elif tokens[i].value == closing:
-            depth -= 1
-            if not depth:
-                return i
-    return None
-
-
-def find_matching_brace(tokens, start_pos: int) -> int | None:
-    if 0 <= start_pos < len(tokens) and tokens[start_pos].value == "{":
-        return matching_delimiter(tokens, start_pos)
-    return None
-
-
-def collect_array_dimensions_from_tokens(
-    tokens, start_index: int
-) -> tuple[list[str], int]:
-    """Read consecutive bounds, including nested array expressions."""
-    dims: list[str] = []
-    i = start_index
-    while i < len(tokens) and tokens[i].value == "[":
-        close = matching_delimiter(tokens, i)
-        if close is None:
-            return dims, len(tokens)
-        dims.append(
-            " ".join(
-                t.value
-                for t in tokens[i + 1 : close]
-                if t.type.name not in ("WHITESPACE", "COMMENT", "NEWLINE")
-            )
-        )
-        i = close + 1
-    return dims, i
 
 
 def join_type_with_dims(base_type: str, dims: list[str]) -> str:

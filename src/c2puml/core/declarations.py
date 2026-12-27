@@ -1,0 +1,418 @@
+"""Map the C grammar to the public declaration model.
+
+Read a declarator from its identifier outwards. The first operator determines
+what was declared. Remaining operators describe its type. This rule applies
+unchanged to objects, parameters, members, aliases and function definitions.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from copy import copy
+from dataclasses import dataclass
+
+from tree_sitter import Node
+
+from ..models import Alias, Enum, EnumValue, Field, FileModel, Function, Struct, Union
+from .c_grammar import parse, prepare
+from .parse_utils import (
+    clean_value_string,
+    fix_array_bracket_spacing,
+    fix_pointer_spacing,
+    normalize_dim_value,
+)
+
+_RECORDS = {"struct_specifier", "union_specifier", "enum_specifier"}
+_IDENTIFIERS = {"identifier", "field_identifier", "type_identifier", "primitive_type"}
+_ATTRIBUTES = {
+    "attribute_specifier",
+    "attribute_declaration",
+    "ms_declspec_modifier",
+    "comment",
+}
+_INLINE = {"inline", "__inline", "__inline__", "LOCAL_INLINE", "local_inline"}
+
+
+def _text(node: Node | None) -> str:
+    return (node.text or b"").decode() if node else ""
+
+
+def _operator(node: Node) -> str:
+    return node.type.removeprefix("abstract_").removesuffix("_declarator")
+
+
+@dataclass
+class Declarator:
+    name: str
+    operators: list[Node]
+    node: Node
+
+    @property
+    def function(self) -> bool:
+        return bool(self.operators and _operator(self.operators[0]) == "function")
+
+    @classmethod
+    def read(cls, node: Node) -> Declarator:
+        """Follow only declarator edges. Parameter names belong to other declarations."""
+        if node.type in _IDENTIFIERS:
+            return cls(_text(node), [], node)
+        operators = []
+        current: Node | None = node
+        while current and current.type not in _IDENTIFIERS:
+            kind = _operator(current)
+            if kind in {"parenthesized", "attributed"}:
+                current = next(
+                    (
+                        child
+                        for child in current.named_children
+                        if child.type not in _ATTRIBUTES
+                    ),
+                    None,
+                )
+            else:
+                if kind in {"array", "pointer", "function"}:
+                    operators.append(current)
+                current = current.child_by_field_name("declarator")
+        operators.reverse()
+        return cls(_text(current), operators, node)
+
+
+class Declarations:
+    """One translation unit. No typedefs or synthetic names escape its scope."""
+
+    def __init__(self, model: FileModel, spellings: dict[int, str]):
+        self.model = model
+        self.spellings = spellings
+        self.typedefs: set[str] = set()
+        self.names: set[str] = set()
+        self.pending: list[tuple[Node, Struct | Union]] = []
+
+    def visit(self, scope: Node) -> None:
+        """Visit file scopes recursively, never descending into function bodies."""
+        for node in scope.named_children:
+            if node.type in {"declaration", "type_definition", "function_definition"}:
+                self.declaration(node)
+            elif node.type in _RECORDS:
+                self.record(node)
+            elif node.type in {"linkage_specification", "declaration_list"}:
+                self.visit(node)
+            elif node.type == "expression_statement" and node.named_child_count:
+                self.typed_statement(node)
+            elif node.is_error:
+                logging.getLogger(__name__).debug(
+                    "%s:%d: skipping unrecognized C syntax",
+                    self.model.file_path,
+                    node.start_point[0] + 1,
+                )
+
+            # Model recursion with a work stack so nested records cannot exhaust
+            # Python's call stack. Register tags before processing their fields.
+            while self.pending:
+                body, record = self.pending.pop()
+                for member in body.named_children:
+                    if member.type == "field_declaration":
+                        record.fields.extend(self.declaration(member, record.name))
+
+    def typed_statement(self, statement: Node) -> None:
+        """Resolve C's typedef ambiguity in file scope, where calls are invalid.
+
+        T (*fp)(int) can also look like two calls. Ask the same grammar for
+        a declaration using an explicit storage class, then discard that prefix.
+        A lone MACRO(x) is meaningful only if MACRO is a visible typedef.
+        """
+        prefix = b"extern "
+        root = parse(prefix + (statement.text or b"")).root_node
+        if root.has_error or root.named_child_count != 1:
+            return
+        node = root.named_children[0]
+        spec = node.child_by_field_name("type")
+        decl = node.child_by_field_name("declarator")
+        if node.type != "declaration" or not spec or not decl:
+            return
+        if _text(spec) not in self.typedefs and _operator(decl) not in {
+            "function",
+            "array",
+        }:
+            return
+        # The nested tree has its own byte coordinates but the same C scope.
+        nested = copy(self)
+        nested.spellings = {
+            offset - statement.start_byte + len(prefix): spelling
+            for offset, spelling in self.spellings.items()
+            if statement.start_byte <= offset < statement.end_byte
+        }
+        nested.declaration(node, base_type=_text(spec))
+
+    def words(self, node: Node, owner: str = "") -> str:
+        """Spell syntax leaves in source order without retokenizing reconstructed types."""
+        if not node.child_count and not node.is_missing:
+            return self.spellings.get(node.start_byte) or _text(node)
+        result = []
+        stack = [node]
+        while stack:
+            part = stack.pop()
+            if part.type in _ATTRIBUTES or part.is_missing:
+                continue
+            if part.type in _RECORDS and owner and part.child_by_field_name("body"):
+                parent = part.parent
+                nested = parent.child_by_field_name("declarator") if parent else None
+                label = Declarator.read(nested).name if nested else "arg"
+                result.append(self.record(part, owner, label))
+            elif part.child_count and part.type not in {
+                "string_literal",
+                "char_literal",
+            }:
+                stack.extend(reversed(part.children))
+            else:
+                result.append(self.spellings.get(part.start_byte) or _text(part))
+        return " ".join(result)
+
+    def record(
+        self, spec: Node, owner: str = "", label: str = "", primary: str = ""
+    ) -> str:
+        """Give a definition one name, shared by every declarator in the group."""
+        kind = spec.type.removesuffix("_specifier")
+        tag = _text(spec.child_by_field_name("name"))
+        body = spec.child_by_field_name("body")
+        if not body:
+            return f"{kind} {tag}".rstrip()
+
+        name = primary or tag
+        if not name:
+            indirect = spec.parent and spec.parent.type == "type_definition"
+            if owner:
+                base = f"{owner}_{label}"
+            elif indirect:
+                base = f"{label}_target"
+            else:
+                base = f"__anonymous_{kind}__"
+            name = base
+            index = 1
+            while name in self.names:
+                index += 1
+                name = f"{base}_{index}"
+            if owner:
+                self.model.anonymous_relationships.setdefault(owner, []).append(name)
+        self.names.add(name)
+        tag_name = tag if primary else ""
+        if kind == "enum":
+            values = []
+            for item in body.named_children:
+                key = _text(item.child_by_field_name("name"))
+                if item.type == "enumerator" and key:
+                    value = item.child_by_field_name("value")
+                    values.append(EnumValue(key, self.words(value) if value else None))
+            self.model.enums[name] = Enum(name, values, tag_name=tag_name)
+        else:
+            record: Struct | Union
+            if kind == "struct":
+                record = self.model.structs[name] = Struct(name, tag_name=tag_name)
+            else:
+                record = self.model.unions[name] = Union(name, tag_name=tag_name)
+            self.pending.append((body, record))
+        return f"{kind} {tag}" if tag and not primary else name
+
+    def specifiers(self, node: Node, owner: str, label: str, primary: str = "") -> str:
+        spec = node.child_by_field_name("type")
+        parts = []
+        for child in node.named_children:
+            if child == spec and child.type in _RECORDS:
+                parts.append(self.record(child, owner, label, primary))
+            elif child == spec or child.type in {
+                "storage_class_specifier",
+                "type_qualifier",
+            }:
+                if not any(n.type == "alignas_qualifier" for n in child.named_children):
+                    parts.append(self.words(child))
+        return " ".join(parts)
+
+    def after(self, node: Node, delimiter: str) -> str:
+        """Keep all the syntax after a separator, including qualifiers and recovered nodes."""
+        children = iter(node.children)
+        next((child for child in children if child.type == delimiter), None)
+        return " ".join(
+            self.words(child)
+            for child in children
+            if child.type not in _ATTRIBUTES and child.type != "]"
+        )
+
+    def type_text(
+        self, base: str, operators: list[Node], owner: str, name: str = ""
+    ) -> str:
+        """Reinsert parentheses only where a suffix binds across a pointer."""
+        if not operators and not name:
+            return base
+        text = name
+        pointer = False
+        for operator in operators:
+            kind = _operator(operator)
+            if kind == "pointer":
+                qualifiers = [
+                    self.words(q)
+                    for q in operator.named_children
+                    if q.type == "type_qualifier"
+                ]
+                text = " ".join(["*", *qualifiers, text]).rstrip()
+            else:
+                if pointer:
+                    text = f"( {text} )"
+                if kind == "array":
+                    bounds = self.after(operator, "[")
+                    text += f"[{normalize_dim_value(bounds)}]"
+                elif params := operator.child_by_field_name("parameters"):
+                    text = f"{text} {self.words(params, owner)}".strip()
+            pointer = kind == "pointer"
+        result = f"{base} {text}".strip()
+        return fix_array_bracket_spacing(result) if "[" in result else result
+
+    def parameter_declarator(self, node: Node) -> Declarator:
+        """Resolve the C ambiguity between a grouped name and an unnamed function.
+
+        In 'int (T)', T designates a type only if it is already a typedef.
+        Resolve this at the innermost operator, preserving all outer bindings.
+        """
+        child = node.child_by_field_name("declarator")
+        if not child:
+            return Declarator("", [], node)
+        decl = Declarator.read(child)
+        if decl.name or not decl.function:
+            return decl
+        params = decl.operators[0].child_by_field_name("parameters")
+        arguments = (
+            [n for n in params.named_children if n.type != "comment"] if params else []
+        )
+        if len(arguments) != 1:
+            return decl
+        argument = arguments[0]
+        typename = argument.child_by_field_name("type")
+        if (
+            not typename
+            or typename.type != "type_identifier"
+            or _text(typename) in self.typedefs
+        ):
+            return decl
+        suffix = argument.child_by_field_name("declarator")
+        if suffix and suffix.type not in {
+            "abstract_array_declarator",
+            "abstract_function_declarator",
+        }:
+            return decl
+        inner = Declarator.read(suffix).operators if suffix else []
+        return Declarator(_text(typename), inner + decl.operators[1:], child)
+
+    def parameter(self, node: Node, owner: str) -> Field:
+        if node.type == "variadic_parameter":
+            return Field("...", "...")
+        decl = self.parameter_declarator(node)
+        base = self.specifiers(node, owner, decl.name or "arg")
+        if not base:
+            base = self.words(node, owner)
+        operators = decl.operators
+        if decl.function and decl.name:
+            # A parameter declared as a function adjusts to a function pointer.
+            name = f"( * {decl.name} )"
+        else:
+            # Embedded names are needed only inside a parenthesized pointer.
+            grouped = any(
+                _operator(left) == "pointer" and _operator(right) != "pointer"
+                for left, right in zip(operators, operators[1:])
+            )
+            name = decl.name if grouped else ""
+        text = self.type_text(base, operators, owner, name)
+        return Field(decl.name or "unnamed", fix_pointer_spacing(text))
+
+    def function(self, node: Node, decl: Declarator, base: str) -> Function:
+        params = decl.operators[0].child_by_field_name("parameters")
+        args = (
+            [
+                self.parameter(item, decl.name)
+                for item in params.named_children
+                if item.type in {"parameter_declaration", "variadic_parameter"}
+            ]
+            if params
+            else []
+        )
+        if len(args) == 1 and args[0].type == "void" and args[0].name == "unnamed":
+            args.clear()
+        modifiers = base.split()
+        return Function(
+            decl.name,
+            self.type_text(base, decl.operators[1:], decl.name),
+            args,
+            is_static="static" in modifiers,
+            is_inline=not _INLINE.isdisjoint(modifiers),
+            is_declaration=node.type != "function_definition",
+        )
+
+    def declaration(
+        self, node: Node, owner: str = "", *, base_type: str = ""
+    ) -> list[Field]:
+        """Resolve the shared specifier, then bind each comma-separated declarator."""
+        typedef = node.type == "type_definition"
+        decls = [
+            Declarator.read(n)
+            for n in node.children_by_field_name("declarator")
+            if not n.is_missing
+        ]
+        spec = node.child_by_field_name("type")
+        if not spec:
+            return []
+        kind = spec.type.removesuffix("_specifier")
+        label = decls[0].name if decls else "anonymous_" + kind
+        primary = ""
+        if typedef and spec.type in _RECORDS and spec.child_by_field_name("body"):
+            primary = next((d.name for d in decls if not d.operators), "")
+        base = base_type or self.specifiers(node, owner, label, primary)
+        if not base:
+            return []
+        if (
+            not decls
+            and owner
+            and spec.type in _RECORDS
+            and spec.child_by_field_name("body")
+        ):
+            return [Field(label, base)]
+        fields = []
+        for decl in decls:
+            if not decl.name:
+                continue
+            if typedef:
+                self.typedefs.add(decl.name)
+                self.names.add(decl.name)
+                if decl.name != primary:
+                    suffix = any(_operator(op) != "pointer" for op in decl.operators)
+                    text = self.type_text(
+                        base, decl.operators, decl.name, decl.name if suffix else ""
+                    )
+                    self.model.aliases[decl.name] = Alias(
+                        decl.name, re.sub(r" *(\(|\)) *", r"\1", text)
+                    )
+            elif decl.function and not owner:
+                self.model.functions.append(self.function(node, decl, base))
+            else:
+                value = width = None
+                if decl.node.type == "init_declarator":
+                    value = clean_value_string(self.after(decl.node, "="))
+                clause = decl.node.next_named_sibling
+                while clause and clause.type in _ATTRIBUTES:
+                    clause = clause.next_named_sibling
+                if clause and clause.type == "bitfield_clause":
+                    width = self.words(clause).removeprefix(":").strip()
+                fields.append(
+                    Field(
+                        decl.name,
+                        self.type_text(base, decl.operators, owner or decl.name),
+                        value,
+                        width,
+                    )
+                )
+        if not owner:
+            self.model.globals.extend(fields)
+        return fields
+
+
+def extract_declarations(source: str, model: FileModel) -> None:
+    data, spellings = prepare(source.encode())
+    tree = parse(data)
+    Declarations(model, spellings).visit(tree.root_node)

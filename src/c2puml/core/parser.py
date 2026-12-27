@@ -4,19 +4,12 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..models import Alias, FileModel, ProjectModel
+from ..models import FileModel, ProjectModel
 from ..utils import read_source
-from .parser_anonymous_processor import AnonymousTypedefProcessor
-from .parser_tokenizer import (
-    CTokenizer,
-    StructureFinder,
-    TokenType,
-    declaration_tokens,
-)
+from .declarations import extract_declarations
 from .preprocessor import ConditionalError, PreprocessorManager
 from .verifier import ModelVerifier
 
@@ -24,9 +17,6 @@ if TYPE_CHECKING:
     from ..config import Config
 
 
-INCLUDE_FILENAME_RE = re.compile(
-    r'#include\s*(?:/\*(?:[^*]|\*(?!/))*\*/\s*)*(?:"([^"]+)"|<([^>]+)>)'
-)
 _EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hxx"}
 _logger = logging.getLogger(__name__)
 
@@ -67,9 +57,7 @@ class CParser:
     """Extract file-scope declarations from C sources and headers."""
 
     def __init__(self):
-        self.tokenizer = CTokenizer()
         self.preprocessor = PreprocessorManager()
-        self.anonymous = AnonymousTypedefProcessor()
 
     def parse_project(
         self,
@@ -139,7 +127,7 @@ class CParser:
     def parse_file(
         self, file_path: Path, relative_path: str, defines=None
     ) -> FileModel:
-        """Tokenize once and retain the original declaration order for templates."""
+        """Read a translation unit using the same parser as in-memory inputs."""
         path = Path(file_path)
         model = self.parse_source(read_source(path), str(path), defines=defines)
         model.relative_path = relative_path
@@ -157,33 +145,16 @@ class CParser:
             or not Path(filename).name
         ):
             raise ValueError("filename must be a non-empty filename")
-        tokens = self.tokenizer.tokenize(source.removeprefix("\ufeff"), compact=True)
-        includes: set[str] = set()
-        macros: dict[str, None] = {}
-        if "#" in source:
-            try:
-                tokens = self.preprocessor.process_file(tokens, defines)
-            except ConditionalError as exc:
-                raise ConditionalError(f"{filename}: {exc}") from exc
-            for token in tokens:
-                if token.type is TokenType.INCLUDE:
-                    match = INCLUDE_FILENAME_RE.match(token.value.replace("\n", ""))
-                    if match:
-                        includes.add(match[1] or match[2])
-                elif token.type is TokenType.DEFINE:
-                    macros[token.value.strip()] = None
-        declarations = list(declaration_tokens(tokens))
-        finder = StructureFinder(declarations)
+        try:
+            active, includes, macros = self.preprocessor.prepare(
+                source.removeprefix("\ufeff"), defines
+            )
+        except ConditionalError as exc:
+            raise ConditionalError(f"{filename}: {exc}") from exc
         model = FileModel(
-            file_path=filename,
-            relative_path=filename,
-            functions=finder.functions,
-            globals=finder.globals,
-            includes=includes,
-            macros=list(macros),
-            aliases={f.name: Alias(f.name, f.type) for f in finder.aliases},
+            file_path=filename, relative_path=filename, includes=includes, macros=macros
         )
-        self.anonymous.process_file_model(model, declarations, finder.records)
+        extract_declarations(active, model)
         return model
 
 

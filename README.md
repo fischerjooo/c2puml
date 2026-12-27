@@ -13,8 +13,9 @@ install the checkout with `python -m pip install .`. For a published version,
 run `python -m pip install --upgrade c2puml`. Check with `c2puml --version`.
 The examples below require the 2026 series.
 
-Generating text needs only Python and the installed package. To turn a
-`.puml` file into an image, run PlantUML locally, for example
+Pip installs the Tree-sitter runtime and C grammar. On platforms with binary
+wheels you can parse C without a compiler. To turn a `.puml` file into an
+image, run PlantUML locally, for example
 `plantuml -tsvg diagrams/*.puml`.
 
 ## From Python
@@ -115,11 +116,16 @@ c2puml -c examples/controller/c2puml.yaml --profile architecture --var group=Con
 
 ## Scope and compatibility
 
-The parser extracts declarations and static dependencies. It skips function
-bodies, so it cannot produce a runtime call graph. It handles a subset of C
-preprocessor conditions. Full C++, arbitrary macro expansion and build-system
-include paths are outside its scope. Selected files must have unique basenames.
-Use `file_filters` to choose between platform variants.
+The [C parser](https://github.com/fischerjooo/c2puml/blob/main/docs/specification.md#c-parser)
+walks the syntax tree of each file to extract declarations and static
+dependencies. It distinguishes functions returning pointers from pointers
+to functions and follows nested records. Function bodies add no local
+variables or runtime call edges to the diagram.
+
+Use `defines` to select preprocessor branches and `file_filters` to choose
+between files with the same basename. Full C++, general macro expansion and
+compiler include paths are outside the parser’s scope. For generated APIs,
+pass preprocessed C to `CParser.parse_source()` or `convert()`.
 
 Upgrading from 2025 requires Python 3.9 or later. YAML source and output
 paths resolve from the entry file. Legacy JSON and configuration directories

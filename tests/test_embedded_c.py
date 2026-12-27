@@ -188,7 +188,11 @@ def test_callbacks_with_nested_anonymous_arguments(tmp_path):
         };
     """,
     )
-    assert file.structs["Produce"].fields[0].name == "code"
+    # Produce is a callback typedef, its anonymous return value is a record.
+    result = file.aliases["Produce"].original_type
+    record = result.partition("(")[0]
+    assert result == f"{record}(* Produce)(void)"
+    assert file.structs[record].fields[0].name == "code"
     assert file.structs["Hooks_context"].fields[0].name == "code"
     assert file.anonymous_relationships == {"Hooks": ["Hooks_context"]}
     assert (

@@ -27,6 +27,16 @@ Standalone tests live in `tests/test_*.py`. Use `tmp_path` for files. The
 rendering tests compare both controller profiles with the complete PlantUML
 text in [golden](golden/), including whitespace and ordering.
 
+## Check C declarator binding
+
+Run `python -m pytest -q tests/test_recursive_declarations.py` for focused
+regressions. On a machine with GCC, run `python scripts/check_declarators.py`.
+The script generates 1,427 legal sequences of up to eight pointer, array and
+function operators. It tests each with minimal grouping, parentheses around
+the name and parentheses around the whole declaration. GCC checks all
+4,281 object and return types with C17 static assertions. The script runs
+in the Linux diagram job and adds no dependency to the library.
+
 ## Add a CLI case
 
 Add a `test_*.yml` or `test_*.yaml` file in `unit`, `feature` or `integration`.

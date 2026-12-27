@@ -53,8 +53,8 @@ jobs:
           python -m ruff check src tests scripts
           python -m ruff format --check src tests scripts
           shellcheck scripts/*.sh
-          python -m mypy src/c2puml
           bash scripts/check_dist.sh "$RUNNER_TEMP/sdist"
+          python -m mypy src/c2puml
           python scripts/check_tests_mapping.py
       - name: Test installed wheel against shipped tests and measure coverage
         if: runner.os == 'Linux' && matrix.python == '3.12'
