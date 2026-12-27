@@ -16,9 +16,9 @@ from .rendering import (
     RenderOptions,
     Templates,
     identifier,
-    matches_root,
     quoted,
     relative_path,
+    select_roots,
 )
 
 COMMENTS = {
@@ -99,11 +99,8 @@ class Generator:
     def render_project(self, project: ProjectModel) -> dict[str, str]:
         """Return relative filenames and PlantUML text, or an empty mapping for no roots."""
         index = ProjectIndex(project, templated=bool(self.templates.compiled))
-        roots = [
-            file
-            for _, file in sorted(index.files.items())
-            if matches_root(file, self.options.roots)
-        ]
+        roots = select_roots(index.files.values(), self.options.roots)
+        roots.sort(key=lambda file: file.name)
         if not roots:
             return {}
         if self.options.scope == "project":
@@ -138,7 +135,7 @@ class Generator:
     def _diagram(self, roots, index, shared):
         diagram = Diagram(index, roots, self.options)
         root = None if self.options.scope == "project" else roots[0]
-        stem = identifier(index.name) if root is None else Path(root.name).stem
+        stem = identifier(index.name) if root is None else index.stem(root.name)
         path = relative_path(root) if root else ""
         context = {
             "project_name": index.name,

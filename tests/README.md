@@ -69,6 +69,9 @@ Run these commands from an installed checkout on Python 3.12 or newer.
 python -m mypy src/c2puml
 python scripts/benchmark.py
 python scripts/benchmark.py --shared --functions 100
+python scripts/benchmark.py --files 2500 --functions 1
+python scripts/benchmark.py --files 1 --functions 1 --statements 50000
+python scripts/benchmark.py --files 150 --functions 250 --jobs 4
 ```
 
 The benchmark uses a temporary project and reports the median of seven
@@ -76,6 +79,11 @@ runs after a warm-up. It measures parsing, transformation, PlantUML text
 generation and encoding a single model. The shared case uses one header
 across the source files. Timings exclude process startup, output writes and
 image rendering. Compare revisions using the same interpreter and workload.
+Each C file has a matching header unless `--shared` is set. Use
+`--statements` to add control flow inside each function. For parallel runs
+the parser measurement includes worker startup and result transfer.
+`tests/test_large_sources.py` checks declaration preservation and ordering
+across workloads without relying on machine-dependent speed thresholds.
 
 The Linux packaging job runs tests from the unpacked source distribution
 against the installed wheel. It enforces 90% combined line and branch

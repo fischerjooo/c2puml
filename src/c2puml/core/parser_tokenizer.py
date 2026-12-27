@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
+from .parse_utils import CHARACTER, STRING
+
 
 class TokenType(Enum):
     """Token types for C/C++ lexical analysis"""
@@ -83,8 +85,8 @@ class Token:
 
 _PROTECTED = (
     r"(?P<COMMENT>//(?:[^\n]*\\[ \t]*\n)*[^\n]*|/\*[\s\S]*?(?:\*/|\Z))"
-    r'|(?P<STRING>(?:u8|[LuU])?"(?:[^"\\\n]|\\[\s\S])*"?)'
-    r"|(?P<CHAR_LITERAL>(?:u8|[LuU])?'(?:[^'\\\n]|\\[\s\S])*'?)"
+    rf"|(?P<STRING>(?:u8|[LuU])?{STRING}?)"
+    rf"|(?P<CHAR_LITERAL>(?:u8|[LuU])?{CHARACTER}?)"
 )
 # Skip ordinary code without trying each regex branch at every character.
 _MARKERS = re.compile(

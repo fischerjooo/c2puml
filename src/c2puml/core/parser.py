@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -68,7 +69,7 @@ class CParser:
         """Read a single folder and resolve references across its files."""
         root = self._folder(source_folder)
         model = ProjectModel(root.name or "project", str(root))
-        for file in self._parse_folder(root, recursive_search, config):
+        for file in self._parse_folders([root], recursive_search, config):
             _add_file(model.files, file)
         return finalize_model(model)
 
@@ -83,52 +84,95 @@ class CParser:
             raise ValueError(f"Source folder must be a directory, got: {root}")
         return root
 
-    def _parse_folder(self, root, recursive, config):
-        for path in self._find_c_files(root, recursive):
-            relative = path.relative_to(root).as_posix()
-            if config is not None and not config._should_include_file(relative):
-                continue
-            try:
-                yield self.parse_file(
-                    path, relative, defines=getattr(config, "defines", None)
+    def _parse_folders(
+        self, roots: list[Path], recursive: bool, config: Config | None
+    ) -> Iterator[FileModel]:
+        """Read each selected path once and preserve discovery order across workers."""
+
+        def sources() -> Iterator[tuple[str, str]]:
+            seen: set[str] = set()
+            for root in roots:
+                for path, relative in self._find_c_files(root, recursive):
+                    if config is not None and not config._should_include_file(relative):
+                        continue
+                    if len(roots) > 1:
+                        if path in seen:
+                            continue
+                        seen.add(path)
+                    yield path, relative
+
+        defines = config.defines if config else None
+        jobs = config.jobs if config else 1
+        workers = min(jobs, os.cpu_count() or 1) if jobs > 1 else 1
+        if workers == 1:
+            for source in sources():
+                yield self._parse_input(source, defines)
+            return
+
+        # ProcessPoolExecutor.map queues its whole iterable on older Python.
+        # Bound both queued paths and completed models waiting for earlier files.
+        from concurrent.futures import ProcessPoolExecutor
+        from itertools import islice, repeat
+
+        if os.name == "nt":
+            workers = min(workers, 61)  # ProcessPoolExecutor's Windows limit.
+        paths = sources()
+        batch = list(islice(paths, workers * 64))
+        workers = min(workers, len(batch))
+        if workers < 2:
+            for source in batch:
+                yield self._parse_input(source, defines)
+            return
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            while batch:
+                chunk = max(1, len(batch) // (workers * 4))
+                yield from pool.map(
+                    self._parse_input, batch, repeat(defines), chunksize=chunk
                 )
-            except ConditionalError:
-                raise
-            except (OSError, ValueError) as exc:
-                raise RuntimeError(f"Failed to parse {path}: {exc}") from exc
+                batch = list(islice(paths, workers * 64))
 
-    def _find_c_files(
-        self, source_folder_path: Path, recursive_search: bool
-    ) -> list[Path]:
-        """Prune hidden directories before walking through their contents."""
+    def _parse_input(
+        self, source: tuple[str, str], defines: dict[str, str | int | bool] | None
+    ) -> FileModel:
+        path, relative = source
+        try:
+            return self.parse_file(Path(path), relative, defines=defines)
+        except ConditionalError:
+            raise
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"Failed to parse {path}: {exc}") from exc
 
-        def search_error(error):
-            raise error
-
-        files = []
-        for directory, children, names in os.walk(
-            source_folder_path, onerror=search_error
-        ):
-            children[:] = [
-                name
-                for name in children
-                if recursive_search
-                and not name.startswith(".")
-                and name not in ("__pycache__", "node_modules")
-            ]
-            for name in names:
-                if name.startswith(".") or Path(name).suffix not in _EXTENSIONS:
-                    continue
-                path = Path(directory) / name
-                if path.is_file():
-                    files.append(path)
-        return sorted(files)
+    @staticmethod
+    def _find_c_files(root: Path, recursive: bool) -> Iterator[tuple[str, str]]:
+        """Stream sorted paths without a second stat or a global path sort."""
+        pending = [(str(root), "", True)]
+        while pending:
+            path, relative, directory = pending.pop()
+            if not directory:
+                yield path, relative
+                continue
+            prefix = relative + "/" if relative else ""
+            with os.scandir(path) as entries:
+                for entry in sorted(
+                    entries, key=lambda e: os.path.normcase(e.name), reverse=True
+                ):
+                    name = entry.name
+                    if name.startswith("."):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if recursive and name not in ("__pycache__", "node_modules"):
+                            pending.append((entry.path, prefix + name, True))
+                    elif os.path.splitext(name)[1] in _EXTENSIONS and (
+                        entry.is_file(follow_symlinks=False)
+                        or (entry.is_symlink() and os.path.isfile(entry.path))
+                    ):
+                        pending.append((entry.path, prefix + name, False))
 
     def parse_file(
         self, file_path: Path, relative_path: str, defines=None
     ) -> FileModel:
         """Read a translation unit using the same parser as in-memory inputs."""
-        path = Path(file_path)
+        path = file_path if isinstance(file_path, Path) else Path(file_path)
         model = self.parse_source(read_source(path), str(path), defines=defines)
         model.relative_path = relative_path
         return model
@@ -139,11 +183,8 @@ class CParser:
         """Parse one in-memory C translation unit without reading any files."""
         if not isinstance(source, str):
             raise TypeError("source must be a string")
-        if (
-            not isinstance(filename, str)
-            or not filename.strip()
-            or not Path(filename).name
-        ):
+        name = Path(filename).name if isinstance(filename, str) else ""
+        if not name or not filename.strip():
             raise ValueError("filename must be a non-empty filename")
         try:
             active, includes, macros = self.preprocessor.prepare(
@@ -152,7 +193,11 @@ class CParser:
         except ConditionalError as exc:
             raise ConditionalError(f"{filename}: {exc}") from exc
         model = FileModel(
-            file_path=filename, relative_path=filename, includes=includes, macros=macros
+            file_path=filename,
+            name=name,
+            relative_path=filename,
+            includes=includes,
+            macros=macros,
         )
         extract_declarations(active, model)
         return model
@@ -196,16 +241,14 @@ class Parser:
 
         files: dict[str, FileModel] = {}
         errors = []
+        roots = []
         for folder in source_folders:
             try:
-                root = self.c_parser._folder(folder)
+                roots.append(self.c_parser._folder(folder))
             except (ValueError, OSError) as exc:
                 if len(source_folders) == 1:
                     raise
                 errors.append(str(exc))
-                continue
-            for file in self.c_parser._parse_folder(root, recursive_search, config):
-                _add_file(files, file)
 
         if len(errors) == len(source_folders):
             raise RuntimeError(
@@ -219,6 +262,8 @@ class Parser:
                 "\n".join(errors),
             )
 
+        for file in self.c_parser._parse_folders(roots, recursive_search, config):
+            _add_file(files, file)
         model = ProjectModel(
             getattr(config, "project_name", "C_Project"),
             ",".join(source_folders),

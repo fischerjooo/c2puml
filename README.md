@@ -49,14 +49,31 @@ covers working with individual stages and handling errors.
 
 ## From the command line
 
+To make a header the root of a diagram, point `--root` at the file.
+Without a project configuration, c2puml searches its directory for includes.
+
 ```sh
-c2puml --stdin motor.h < include/motor.h
-c2puml -s src -s include -o diagrams --diagrams-only
+c2puml --root include/motor.h --stdout
 ```
 
-The first command prints one diagram. The second writes one per `.c` file
-with its direct includes. Leave off `--diagrams-only` to also save the raw
-and transformed JSON models for later use.
+For a project with several source directories, choose a header by name or
+quote a pattern to generate one diagram per matching file.
+
+```sh
+c2puml -s src -s include --root motor.h --stdout
+c2puml -s src -s include --root '*.h' -o diagrams --diagrams-only
+```
+
+In Python, use `Project.load(sources=["src", "include"], roots="motor.h").run()`.
+Omit the root selection for one diagram per `.c` file. By default each
+diagram includes direct dependencies. Leave off `--diagrams-only` when
+writing diagrams to save both JSON models for later use. For a standalone
+file from a pipe, use `c2puml --stdin motor.h < include/motor.h`.
+
+For large source trees, try `-j 4` to parse files in parallel. The default
+uses one worker to avoid startup costs on small projects. See
+[large projects](https://github.com/fischerjooo/c2puml/blob/main/docs/configuration.md#large-projects)
+for ways to limit work when generating a single diagram.
 
 For a repeatable build, start in the project directory.
 

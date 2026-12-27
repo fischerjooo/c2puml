@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from fnmatch import fnmatchcase
+from fnmatch import translate
 from pathlib import Path
-from typing import Any, Union
+from typing import Any, TypeVar, Union
 
 from ..models import FileModel
 
@@ -43,15 +44,40 @@ class TemplateFile:
 
 
 DiagramFile = Union[FileModel, TemplateFile]
+_File = TypeVar("_File", bound=DiagramFile)
 
 
 def relative_path(file: DiagramFile) -> str:
     return (file.relative_path or file.name).replace("\\", "/")
 
 
-def matches_root(file: DiagramFile, patterns: list[str]) -> bool:
-    path = relative_path(file)
-    return any(fnmatchcase(file.name, p) or fnmatchcase(path, p) for p in patterns)
+def select_roots(
+    files: Iterable[_File], patterns: list[str], *, strict: bool = False
+) -> list[_File]:
+    """Match literal names in constant time per file. Compile only wildcard patterns."""
+    globs = {
+        p: re.compile(translate(p)).match
+        for p in patterns
+        if any(c in p for c in "*?[")
+    }
+    names = set(patterns) - globs.keys()
+    missing = set(patterns)
+    selected = []
+    for file in files:
+        path = relative_path(file)
+        matches = names.intersection((file.name, path))
+        for pattern, match in globs.items():
+            if match(file.name) or (file.name != path and match(path)):
+                matches.add(pattern)
+        if matches:
+            selected.append(file)
+            missing.difference_update(matches)
+    if strict and missing:
+        raise ValueError(
+            f"No file matches {', '.join(sorted(missing))} in render.roots. "
+            "Check source folders, file filters and renamed files."
+        )
+    return selected
 
 
 def identifier(value: str) -> str:

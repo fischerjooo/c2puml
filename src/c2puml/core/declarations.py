@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from tree_sitter import Node
 
 from ..models import Alias, Enum, EnumValue, Field, FileModel, Function, Struct, Union
-from .c_grammar import parse, prepare
+from .c_grammar import parse, translation_unit
 from .parse_utils import (
     clean_value_string,
     fix_array_bracket_spacing,
@@ -85,19 +85,24 @@ class Declarations:
         self.root = root
         self.model = model
         self.spellings = spellings
+        self.origin = 0
         self.typedefs: set[str] = set()
+        self.signatures: dict[bytes, tuple[tuple[str, str], ...]] = {}
         self.names: set[str] = set()
+        self.numbering: dict[tuple[str, str], int] = {}
         self.pending: list[tuple[Node, Struct | Union]] = []
 
     def visit(self, scope: Node) -> None:
-        """Visit file scopes recursively, never descending into function bodies."""
-        for node in scope.named_children:
+        """Walk file scopes depth first, never descending into function bodies."""
+        nodes = list(reversed(scope.named_children))
+        while nodes:
+            node = nodes.pop()
             if node.type in {"declaration", "type_definition", "function_definition"}:
                 self.declaration(node)
             elif node.type in _RECORDS:
                 self.record(node)
             elif node.type in {"linkage_specification", "declaration_list"}:
-                self.visit(node)
+                nodes.extend(reversed(node.named_children))
             elif node.type == "expression_statement" and node.named_child_count:
                 self.typed_statement(node)
             elif node.is_error:
@@ -138,17 +143,13 @@ class Declarations:
             return
         # The nested tree has its own byte coordinates but the same C scope.
         nested = copy(self)
-        nested.spellings = {
-            offset - statement.start_byte + len(prefix): spelling
-            for offset, spelling in self.spellings.items()
-            if statement.start_byte <= offset < statement.end_byte
-        }
+        nested.origin = statement.start_byte - len(prefix)
         nested.declaration(node, base_type=_text(spec))
 
     def words(self, node: Node, owner: str = "") -> str:
         """Spell syntax leaves in source order without retokenizing reconstructed types."""
         if not node.child_count and not node.is_missing:
-            return self.spellings.get(node.start_byte) or _text(node)
+            return self.spellings.get(self.origin + node.start_byte) or _text(node)
         result = []
         stack = [node]
         while stack:
@@ -166,7 +167,9 @@ class Declarations:
             }:
                 stack.extend(reversed(part.children))
             else:
-                result.append(self.spellings.get(part.start_byte) or _text(part))
+                result.append(
+                    self.spellings.get(self.origin + part.start_byte) or _text(part)
+                )
         return " ".join(result)
 
     def anonymous_name(self, base: str, suffix: str = "") -> str:
@@ -179,11 +182,14 @@ class Declarations:
                     self.names.add(_text(node))
                 elif node.type not in {"compound_statement", "initializer_list"}:
                     stack.extend(node.named_children)
-        index = 1
-        name = base + suffix
+        # Resume at the next suffix instead of rescanning all previous siblings.
+        key = base, suffix
+        index = self.numbering.get(key, 1)
+        name = base + suffix if index == 1 else f"{base}_{index}{suffix}"
         while name in self.names:
             index += 1
             name = f"{base}_{index}{suffix}"
+        self.numbering[key] = index + 1
         self.names.add(name)
         return name
 
@@ -224,8 +230,9 @@ class Declarations:
             self.pending.append((body, record))
         return f"{kind} {tag}" if tag and not primary else name
 
-    def specifiers(self, node: Node, owner: str, label: str, primary: str = "") -> str:
-        spec = node.child_by_field_name("type")
+    def specifiers(
+        self, node: Node, spec: Node, owner: str, label: str, primary: str = ""
+    ) -> str:
         parts = []
         for child in node.named_children:
             if child == spec and child.type in _RECORDS:
@@ -301,6 +308,7 @@ class Declarations:
             not typename
             or typename.type != "type_identifier"
             or _text(typename) in self.typedefs
+            or any(n.type == "type_qualifier" for n in argument.named_children)
         ):
             return decl
         suffix = argument.child_by_field_name("declarator")
@@ -312,14 +320,10 @@ class Declarations:
         inner = Declarator.read(suffix).operators if suffix else []
         return Declarator(_text(typename), inner + decl.operators[1:], child)
 
-    def parameter(self, node: Node, owner: str) -> Field:
-        if node.type == "variadic_parameter":
-            return Field("...", "...")
-        decl = self.parameter_declarator(node)
-        base = self.specifiers(node, owner, decl.name or "arg")
-        if not base:
-            base = self.words(node, owner)
+    def parameter(self, base: str, decl: Declarator, owner: str) -> Field:
         operators = decl.operators
+        if not operators:
+            return Field(decl.name or "unnamed", base)
         if decl.function and decl.name:
             # A parameter declared as a function adjusts to a function pointer.
             name = f"( * {decl.name} )"
@@ -333,19 +337,58 @@ class Declarations:
         text = self.type_text(base, operators, owner, name)
         return Field(decl.name or "unnamed", fix_pointer_spacing(text))
 
-    def function(self, node: Node, decl: Declarator, base: str) -> Function:
+    def parameters(self, node: Node, decl: Declarator) -> list[Field]:
         params = decl.operators[0].child_by_field_name("parameters")
-        args = (
-            [
-                self.parameter(item, decl.name)
-                for item in params.named_children
-                if item.type in {"parameter_declaration", "variadic_parameter"}
-            ]
-            if params
-            else []
-        )
+        if not params:
+            return []
+        # Generated headers often repeat a small set of signatures. Reuse
+        # only context-free spellings, and never share mutable model fields.
+        key = None
+        if (
+            node.type == "declaration"
+            and not self.spellings
+            and not params.has_error
+            and params.end_byte - params.start_byte <= 1024
+        ):
+            text = params.text
+            if text and b"{" not in text:
+                key = text
+                if key in self.signatures:
+                    return [Field(name, kind) for name, kind in self.signatures[key]]
+        args = []
+        for item in params.named_children:
+            if item.type == "identifier":
+                # A K&R definition lists names in the signature and declares the
+                # corresponding types separately before the compound statement.
+                declared = {
+                    field.name: field
+                    for child in node.named_children
+                    if child.type == "declaration"
+                    for field in self.declaration(child, decl.name)
+                }
+                return [
+                    declared.get(_text(n)) or Field(_text(n), "int")
+                    for n in params.named_children
+                    if n.type == "identifier" and not n.is_missing
+                ]
+            if item.type == "variadic_parameter":
+                args.append(Field("...", "..."))
+            elif item.type == "parameter_declaration":
+                spec = item.child_by_field_name("type")
+                if not spec or spec.is_missing:
+                    continue
+                arg = self.parameter_declarator(item)
+                base = self.specifiers(item, spec, decl.name, arg.name or "arg")
+                if base:
+                    args.append(self.parameter(base, arg, decl.name))
         if len(args) == 1 and args[0].type == "void" and args[0].name == "unnamed":
             args.clear()
+        if key and len(self.signatures) < 128:
+            self.signatures[key] = tuple((arg.name, arg.type) for arg in args)
+        return args
+
+    def function(self, node: Node, decl: Declarator, base: str) -> Function:
+        args = self.parameters(node, decl)
         modifiers = base.split()
         return Function(
             decl.name,
@@ -367,14 +410,19 @@ class Declarations:
             if not n.is_missing
         ]
         spec = node.child_by_field_name("type")
-        if not spec:
+        if not spec or spec.is_missing:
             return []
-        kind = spec.type.removesuffix("_specifier")
-        label = decls[0].name if decls else "anonymous_" + kind
+        label = (
+            decls[0].name
+            if decls
+            else "anonymous_" + spec.type.removesuffix("_specifier")
+        )
         primary = ""
+        if typedef:
+            self.signatures.clear()  # A new typedef can change the meaning of (T).
         if typedef and spec.type in _RECORDS and spec.child_by_field_name("body"):
             primary = next((d.name for d in decls if not d.operators), "")
-        base = base_type or self.specifiers(node, owner, label, primary)
+        base = base_type or self.specifiers(node, spec, owner, label, primary)
         if not base:
             return []
         if (
@@ -398,13 +446,15 @@ class Declarations:
                     self.model.aliases[decl.name] = Alias(
                         decl.name, re.sub(r" *(\(|\)) *", r"\1", text)
                     )
+            elif owner and node.type == "declaration":
+                fields.append(self.parameter(base, decl, owner))
             elif decl.function and not owner:
                 self.model.functions.append(self.function(node, decl, base))
             else:
                 value = width = None
                 if decl.node.type == "init_declarator":
                     value = clean_value_string(self.after(decl.node, "="))
-                clause = decl.node.next_named_sibling
+                clause = decl.node.next_named_sibling if owner else None
                 while clause and clause.type in _ATTRIBUTES:
                     clause = clause.next_named_sibling
                 if clause and clause.type == "bitfield_clause":
@@ -423,6 +473,5 @@ class Declarations:
 
 
 def extract_declarations(source: str, model: FileModel) -> None:
-    data, spellings = prepare(source.encode())
-    root = parse(data).root_node
+    root, spellings = translation_unit(source.encode())
     Declarations(model, root, spellings).visit(root)

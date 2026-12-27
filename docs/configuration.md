@@ -14,6 +14,61 @@ c2puml --profile api
 `--template layout.puml.j2` to create and link an editable layout. Both paths
 must be new. Use `-c project.json` to create JSON instead.
 
+## Start a diagram at a header
+
+```sh
+c2puml --root include/motor.h --stdout
+c2puml check -s src -s include --root motor.h --root brake.h
+c2puml -s include --root '*.h' -o diagrams --diagrams-only
+c2puml init -s include --root '*.h'
+```
+
+Without a configuration or `-s`, supply an existing file path. Its parent
+directory becomes a source folder, so nearby headers can supply declarations
+to the diagram. Use `-s` for dependencies outside that directory. To keep
+the root selection in a new configuration, pass `--root` to `init`.
+
+With source folders, select a filename, a path inside a source folder or a
+case-sensitive glob relative to a source folder. Quote globs so the shell
+passes them through. Repeat `--root` to select more files. These choices
+replace the profile’s `render.roots` for this invocation. Each explicit
+selector must match a file after filtering and renaming. Overlapping
+selectors produce one diagram per matching file. To diagram both `motor.c`
+and `motor.h`, avoid a filename collision by setting
+`render.filename` to `"{{ root.name }}.puml"` or combine them with
+`render.scope: project`.
+
+In Python, pass `roots="motor.h"` or `roots=["motor.h", "brake.h"]`
+to `Project.load()`. The same selectors work with `render_sources()`.
+The project keeps other files available for resolving includes. Use
+`file_filters` to limit the files parsed.
+
+## Large projects
+
+Use `-j 4` or `--jobs 4` to parse up to four files concurrently. The
+equivalent YAML setting is `jobs: 4`. A CLI value overrides the profile.
+The default is one worker. Additional processes help most when multiple
+files contain many declarations. For small inputs, starting workers and
+transferring their results can cost more than parsing them sequentially.
+
+```sh
+c2puml -s src -s include -j 4 --root motor.h -o diagrams
+c2puml generate -o diagrams --root brake.h --stdout
+```
+
+The first command stores the project models and writes the motor diagram.
+The second changes the root and uses the saved model without parsing again.
+Keep the same configuration to reuse any custom include filters or depth.
+
+- Use `file_filters` to exclude generated or third-party files before they
+  are read. Root selection limits the diagrams, so other selected files
+  can still supply types and includes.
+- Use `--diagrams-only` if you do not need the JSON models. Use `--stdout`
+  to print a single diagram without writing any files.
+- Worker counts must be positive integers. The parser limits workers to the
+  available CPUs, processes files in batches, and assembles results in a
+  consistent order. More workers can increase peak memory usage.
+
 ## Pipe one file
 
 ```sh
@@ -48,10 +103,14 @@ file exists. Use `--stdout` on a full run or `generate` to preview exactly one
 diagram without writing files. Set `render.roots` to one file or use
 `render.scope: project` to combine roots. Add `-v` for detailed logs.
 
-When iterating on a layout, reuse the saved model with `generate`. After
-changing transformations, include settings or diagram roots, run `transform`
-and then `generate`. After changing sources, file filters or build definitions,
-run the full pipeline. Keep the same profile and output directory across stages.
+When iterating on a layout, reuse the saved model with `generate`. To switch
+roots on a saved model, run `c2puml generate --root motor.h --stdout`. The
+explicit root selection recalculates the include graph using the current
+depth and filters. It preserves saved names and leaves both JSON files
+untouched. After editing transformations, include settings or roots in the
+configuration, run `transform` and then `generate`. After changing sources,
+file filters or build definitions, run the full pipeline. Keep the same
+profile and output directory across stages.
 
 ## Configuration files and paths
 

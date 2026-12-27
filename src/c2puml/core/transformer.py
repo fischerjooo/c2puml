@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 
 from ..config import Config, load_config_from_path
 from ..models import FileModel, IncludeRelation, ProjectModel
-from .rendering import RenderOptions, matches_root, relative_path
+from .rendering import RenderOptions, relative_path, select_roots
 
 logger = logging.getLogger(__name__)
 
@@ -144,9 +144,20 @@ def _propagate_scoped_changes(files, local, conflicts):
     by_name = {file.name: file for file in files.values()}
     keys = {file.name: key for key, file in files.items()}
     consumers = {key: set() for key in files}
+    # Index conflicting definitions in one pass. Each name may be local to
+    # many unrelated headers, so scanning every file per name is quadratic.
+    changed = {name: set() for name in conflicts}
+    retained = {name: set() for name in conflicts}
     for key, file in files.items():
         for header in _include_paths(file.name, by_name):
             consumers[keys[header]].add(key)
+        for name in local.get(key, ()):
+            if name in conflicts:
+                changed[name].add(key)
+        for attr in _TYPES.values():
+            for name in getattr(file, attr):
+                if name in conflicts:
+                    retained[name].add(key)
 
     def reachable(sources):
         seen = set(sources)
@@ -157,18 +168,12 @@ def _propagate_scoped_changes(files, local, conflicts):
                 seen.add(consumer)
         return seen
 
-    for name in conflicts:
-        changed = {key for key, changes in local.items() if name in changes}
-        retained = {
-            key
-            for key, file in files.items()
-            if any(name in getattr(file, attr) for attr in _TYPES.values())
-        }
+    for name, sources in changed.items():
         # A consumer that includes both definitions has no unique binding.
-        replacements = {local[key][name] for key in changed}
+        replacements = {local[key][name] for key in sources}
         if len(replacements) == 1:
             replacement = replacements.pop()
-            for key in reachable(changed) - reachable(retained):
+            for key in reachable(sources) - reachable(retained[name]):
                 local.setdefault(key, {})[name] = replacement
 
 
@@ -305,7 +310,9 @@ def _include_paths(source, files):
     return paths
 
 
-def _resolve_includes(model: ProjectModel, config: Config) -> None:
+def resolve_includes(
+    model: ProjectModel, config: Config, *, strict_roots: bool = False
+) -> None:
     """Build a bounded breadth-first graph per selected root, including empty graphs."""
     roots = RenderOptions.load(config.render).roots
     files = {}
@@ -319,14 +326,14 @@ def _resolve_includes(model: ProjectModel, config: Config) -> None:
         file.placeholder_headers.clear()
 
     adjacency = {}
-    for root in files.values():
-        if not matches_root(root, roots):
-            continue
+    for root in select_roots(files.values(), roots, strict=strict_roots):
         root.include_relations_resolved = True
         settings = config.file_specific.get(
             relative_path(root), config.file_specific.get(root.name, {})
         )
         limit = settings.get("include_depth", config.include_depth)
+        if not limit or not root.includes:
+            continue
         patterns = list(map(re.compile, settings.get("include_filter", [])))
         if config.include_filter_local_only:
             local = PurePosixPath(root.name).with_suffix(".h").name
@@ -336,8 +343,6 @@ def _resolve_includes(model: ProjectModel, config: Config) -> None:
         visited = {root.name}
         while queue:
             source, depth = queue.popleft()
-            if depth >= limit:
-                continue
             if source not in adjacency:
                 adjacency[source] = _include_paths(source, files)
             for target, paths in adjacency[source].items():
@@ -357,7 +362,8 @@ def _resolve_includes(model: ProjectModel, config: Config) -> None:
                 # A second path may admit an earlier placeholder.
                 root.placeholder_headers.discard(target)
                 visited.add(target)
-                queue.append((target, depth + 1))
+                if depth + 1 < limit and files[target].includes:
+                    queue.append((target, depth + 1))
 
         # FileModel.to_dict uses this order too. Template loops should see
         # identical input in a full run and in a separate generate command.
@@ -383,7 +389,11 @@ class Transformer:
         return output_path
 
     def transform_model(
-        self, model: ProjectModel, config: Mapping | Config
+        self,
+        model: ProjectModel,
+        config: Mapping | Config,
+        *,
+        strict_roots: bool = False,
     ) -> ProjectModel:
         """Apply validated rules to the supplied model in place and return it."""
         settings = config if isinstance(config, Config) else Config(dict(config))
@@ -399,5 +409,5 @@ class Transformer:
                 _apply_stage(model, stage)
             except ValueError as exc:
                 raise ValueError(f"{key}: {exc}") from exc
-        _resolve_includes(model, settings)
+        resolve_includes(model, settings, strict_roots=strict_roots)
         return model

@@ -66,6 +66,24 @@ working directory. Use `defines={"TRACE": True}` to select a build and
 `variables={"team": "Controls"}` to supply template values. The resolved
 configuration is available as `project.config`.
 
+For a header diagram from a large checkout, use `roots` to select one or
+more files and `jobs` to parse source files in parallel. For portable
+multiprocessing, put the call to `run()` inside the main guard of a script.
+
+```python
+from c2puml import Project
+
+if __name__ == "__main__":
+    project = Project.load(sources=["src", "include"], roots="motor.h", jobs=4)
+    print(project.run().single())
+```
+
+`jobs` defaults to 1 and applies to files read from disk. The in-memory
+`render_sources()` API stays in the calling process. Explicit roots apply
+after renaming. Passing `roots=["api/*.h", "driver.h"]` requires each
+pattern to match. Selecting a new root for `run("generate")` rebuilds the
+include graph from the saved model without reapplying transformations.
+
 | Call | What it does |
 | --- | --- |
 | `project.run()` | Parse, transform and render in memory. |
@@ -123,9 +141,12 @@ grammar versions. Parsing never invokes a compiler or runs source code.
 1. Select the active text using the file’s [build profile](configuration.md#build-profiles).
    Record includes and macros separately. A directive inside a function can
    still affect the declarations that follow it.
-2. Parse the text with Tree-sitter’s C grammar. The adapter retains the
-   spelling of type macros such as `FUNC(Status, CODE)` and ignores compiler
-   attributes when forming a type.
+2. Parse declarations with Tree-sitter’s C grammar. The adapter retains
+   the spelling of type macros such as `FUNC(Status, CODE)` and ignores
+   compiler attributes when forming a type. For large inputs, the parser
+   can omit the interiors of balanced blocks. It checks every omitted span
+   against a function body in the syntax tree. If any span fails that check,
+   it parses the full input, preserving initializers and compound literals.
 3. Visit file declarations and recursively follow member declarations.
    Grouped declarators share the same base type. Each name has its own chain
    of pointer, array and function operators. The first operator encountered
@@ -150,9 +171,9 @@ to the tag without expanding the record again.
 
 The parser recovers recognizable declarations from incomplete input.
 A successful parse does not check C validity or guarantee that every
-declaration was recovered. Use your compiler for diagnostics. Function
-bodies are parsed for syntax and excluded from the model. Include and type
-links describe static dependencies.
+declaration was recovered. Use your compiler for diagnostics. Local
+declarations inside functions are excluded from the model. Include and
+type links describe static dependencies.
 
 Typedefs and preprocessor state are local to each file. A declaration
 that depends on a typedef from another header can remain ambiguous, for

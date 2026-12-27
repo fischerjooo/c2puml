@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import re
 
-_LITERALS = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""", re.DOTALL)
+# Consume ordinary text in runs, with one repetition per escape sequence.
+# Repeating an alternation per character wastes memory on generated strings.
+STRING = r'"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"'
+CHARACTER = r"'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'"
+LITERAL = f"{STRING}|{CHARACTER}"
+_LITERALS = re.compile(f"({LITERAL})")
 
 
 def clean_type_string(type_str: str) -> str:

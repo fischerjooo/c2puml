@@ -3,7 +3,9 @@
 import re
 
 import tree_sitter_c
-from tree_sitter import Language, Parser, Tree
+from tree_sitter import Language, Node, Parser, Tree
+
+from .parse_utils import CHARACTER, STRING
 
 _C = Language(tree_sitter_c.language())
 
@@ -13,13 +15,84 @@ def parse(source: bytes) -> Tree:
     return Parser(_C).parse(source)
 
 
+# The declaration adapter and block scanner share C lexical boundaries.
+# A block comment ends at its first terminator, even when a following
+# declaration does not match. This avoids backtracking across comments.
+_BLOCK_COMMENT = rb"/\*[^*]*\*+(?:[^*/][^*]*\*+)*/"
+_LINE_COMMENT = rb"//(?:[^\n]*\\\n)*[^\n]*(?:(?<!\\)\n|\Z)"
+_COMMENT = _BLOCK_COMMENT + b"|" + _LINE_COMMENT
+_TRIVIA = rb"\s*(?:(?:" + _COMMENT + rb")\s*)*"
+_OPAQUE = _COMMENT + f"|{STRING}?|{CHARACTER}?".encode("ascii")
+_SPLICES = re.compile(_OPAQUE + rb"|(?P<splice>\\\n)", re.S)
+_BLOCKS = re.compile(_OPAQUE + rb"|(?P<body>\)" + _TRIVIA + rb"\{)|[{}]", re.S)
+
+
+def _compact(source: bytes) -> tuple[bytes, list[tuple[int, int]]]:
+    """Propose empty bodies for large, balanced, file-scope blocks.
+
+    A closing parenthesis is only a way to find candidates cheaply. The
+    grammar decides whether each candidate is actually a function body.
+    """
+    if len(source) < 4096 or b"{" not in source:
+        return source, []
+    output = bytearray()
+    ranges = []
+    depth = cursor = 0
+    start = 0
+    for match in _BLOCKS.finditer(source):
+        if match.lastgroup or match[0] == b"{":
+            if match.lastgroup and not depth:
+                start = match.end()
+            if start:
+                depth += 1
+        elif match[0] == b"}" and depth:
+            depth -= 1
+            if depth:
+                continue
+            if match.start() - start >= 128:
+                output.extend(source[cursor:start])
+                left = len(output) - 1
+                cursor = match.start()
+                output.extend(b"\n" * source.count(b"\n", start, cursor))
+                ranges.append((left, len(output) + 1))
+            start = 0
+    if not ranges:
+        return source, []
+    output.extend(source[cursor:])
+    return bytes(output), ranges
+
+
+def translation_unit(source: bytes) -> tuple[Node, dict[int, str]]:
+    """Parse declarations, restoring the original input on any ambiguous block."""
+    if b"\\\n" in source:
+        # Join split identifiers and keywords. Keep literal spelling for
+        # diagram values and leave continued comments opaque to both scanners.
+        source = _SPLICES.sub(lambda m: b"" if m.lastgroup else m[0], source)
+    compact, ranges = _compact(source)
+    data, spellings = prepare(compact)
+    root = parse(data).root_node
+    for start, end in ranges:
+        block = root.descendant_for_byte_range(start, end)
+        if not (
+            block
+            and block.type == "compound_statement"
+            and block.start_byte == start
+            and block.end_byte == end
+            and block.parent
+            and block.parent.type == "function_definition"
+        ):
+            data, spellings = prepare(source)
+            return parse(data).root_node, spellings
+    return root, spellings
+
+
 # Supply a grammatical role and retain the original token spelling by offset.
 _KEYWORDS = {
     b"LOCAL_INLINE": b"inline",
     b"local_inline": b"inline",
     b"_Complex": b"volatile",
 }
-_ATTRIBUTE = rb"__attribute__?|__declspec"
+_ATTRIBUTE = rb"__attribute(?:__)?|__declspec"
 _TYPE = rb"_Atomic|typeof|__typeof__"
 _WORD = rb"\b(?P<keyword>" + b"|".join(_KEYWORDS) + rb")\b"
 _CALL = (
@@ -27,18 +100,15 @@ _CALL = (
     + _ATTRIBUTE
     + rb")|(?P<type>"
     + _TYPE
-    + rb")|(?P<macro>[A-Z_][A-Z_0-9]+))\s*\("
+    + rb")|(?P<macro>[A-Z_][A-Z_0-9]+))"
+    + _TRIVIA
+    + rb"\("
 )
 _CANDIDATE = re.compile(_WORD + b"|" + _CALL)
 # A type macro before a declarator can contain commas or nested macro calls.
 # Comments and literals are opaque, including any parentheses inside them.
-_EXTENSION = re.compile(
-    rb'//[^\n]*|/\*.*?(?:\*/|\Z)|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|'
-    + _CANDIDATE.pattern
-    + rb"|[()]",
-    re.S,
-)
-_FOLLOW = re.compile(rb"\s*(?!(?:" + _ATTRIBUTE + rb")\b)(?=[a-zA-Z_*]|\(\s*\*)")
+_EXTENSION = re.compile(_OPAQUE + b"|" + _CANDIDATE.pattern + rb"|[()]", re.S)
+_FOLLOW = re.compile(_TRIVIA + rb"(?!(?:" + _ATTRIBUTE + rb")\b)(?=[a-zA-Z_*]|\(\s*\*)")
 _BLANK = bytes(c if c in (10, 13) else 32 for c in range(256))
 
 

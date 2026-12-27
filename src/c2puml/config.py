@@ -267,6 +267,7 @@ class _Options:
     model_output_path: str = "model.json"
     model_transformed_output_path: str = "model_transformed.json"
     recursive_search: bool = True
+    jobs: int = 1
     defines: dict[str, str | int | bool] | None = None
     include_depth: int = 1
     include_filter_local_only: bool = False
@@ -325,6 +326,8 @@ class Config(_Options):
                 raise ConfigError(f"{option.name} must be a non-empty string")
             if isinstance(option.default, bool) and type(value) is not bool:
                 raise ConfigError(f"{option.name} must be a boolean")
+        if type(self.jobs) is not int or self.jobs < 1:
+            raise ConfigError("jobs must be a positive integer")
         _depth(self.include_depth, "include_depth")
         if type(self.max_function_signature_chars) is not int:
             raise ConfigError("max_function_signature_chars must be an integer")
