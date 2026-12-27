@@ -29,6 +29,13 @@ expected diagrams byte for byte with their UTF-8 output. It ignores JSON
 models and unrelated files, including old diagrams whose roots have been
 removed. Use an empty build directory when publishing an exact file set.
 
+**Test the template against a source change, too.** A constant diagram can
+pass a byte comparison even after its dependencies change. For each custom
+layout, render a small fixture twice with the same settings. Change one
+declaration or include between runs and assert that the affected link
+appears or disappears. The [type example](specification.md#trace-a-type-dependency)
+checks both the transformed model and the resulting PlantUML in memory.
+
 ### GitHub Actions
 
 For a project with `c2puml.yaml` in the repository root and diagrams tracked
@@ -50,7 +57,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
-      - run: python -m pip install c2puml==2026.2.0
+      - run: python -m pip install c2puml==2026.3.0
       - run: c2puml check -c c2puml.yaml -o docs/diagrams --diagrams-only --up-to-date --json
 ```
 

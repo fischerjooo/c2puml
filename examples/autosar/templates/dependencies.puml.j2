@@ -8,21 +8,20 @@ skinparam classBorderColor #677CA7
 skinparam defaultFontColor #182543
 skinparam arrowColor #5163AC
 skinparam ranksep 45
-{% set colors = {"Rte_Csm_Type.h": "#DDF5EF", "Std_Types.h": "#FFEDD4", "Platform_Types.h": "#F1F4F9"} %}
 {% for node in nodes %}
-class "{{ node.filename | puml_quote }}" as {{ node.id }} {{ colors.get(node.filename, "#E6EBFF") }} {
+class "{{ node.filename | puml_quote }}" as {{ node.id }} {{ node.color }} {
 {% for fn in node.data.functions if fn.return_type == "Std_ReturnType" %}
   {{ fn.name }}() : {{ fn.return_type }}
 {% endfor %}
 {% for alias in node.data.aliases.values() if not alias.original_type.startswith("void") %}
-  {{ alias.name }} = {{ alias.original_type }}
+  {{ alias.name | puml_quote }} = {{ alias.original_type | puml_quote }}
 {% endfor %}
 {% for line in node.data.macros if line.startswith("#define E_") and line.split() | length >= 3 %}
-  {{ line.split()[1] }} = {{ line.split()[2] }}
+  {{ line.split()[1] | puml_quote }} = {{ line.split(None, 2)[2] | puml_quote }}
 {% endfor %}
 }
 {% endfor %}
 {% for edge in edges %}
-{{ edge.source }} --> {{ edge.target }}
+{{ edge.puml }}
 {% endfor %}
 @enduml

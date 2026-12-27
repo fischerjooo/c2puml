@@ -1,0 +1,20 @@
+@startuml {{ diagram_name }}
+left to right direction
+title Direct includes
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam roundcorner 16
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #19284A
+skinparam componentBorderColor #7282AC
+skinparam arrowColor #465AC7
+skinparam arrowFontColor #354579
+skinparam arrowThickness 1.4
+skinparam ranksep 95
+{% for node in nodes %}
+component "**{{ node.filename | puml_quote }}**{% for fn in node.data.functions if node.kind == "header" and not fn.is_static %}\n{{ fn.name | puml_quote }}(){% endfor %}" as {{ node.id }} {{ node.color }}
+{% endfor %}
+{% for edge in edges %}
+{{ edge.puml }}
+{% endfor %}
+@enduml

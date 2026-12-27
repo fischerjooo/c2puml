@@ -44,7 +44,7 @@ jobs:
           test -s site/artifacts/coverage/htmlcov/index.html
           test -s site/artifacts/output_example/diagram_index.html
           test -s site/artifacts/output_example/api/pump-api.svg
-          for view in architecture dependencies job-types async-hash Csm-api CryIf-api Crypto-api SchM_Crypto-api includes; do
+          for view in architecture dependencies job-types Csm-api CryIf-api Crypto-api SchM_Crypto-api includes; do
             test -s "site/artifacts/output_example/autosar/$view.svg"
           done
           test -s site/artifacts/output_example/architecture/system.svg

@@ -397,6 +397,32 @@ class Config(_Options):
             if self._stages[key]:
                 yield key, self._stages[key]
 
+    def _append_transformations(self, path: Path) -> None:
+        """Validate one standalone rule file before changing the effective settings."""
+        try:
+            stages = _mapping(_read_file(path), "transformation file")
+            if not stages:
+                raise ConfigError("Expected transformations or transformations_<name>")
+            for key, stage in stages.items():
+                if key != "transformations" and not (
+                    key.startswith("transformations_")
+                    and key.removeprefix("transformations_").strip()
+                ):
+                    raise ConfigError(f"Unknown key {key!r} in transformation file")
+                _validate_stage(stage, key)
+        except ValueError as exc:
+            raise ConfigError(f"{path}: {exc}") from exc
+
+        if not self.transformations and not self._stages:
+            self.transformations = stages.pop("transformations", {})
+            self._stages.update(stages)
+            return
+        # A suffix on the last key sorts after every existing stage. Preserve
+        # that order even when names collide or the settings are saved again.
+        prefix = max(self._stages, default="transformations") + "_external"
+        for key, stage in stages.items():
+            self._stages[prefix + key.removeprefix("transformations")] = stage
+
     def to_dict(self) -> dict:
         """Return independent, serializable settings including ordered transformations."""
         options = {f.name: getattr(self, f.name) for f in fields(_Options) if f.init}

@@ -84,7 +84,7 @@ jobs:
           git worktree add --detach --no-checkout "$RUNNER_TEMP/snapshot" "$parent"
           git -C "$RUNNER_TEMP/snapshot" restore --source="$GITHUB_SHA" --staged --worktree -- \
             .gitattributes .gitignore LICENSE MANIFEST.in README.md main.py pyproject.toml requirements-dev.txt \
-            src/c2puml docs examples/controller scripts tests
+            src/c2puml docs examples/controller examples/autosar scripts tests
 
       - name: Set package versions and write the release notes
         working-directory: ${{ runner.temp }}/snapshot
@@ -108,7 +108,7 @@ jobs:
           notes = (
               f"# c2puml {os.environ['TAG']}\n\n"
               f"Built on {os.environ['RELEASE_DATE']} from {os.environ['GITHUB_SHA']}.\n\n"
-              "The source distribution includes the documentation, controller example and tests.\n\n"
+              "The source distribution includes the documentation, controller and AUTOSAR examples, and tests.\n\n"
               + os.environ["NOTES"].strip()
           )
           Path("release-note.md").write_text(notes.rstrip() + "\n", encoding="utf-8")

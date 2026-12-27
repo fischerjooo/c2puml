@@ -22,30 +22,38 @@ A second request while the driver is busy gets `CRYPTO_E_BUSY`.
 
 | Studio profile | What to try |
 | --- | --- |
-| [architecture](https://fischerjooo.github.io/c2puml/playground/?example=autosar) | Change `CRYIF_CHANNEL_HASH` in [CryIf.h](CryIf/CryIf.h) and watch the route label update. |
+| [architecture](https://fischerjooo.github.io/c2puml/playground/?example=autosar) | Comment out the CryIf include in [Csm.c](Csm/Csm.c) and watch the arrow disappear. Undo the edit before compiling. |
 | [dependencies](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=dependencies) | Follow the three public headers to [Std_Types.h](Shared/Std_Types.h) and [Platform_Types.h](Shared/Platform_Types.h). |
 | [types](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=types) | Add a field to `Crypto_JobActionType` in [Rte_Csm_Type.h](Shared/Rte_Csm_Type.h). |
-| [sequence](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=sequence) | Change `CSM_JOB_ASYNC` in [Csm.h](Csm/Csm.h) and compare the submission and callback. |
 | [api](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=api) | Select one of four header diagrams to inspect parameters, configuration types and the scheduler entry point. |
 | [includes](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=includes) | Trace each direct project include from the four C files through the shared headers. |
 
-The [architecture template](templates/architecture.puml.j2) selects direct
-includes between layers and labels their roles using IDs parsed from the
-headers. The [sequence template](templates/sequence.puml.j2) describes one
-successful asynchronous scenario. It reads IDs and checks the public function
-names, falling back to the default view if a required function disappears.
-The order of calls is authored in the template. Use the C test to verify behavior.
+The [architecture template](templates/modules.puml.j2) formats header
+prototypes and direct include edges extracted from the project. A dependency
+points to the header named in the include. A declaration or include alone
+cannot tell you when a function runs. The C program checks the callback
+behavior separately.
 
 ## Generate from the command line
 
 From this directory with c2puml installed, run any profile from
-[c2puml.yaml](c2puml.yaml), or generate all nine PlantUML files in `output/`.
+[c2puml.yaml](c2puml.yaml), or generate all eight PlantUML files in `output/`.
 
 ```sh
-for profile in architecture dependencies types sequence api includes; do
+for profile in architecture dependencies types api includes; do
   c2puml -c c2puml.yaml --profile "$profile" --diagrams-only
 done
 ```
+
+To see only shorter names in the job view, apply the optional
+[transformation file](transformations.yaml) with c2puml 2026.3.0 or later.
+
+```sh
+c2puml -c c2puml.yaml --profile types --transform transformations.yaml --stdout
+```
+
+Compare `JobAction` with `Crypto_JobActionType` in the original diagram.
+The reference from `Job` follows the renamed type. Neither command changes C.
 
 ## Run the C test
 

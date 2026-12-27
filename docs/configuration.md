@@ -2,9 +2,10 @@
 
 [CI guide](ci.md) · [Python API](specification.md) · [Templates and formatting](puml_template.md) · [Example gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html)
 
-**Start with one header** to preview a public API, then add its implementation
-to see which functions the header exposes. You can try the examples below
-in an empty directory after installing `c2puml`.
+**Start with one header** to preview a public API. The first examples
+run directly on C files in an empty directory after installing `c2puml`.
+Add YAML when you want to reuse settings. You can keep transformation
+rules in a separate file and use the built-in layout throughout.
 
 | Task | Where to start |
 | --- | --- |
@@ -13,7 +14,8 @@ in an empty directory after installing `c2puml`.
 | Save diagrams and reuse a model | [Commands](#choose-a-command) |
 | Share one setup across teams | [Paths](#configuration-files-and-paths) and [profiles](#share-settings-and-select-a-profile) |
 | Reduce a large tree to one module | [File and include filters](#select-files-and-includes) and [parallel parsing](#large-projects) |
-| Change names or select a build | [Transformations](#ordered-transformations) and [build profiles](#build-profiles) |
+| Filter or rename C symbols | [Optional rules file](#ordered-transformations) |
+| Select a build | [Build profiles](#build-profiles) |
 
 ## Start a diagram at a header
 
@@ -153,7 +155,7 @@ in that order. A positional path such as `c2puml project.yaml check` also works.
 
 | Relative path | Resolved from |
 | --- | --- |
-| `-c`, `-s`, `-o`, `--template`, including during `init` | Working directory |
+| `-c`, `-s`, `-o`, `--template`, `--transform` | Working directory |
 | YAML `source_folders` and `output_dir` | Entry file's directory |
 | JSON or fragment directory `source_folders` and `output_dir` | Working directory |
 | `render.template` | Entry file's directory or the selected fragment directory |
@@ -262,42 +264,62 @@ c2puml -c module.yaml --stdout
 
 ## Ordered transformations
 
-Remove debug functions before stripping a library prefix. Each stage sees
-the previous stage's results. `transformations` runs first, followed by
-`transformations_*` keys in alphabetical order. Zero-pad numbers so `02`
-sorts before `10`.
+Build a public API from the header above. Keep the driver's operations,
+remove tracing and strip the library prefix. You can put these stages
+directly in your configuration or profile. From version 2026.3.0 you can
+also save them in a separate rules file and use `--transform` with C files alone.
 
-**`public.yaml`**
+**`rules.yaml`**
 
 ```yaml
-extends: views.yaml
 transformations_01_select:
   file_selection: ['^pump\.h$']
   keep:
     functions: ['^Pump_']
   remove:
     functions: ['_Trace$']
-    macros: ['^INTERNAL_']
-  rename:
-    functions: {'^Pump_(.*)$': 'public_\1'}
-    typedef: {'^pump_id_t$': 'PumpId'}
 
 transformations_02_label:
   file_selection: ['^pump\.h$']
   rename:
-    functions: {'^public_': ''}
+    functions: {'^Pump_': ''}
 ```
 
 ```sh
-c2puml -c public.yaml --profile api -DTRACE --stdout
+c2puml --root include/pump.h --transform rules.yaml -DTRACE --stdout
 ```
 
 The first stage removes `Pump_Trace` even though the build enables tracing.
-`Pump_SetSpeed` becomes `public_SetSpeed` and then `SetSpeed`.
+The second stage renames `Pump_SetSpeed` to `SetSpeed` in the model. The
+return type and the `rpm` parameter still come from the C declaration.
 
 ```plantuml
 + void SetSpeed(unsigned int rpm)
 ```
+
+Add `void Pump_Stop(void);` to `include/pump.h` and rerun the same command.
+The new operation appears as `+ void Stop()` without any changes to the rules.
+Use the [format hooks](puml_template.md#format-a-header-api) to change how
+the signature reads while keeping the transformed names in the model.
+
+To reuse the rules alongside the project settings and check the same
+view in CI, run
+
+```sh
+c2puml -c views.yaml --profile api --transform rules.yaml -DTRACE --stdout
+c2puml check -c views.yaml --profile api --transform rules.yaml -DTRACE
+```
+
+Pass one YAML or JSON file to `--transform` (also spelled
+`--transformations`). It accepts only `transformations` and named
+`transformations_*` stages. Keep `extends`, `profiles` and `render` in
+the project configuration. The CLI resolves the rules file from the
+working directory, even when the configuration is in another folder.
+
+The merged configuration and profile stages run first, followed by
+the separate file's stages. In each group, `transformations` runs first,
+then `transformations_*` in alphabetical order. Zero-pad numbers so
+`02` sorts before `10`. Each stage sees the previous stage's results.
 
 - An omitted or empty `file_selection` targets every file.
 - `keep` and `remove` match names at the start of the stage. An omitted

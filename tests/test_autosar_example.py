@@ -43,30 +43,62 @@ def test_job_links_and_module_interfaces():
     assert "Crypto_MainFunction(" in api["SchM_Crypto-api.puml"]
 
 
-def test_scenario_and_source_edits(tmp_path):
+def test_edits_change_only_the_matching_source_facts(tmp_path):
     folder = shutil.copytree(
         EXAMPLE, tmp_path / "demo", ignore=shutil.ignore_patterns("output")
     )
-    header = folder / "Csm" / "Csm.h"
-    text = header.read_text().replace("CSM_JOB_ASYNC 11u", "CSM_JOB_ASYNC 45u")
-    header.write_text(text.replace('#include "Std_Types.h"', ""))
+    before = view("architecture", folder)
+    source = folder / "Csm" / "Csm.c"
+    header = source.with_suffix(".h")
+    source.write_text(
+        source.read_text().replace('#include "CryIf.h"', '#include "Demo.h"')
+    )
+    header.write_text(
+        header.read_text()
+        .replace('#include "Std_Types.h"', "")
+        .replace("Csm_Hash(", "Csm_NewOperation(")
+    )
+    after = view("architecture", folder)
+    assert "CSM --> HEADER_CRYIF" in before and "CSM --> HEADER_CRYIF" not in after
+    assert "CSM --> HEADER_DEMO" not in before and "CSM --> HEADER_DEMO" in after
+    assert "CRYIF --> HEADER_CRYPTO" in after
+    assert "Csm_Hash()" in before and "Csm_Hash()" not in after
+    assert "Csm_NewOperation()" in after
     assert "HEADER_CSM --> HEADER_STD_TYPES" not in view("dependencies", folder)
-    architecture = view("architecture", folder)
-    assert "DEMO --> CSM : Hash jobs 10 / 45" in architecture
-    assert "CSM --> CRYIF : Channel 20" in architecture
-    assert "CRYIF --> CRYPTO : Object 30" in architecture
-    sequence = view("sequence", folder)
-    calls = [
-        "Csm_Hash(job 45)",
-        "CryIf_ProcessJob",
-        "Crypto_ProcessJob",
-        "Crypto_MainFunction",
-        "CryIf_CallbackNotification",
-        "Csm_CallbackNotification",
-        "Demo_HashComplete",
-    ]
-    positions = [sequence.index(call) for call in calls]
-    assert positions == sorted(positions)
-    driver = folder / "Crypto" / "Crypto.c"
-    driver.write_text(driver.read_text().replace("Crypto_MainFunction", "OtherTick"))
-    assert "example scenario" not in view("sequence", folder)
+    types = folder / "Shared" / "Rte_Csm_Type.h"
+    types.write_text(
+        types.read_text().replace("Crypto_JobActionType *action;", "uint32 state;")
+    )
+    updated = view("types", folder)
+    assert "state : uint32" in updated
+    assert "TYPEDEF_CRYPTO_JOBTYPE --> TYPEDEF_CRYPTO_JOBACTIONTYPE" not in updated
+
+
+def test_new_module_and_macro_appear_without_changes_to_templates(tmp_path):
+    folder = shutil.copytree(
+        EXAMPLE, tmp_path / "demo", ignore=shutil.ignore_patterns("output")
+    )
+    (folder / "Demo" / "Other.c").write_text('#include "Other.h"\nvoid ping(void) {}')
+    (folder / "Demo" / "Other.h").write_text("void ping(void);")
+    diagram = view("architecture", folder)
+    assert "OTHER --> HEADER_OTHER" in diagram
+    assert "ping()" in diagram
+    standard = folder / "Shared" / "Std_Types.h"
+    standard.write_text(standard.read_text() + "\n#define E_LIMIT (2u + 3u)\n")
+    assert "E_LIMIT = (2u + 3u)" in view("dependencies", folder)
+
+
+def test_standalone_transformation_preserves_job_links():
+    renamed = (
+        Project.load(
+            EXAMPLE / "c2puml.yaml",
+            profile="types",
+            transformations=EXAMPLE / "transformations.yaml",
+        )
+        .run()
+        .single()
+    )
+    assert "Crypto_JobActionType" not in renamed
+    assert "action : JobAction *" in renamed
+    assert "TYPEDEF_JOB --> TYPEDEF_JOBACTION" in renamed
+    assert "TYPEDEF_JOBACTION --> TYPEDEF_DATAOUTPUT" in renamed
