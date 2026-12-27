@@ -307,6 +307,14 @@ class Config(_Options):
         allowed = {f.name for f in fields(_Options) if f.init}
         super().__init__(**_mapping(options, "configuration", allowed))
         self._stages = stages
+        # A saved model can carry an include graph without the original settings.
+        # An explicitly supplied default (e.g. depth 1) still overrides that graph.
+        self._include_overrides = not {
+            "include_depth",
+            "include_filter_local_only",
+            "always_show_includes",
+            "file_specific",
+        }.isdisjoint(options)
         self.validate(require_sources=False)
 
     def _require_sources(self):
@@ -405,13 +413,25 @@ class Config(_Options):
             content = json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n"
         path.write_text(content, encoding="utf-8")
 
+    def has_include_overrides(self) -> bool:
+        """Whether to recompute the saved include graph for the requested view."""
+        return (
+            self._include_overrides
+            or "roots" in self.render
+            or self.include_depth != _Options.include_depth
+            or self.include_filter_local_only
+            or self.always_show_includes
+            or bool(self.file_specific)
+        )
+
     def has_filters(self) -> bool:
         return bool(
             self.file_filters
             or any(cfg.get("include_filter") for cfg in self.file_specific.values())
         )
 
-    def _should_include_file(self, file_path: str) -> bool:
+    def includes_file(self, file_path: str) -> bool:
+        """Match a source-relative path or basename against the compiled file filters."""
         if not self.file_include_patterns and not self.file_exclude_patterns:
             return True
         file_path = file_path.replace("\\", "/")
@@ -426,3 +446,5 @@ class Config(_Options):
         return not matches(self.file_exclude_patterns) and (
             not self.file_include_patterns or matches(self.file_include_patterns)
         )
+
+    _should_include_file = includes_file  # Compatibility with older callers.

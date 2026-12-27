@@ -1,6 +1,7 @@
 """Tree-sitter C grammar and the translation boundary for compiler extensions."""
 
 import re
+from typing import NamedTuple
 
 import tree_sitter_c
 from tree_sitter import Language, Node, Parser, Tree
@@ -66,7 +67,14 @@ def _compact(source: bytes) -> tuple[bytes, list[tuple[int, int]]]:
     return bytes(output), ranges
 
 
-def translation_unit(source: bytes) -> tuple[Node, dict[int, str]]:
+class SourceMap(NamedTuple):
+    """Bytes before extension substitution, aligned with the final syntax tree."""
+
+    source: bytes
+    spellings: dict[int, str]
+
+
+def translation_unit(source: bytes) -> tuple[Node, SourceMap]:
     """Parse declarations, restoring the original input on any ambiguous block."""
     if b"\\\n" in source:
         # Join split identifiers and keywords. Keep literal spelling for
@@ -86,8 +94,8 @@ def translation_unit(source: bytes) -> tuple[Node, dict[int, str]]:
             and block.parent.type == "function_definition"
         ):
             data, spellings = prepare(source)
-            return parse(data).root_node, spellings
-    return root, spellings
+            return parse(data).root_node, SourceMap(source, spellings)
+    return root, SourceMap(compact, spellings)
 
 
 # Supply a grammatical role and retain the original token spelling by offset.

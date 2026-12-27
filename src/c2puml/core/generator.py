@@ -7,12 +7,13 @@ from copy import deepcopy
 from pathlib import Path
 
 from ..config import Config
-from ..models import FileModel, ProjectModel
+from ..models import FileModel, Function, ProjectModel
 from ..outputs import safe_relative_path, write_outputs
 from .diagram import POINTER, Diagram, Node, ProjectIndex, is_header
 from .parse_utils import normalize_type_and_name_for_arrays
 from .rendering import (
     SECTIONS,
+    DiagramFile,
     RenderOptions,
     Templates,
     identifier,
@@ -32,7 +33,7 @@ _MACRO = re.compile(r"#\s*define\s+(\w+)(\([^)]*\))?")
 _NodeCache = dict[tuple[str, str, str], tuple[str, dict[str, list[str]]]]
 
 
-def _declaration(type_name, name):
+def _declaration(type_name: str, name: str) -> tuple[str, str]:
     """Return both the abstract type and the named C declaration.
 
     Parameters can retain the callback name in their type, whereas fields
@@ -40,7 +41,7 @@ def _declaration(type_name, name):
     """
     if name == "...":
         return type_name, type_name
-    pointer = POINTER.search(type_name) if "*" in type_name else None
+    pointer = POINTER.search(type_name) if "(" in type_name else None
     if pointer:
         if pointer["name"] == name:
             bare = type_name[: pointer.end("ptr")] + type_name[pointer.end("name") :]
@@ -55,31 +56,41 @@ def _declaration(type_name, name):
     return type_name, f"{type_name} {name}".strip()
 
 
-def _signature(return_type, name, params, limit):
-    def signature(parameters):
-        return _declaration(return_type, f"{name}({', '.join(parameters)})")[1]
-
-    full = signature(params)
+def _signature(return_type: str, name: str, params: list[str], limit: int) -> str:
+    arguments = ", ".join(params)
+    full = _declaration(return_type, f"{name}({arguments})")[1]
     if not params or limit <= 0 or len(full) <= limit:
         return full
     # Shorten at parameter boundaries, including for callback return types.
     kept = []
-    remaining = limit - len(signature(["..."]))
+    remaining = limit - (len(full) - len(arguments)) - len("...")
     for param in params:
         if len(param) + 2 > remaining:
             break
         kept.append(param)
         remaining -= len(param) + 2
-    return signature(kept + ["..."])
+    kept.append("...")
+    return _declaration(return_type, f"{name}({', '.join(kept)})")[1]
 
 
 class Generator:
     """Format diagrams with per-instance options and reusable templates."""
 
-    def __init__(self, config: Config | None = None, template_dir: str | Path = "."):
+    def __init__(
+        self,
+        config: Config | None = None,
+        template_dir: str | Path = ".",
+        *,
+        previous: Generator | None = None,
+    ) -> None:
+        """Snapshot settings, optionally reusing identical inline snippets."""
         config = config or Config()
         self.options = RenderOptions.load(deepcopy(config.render))
-        self.templates = Templates(self.options, Path(template_dir))
+        self.templates: Templates = Templates(
+            self.options,
+            Path(template_dir),
+            previous=previous.templates if previous else None,
+        )
         self.max_function_signature_chars = config.max_function_signature_chars
         self.hide_macro_values = config.hide_macro_values
         self.convert_empty_class_to_artifact = config.convert_empty_class_to_artifact
@@ -132,7 +143,12 @@ class Generator:
             raise ValueError(f"No file named {file_model.name!r} in the project model")
         return self._diagram([index.files[file_model.name]], index, {})[1]
 
-    def _diagram(self, roots, index, shared):
+    def _diagram(
+        self,
+        roots: list[DiagramFile],
+        index: ProjectIndex,
+        shared: dict[str, _NodeCache],
+    ) -> tuple[str, str]:
         diagram = Diagram(index, roots, self.options)
         root = None if self.options.scope == "project" else roots[0]
         stem = identifier(index.name) if root is None else index.stem(root.name)
@@ -148,18 +164,31 @@ class Generator:
             "nodes": diagram.nodes,
             "edges": diagram.edges,
         }
-        render = self.templates.render
-        name = render("filename", context, f"{stem}.puml")
+        name = self.templates.render("filename", context, f"{stem}.puml")
         try:
             name = safe_relative_path(name, ".puml")
         except ValueError as exc:
             raise ValueError(f"render.filename for {stem}: {exc}") from exc
         # Let PlantUML infer a complex filename. An explicit dotted name loses
         # its final extension, which can overwrite the image for another source.
-        title = Path(name).stem
+        title = name.rpartition("/")[2].removesuffix(".puml")
         context["diagram_name"] = (
             title if re.fullmatch(r"[a-zA-Z0-9_-]+", title) else ""
         )
+        self._format_nodes(diagram, index, shared, context)
+        content = self._layout(diagram, context)
+        if not content.strip():
+            raise ValueError(f"Template rendered an empty diagram for {stem}")
+        return name, content
+
+    def _format_nodes(
+        self,
+        diagram: Diagram,
+        index: ProjectIndex,
+        shared: dict[str, _NodeCache],
+        context: dict,
+    ) -> None:
+        """Apply member and node hooks before the layout inspects the graph."""
         for node in diagram.nodes:
             cache = shared.get(node.filename)
             if cache is not None and not node.placeholder:
@@ -170,12 +199,15 @@ class Generator:
                 node.puml, node.sections = cache[key]
                 continue
             default = self._node(node, index, context)
-            node.puml = render(
+            node.puml = self.templates.render(
                 "format.node", context, default, node=node, sections=node.sections
             )
         if "node" in self.options.format:
             diagram.hide_empty_nodes()
 
+    def _layout(self, diagram: Diagram, context: dict) -> str:
+        """Assemble the default PlantUML text and pass it to the full layout."""
+        render = self.templates.render
         lines = [f"@startuml {context['diagram_name']}".rstrip(), ""]
         header = render("header", context)
         if header:
@@ -201,10 +233,7 @@ class Generator:
         if footer:
             lines.extend(["", footer.rstrip("\n")])
         lines.extend(["", "@enduml"])
-        content = render("inline", context, "\n".join(lines))
-        if not content.strip():
-            raise ValueError(f"Template rendered an empty diagram for {stem}")
-        return name, content
+        return render("inline", context, "\n".join(lines))
 
     def _node(self, node: Node, index: ProjectIndex, context: dict) -> str:
         artifact = node.placeholder and self.convert_empty_class_to_artifact
@@ -347,11 +376,13 @@ class Generator:
             **details,
         )
 
-    def _function(self, item, node, visibility, context):
-        params = []
-        for parameter in item.parameters:
-            bare, param = _declaration(parameter.type, parameter.name)
-            if "parameter" in self.options.format:
+    def _function(
+        self, item: Function, node: Node, visibility: str, context: dict
+    ) -> str:
+        if "parameter" in self.options.format:
+            params = []
+            for parameter in item.parameters:
+                bare, param = _declaration(parameter.type, parameter.name)
                 param = self.templates.render(
                     "format.parameter",
                     context,
@@ -361,8 +392,10 @@ class Generator:
                     function=item,
                     type_name=bare,
                 )
-            if param.strip():
-                params.append(param)
+                if param.strip():
+                    params.append(param)
+        else:
+            params = [_declaration(p.type, p.name)[1] for p in item.parameters]
         return_type = _STORAGE.sub("", item.return_type).strip()
         prefix = visibility + " "
         limit = self.max_function_signature_chars

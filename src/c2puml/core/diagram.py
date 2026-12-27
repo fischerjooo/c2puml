@@ -96,7 +96,9 @@ class ProjectIndex:
                 )
         else:
             for name in file.includes:
-                yield file.name, basename(name), 1
+                target = basename(name)
+                if target != file.name:
+                    yield file.name, target, 1
 
     def shared_includes(self, roots):
         counts = Counter(target for root in roots for _, target, _ in self._links(root))

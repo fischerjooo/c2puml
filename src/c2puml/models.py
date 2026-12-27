@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
-import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
 from functools import cache
 from itertools import chain
 from pathlib import Path
+from typing import Any
+
+from .references import TypeIndex
 
 
 def _text(value, label):
@@ -233,24 +236,15 @@ class FileModel:
         return cls(**result)
 
 
-_IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*\b")
-_BUILTINS = set(
-    """
-    void char short int long float double signed unsigned const volatile static extern
-    auto register inline restrict size_t ptrdiff_t intptr_t uintptr_t bool true false NULL nullptr
-    int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t
-""".split()
-)
-
-
 @cache
-def _field_names(model):
-    return tuple(f.name for f in fields(model))
+def _field_names(model: type) -> tuple[str, ...]:
+    # The JSON encoder can reuse the same order for every record of this type.
+    return tuple(sorted(f.name for f in fields(model)))
 
 
-def _encode_record(record):
+def _encode_record(record: Any) -> dict:
     """Expose just the wire fields, without recursively copying the whole model."""
-    names = _field_names(type(record))
+    names = _field_names(record.__class__)
     data = {name: getattr(record, name) for name in names}
     if isinstance(record, FileModel):
         data["includes"] = sorted(record.includes)
@@ -261,8 +255,13 @@ def _encode_record(record):
         )
         data["anonymous_relationships"] = {
             key: sorted(children)
-            for key, children in record.anonymous_relationships.items()
+            for key, children in sorted(record.anonymous_relationships.items())
         }
+        for key in _TYPES:
+            if len(data[key]) > 1:
+                data[key] = dict(sorted(data[key].items()))
+    elif isinstance(record, ProjectModel):
+        data["files"] = dict(sorted(record.files.items()))
     elif isinstance(record, (Struct, Union, Alias)):
         data["uses"] = sorted(record.uses)
     return data
@@ -273,7 +272,6 @@ def _dumps(model, indent=None):
         model,
         default=_encode_record,
         ensure_ascii=False,
-        sort_keys=True,
         indent=indent,
         separators=(",", ":") if indent is None else None,
     )
@@ -320,23 +318,20 @@ class ProjectModel:
         except (OSError, ValueError) as exc:
             raise ValueError(f"Failed to load model from {file_path}: {exc}") from exc
 
-    def update_uses_fields(self):
+    def update_uses_fields(self) -> None:
         """Link field and alias type identifiers to known project types."""
-        types = {
-            name
-            for file in self.files.values()
-            for key in _TYPES
-            for name in getattr(file, key)
-        }
-        types.difference_update(_BUILTINS)
+        types = TypeIndex(self.files)
         for file in self.files.values():
-            for record in chain(file.structs.values(), file.unions.values()):
-                names = {
-                    name
-                    for member in record.fields
-                    for name in _IDENTIFIER.findall(member.type)
-                }
-                record.uses = sorted(types.intersection(names))
+            records: Iterable[Struct | Union] = chain(
+                file.structs.values(), file.unions.values()
+            )
+            for record in records:
+                record.uses = sorted(
+                    types.dependencies(
+                        file.name, (member.type for member in record.fields)
+                    )
+                )
             for alias in file.aliases.values():
-                names = _IDENTIFIER.findall(alias.original_type)
-                alias.uses = sorted(types.intersection(names) - {alias.name})
+                names = types.dependencies(file.name, (alias.original_type,))
+                names.discard(alias.name)
+                alias.uses = sorted(names)

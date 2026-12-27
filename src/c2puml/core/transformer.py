@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 
 from ..config import Config, load_config_from_path
 from ..models import FileModel, IncludeRelation, ProjectModel
+from ..references import TYPE_REFERENCE, include_paths
 from .rendering import RenderOptions, relative_path, select_roots
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,6 @@ _TYPES = {
     "unions": "unions",
     "enums": "enums",
 }
-_IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*\b")
 _MACRO = re.compile(r"(\s*#\s*define\s+)([A-Za-z_]\w*)")
 
 
@@ -93,18 +93,26 @@ def _filter_list(items, rule: _Rule, filename: str) -> list:
 
 
 def _rewrite_types(
-    file: FileModel, changes: Mapping[str, str | None], removed_aliases: set[str]
+    file: FileModel,
+    changes: Mapping[str, str | None],
+    removed_aliases: set[str],
+    renamed_tags: set[tuple[str, str]],
 ) -> None:
     """Substitute whole identifiers once, including callbacks and nested members."""
 
     def replace_identifier(match):
-        name = match[0]
+        kind, name = match.groups()
+        if kind:
+            # Renaming a typedef cannot rename an unrelated C tag.
+            if (kind, name) in renamed_tags and changes.get(name):
+                return f"{kind} {changes[name]}"
+            return match[0]
         # A filtered record can still be named in signatures. Only removed
         # typedef aliases have the documented fallback to void.
         return changes.get(name, name) or ("void" if name in removed_aliases else name)
 
     def substitute(text):
-        return _IDENTIFIER.sub(replace_identifier, text)
+        return TYPE_REFERENCE.sub(replace_identifier, text)
 
     def dependencies(names):
         return sorted(
@@ -149,7 +157,7 @@ def _propagate_scoped_changes(files, local, conflicts):
     changed = {name: set() for name in conflicts}
     retained = {name: set() for name in conflicts}
     for key, file in files.items():
-        for header in _include_paths(file.name, by_name):
+        for header in include_paths(file.name, by_name):
             consumers[keys[header]].add(key)
         for name in local.get(key, ()):
             if name in conflicts:
@@ -183,6 +191,7 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
     local: dict[str, dict[str, str | None]] = {}
     unchanged = set()
     removed_aliases = set()
+    renamed_tags: set[tuple[str, str]] = set()
     for key, file in files.items():
         for category, attr in _TYPES.items():
             elements = getattr(file, attr)
@@ -200,6 +209,8 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
                     local.setdefault(key, {})[name] = new_name
                     if category == "typedef" and new_name is None:
                         removed_aliases.add(name)
+                    if category != "typedef" and new_name and not element.tag_name:
+                        renamed_tags.add((category.removesuffix("s"), name))
                 if new_name is not None:
                     element.name = new_name
                     result[new_name] = element
@@ -213,7 +224,7 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
     for key, file in files.items():
         changes = ChainMap(local[key], shared) if key in local else shared
         if changes:
-            _rewrite_types(file, changes, removed_aliases)
+            _rewrite_types(file, changes, removed_aliases, renamed_tags)
 
 
 def _rename_files(model: ProjectModel, targets: set[str], rule: _Rule) -> None:
@@ -299,17 +310,6 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
         _rename_files(model, targets, rules["files"])
 
 
-def _include_paths(source, files):
-    """Group alternate spellings of each include under its unique filename."""
-    paths = {}
-    for include in sorted(files[source].includes):
-        path = include.strip('<>"').replace("\\", "/")
-        target = path.rsplit("/", 1)[-1]
-        if target != source and target in files:
-            paths.setdefault(target, []).append(path)
-    return paths
-
-
 def resolve_includes(
     model: ProjectModel, config: Config, *, strict_roots: bool = False
 ) -> None:
@@ -344,7 +344,7 @@ def resolve_includes(
         while queue:
             source, depth = queue.popleft()
             if source not in adjacency:
-                adjacency[source] = _include_paths(source, files)
+                adjacency[source] = include_paths(source, files)
             for target, paths in adjacency[source].items():
                 visible = not patterns or any(
                     _matches(patterns, target, path) for path in paths
@@ -401,7 +401,7 @@ class Transformer:
             model.files = {
                 key: file
                 for key, file in model.files.items()
-                if settings._should_include_file(relative_path(file))
+                if settings.includes_file(relative_path(file))
             }
         for key, stage in settings.stages():
             logger.info("Applying transformation stage: %s", key)

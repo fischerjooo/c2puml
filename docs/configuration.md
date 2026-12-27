@@ -113,12 +113,12 @@ diagram without writing files. Set `render.roots` to one file or use
 
 When iterating on a layout, reuse the saved model with `generate`. To switch
 roots on a saved model, run `c2puml generate --root motor.h --stdout`. The
-explicit root selection recalculates the include graph using the current
-depth and filters. It preserves saved names and leaves both JSON files
-untouched. After editing transformations, include settings or roots in the
-configuration, run `transform` and then `generate`. After changing sources,
-file filters or build definitions, run the full pipeline. Keep the same
-profile and output directory across stages.
+command recalculates the include graph when the CLI, configuration or
+profile supplies roots or include settings. It preserves saved names and
+leaves both JSON files untouched. Without those settings it keeps the saved
+relationships. After editing transformations, run `transform` and then
+`generate`. After changing sources, file filters or build definitions, run
+the full pipeline. Keep the same output directory across stages.
 
 ## Configuration files and paths
 

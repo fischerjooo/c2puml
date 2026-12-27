@@ -8,8 +8,7 @@ from glob import escape
 from pathlib import Path
 
 from .config import Config, ConfigError, Jobs, load_config_from_path
-from .core import CParser, Generator, Parser, Transformer
-from .core.parser import DuplicateFilenameError, finalize_model
+from .core import Generator, Parser, Transformer
 from .core.transformer import resolve_includes
 from .models import ProjectModel
 from .outputs import safe_relative_path, validate_destinations, write_outputs
@@ -17,7 +16,7 @@ from .outputs import safe_relative_path, validate_destinations, write_outputs
 STAGES = ("parse", "transform", "generate")
 
 
-def _latest_model(output, raw, transformed):
+def _latest_model(output: Path, raw: str, transformed: str) -> Path:
     # A later parse-only run supersedes a previous transformation.
     candidates = [p for p in (output / transformed, output / raw) if p.is_file()]
     if not candidates:
@@ -66,6 +65,9 @@ class Project:
     config: Config
     inputs: set[Path] = field(default_factory=set)
     _explicit_roots: bool = field(default=False, repr=False)
+    _generator: Generator | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     @classmethod
     def load(
@@ -144,32 +146,22 @@ class Project:
 
     def render_sources(self, sources: Mapping[str, str]) -> Result:
         """Build from logical filenames and C text. Do not read source directories or write outputs."""
-        if not isinstance(sources, Mapping):
-            raise TypeError(
-                "sources must map filenames to C text. Use convert() for a single string."
-            )
-        parser = CParser()
-        files = {}
-        for path, text in sources.items():
-            if not isinstance(path, str):
-                raise TypeError("Source filenames must be strings")
-            name = path.replace("\\", "/")
-            if not self.config._should_include_file(name):
-                continue
-            file = parser.parse_source(text, name, defines=self.config.defines)
-            if file.name in files:
-                raise DuplicateFilenameError(
-                    f"Duplicate filename detected: {file.name!r}"
-                )
-            files[file.name] = file
-        model = ProjectModel(self.config.project_name, ".", dict(sorted(files.items())))
-        Transformer().transform_model(
-            finalize_model(model), self.config, strict_roots=self._explicit_roots
-        )
+        model = Parser().parse_sources(sources, self.config)
+        self._transform(model)
         return self._render(model, set())
 
+    def _transform(self, model: ProjectModel) -> None:
+        Transformer().transform_model(
+            model, self.config, strict_roots=self._explicit_roots
+        )
+
     def _render(self, model: ProjectModel, inputs: set[Path]) -> Result:
-        generator = Generator(self.config)
+        generator = Generator(self.config, previous=self._generator)
+        # Reuse inline compilation only. File templates may have edited includes.
+        if generator.templates.compiled and not generator.options.template:
+            self._generator = generator
+        else:
+            self._generator = None
         diagrams = generator.render_project(model)
         if not diagrams:
             raise ValueError(
@@ -204,10 +196,10 @@ class Project:
         inputs = self.inputs.copy()
         if stage == "generate":
             model = ProjectModel.load(_latest_model(output, raw, transformed))
-            if self._explicit_roots:
+            if config.has_include_overrides():
                 # The saved graph may have been computed for different roots.
                 # Preserve the saved declarations and never replay rename rules.
-                resolve_includes(model, config, strict_roots=True)
+                resolve_includes(model, config, strict_roots=self._explicit_roots)
         elif stage == "transform":
             model = ProjectModel.load(output / raw)
         else:
@@ -218,9 +210,7 @@ class Project:
                 files[raw] = model.to_bytes()
 
         if stage in ("build", "check", "transform"):
-            Transformer().transform_model(
-                model, config, strict_roots=self._explicit_roots
-            )
+            self._transform(model)
             if save_models:
                 files[transformed] = model.to_bytes()
 

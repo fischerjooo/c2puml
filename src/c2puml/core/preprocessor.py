@@ -209,12 +209,44 @@ def _evaluate(expression: str, macros: dict) -> bool:
     return bool(value.value)
 
 
-def _condition(directive: str, body: str, macros: dict) -> bool:
-    if directive.endswith("def"):
-        if not _NAME.fullmatch(body):
-            raise ConditionalError("expected a single macro name")
-        return (body in macros) != directive.endswith("ndef")
-    return _evaluate(body, macros)
+class _MacroTable:
+    """Macros and the conditions they determine within one translation unit."""
+
+    def __init__(self, defines: dict[str, str | int | bool]) -> None:
+        self._values: dict[str, str | None] = {
+            name: str(int(value)) if isinstance(value, bool) else str(value)
+            for name, value in defines.items()
+        }
+        self._conditions: dict[str, bool] = {}
+
+    def condition(self, directive: str, body: str) -> bool:
+        if directive.endswith("def"):
+            if not _NAME.fullmatch(body):
+                raise ConditionalError("expected a single macro name")
+            return (body in self._values) != directive.endswith("ndef")
+        # Generated headers often repeat a small set of feature guards.
+        if body in self._conditions:
+            return self._conditions[body]
+        result = _evaluate(body, self._values)
+        if len(self._conditions) < 128 and len(body) <= 1024:
+            self._conditions[body] = result
+        return result
+
+    def update(self, directive: str, body: str) -> str:
+        """Apply an active #define or #undef and invalidate dependent guards."""
+        identifier = _NAME.match(body)
+        if not identifier:
+            raise ConditionalError("missing macro name")
+        name = identifier[0]
+        rest = body[identifier.end() :]
+        if directive == "undef":
+            if rest.strip():
+                raise ConditionalError("expected a single macro name")
+            self._values.pop(name, None)
+        else:
+            self._values[name] = None if rest.startswith("(") else rest.strip()
+        self._conditions.clear()
+        return name
 
 
 @dataclass
@@ -401,10 +433,7 @@ class PreprocessorManager:
         tokens: list[Token], defines: dict[str, str | int | bool]
     ) -> list[Token]:
         """Resolve branches in source order using a fresh macro table for each file."""
-        macros: dict[str, str | None] = {
-            name: str(int(value)) if isinstance(value, bool) else str(value)
-            for name, value in defines.items()
-        }
+        macros = _MacroTable(defines)
         active = True
         stack: list[_Branch] = []
         output: list[Token | None] = []
@@ -421,7 +450,7 @@ class PreprocessorManager:
             directive, body = command
             try:
                 if directive in ("if", "ifdef", "ifndef"):
-                    selected = active and _condition(directive, body, macros)
+                    selected = active and macros.condition(directive, body)
                     stack.append(_Branch(token.line, active, selected))
                     active = selected
                 elif directive in ("elif", "elifdef", "elifndef", "else", "endif"):
@@ -439,23 +468,14 @@ class PreprocessorManager:
                     active = (
                         branch.parent_active
                         and not branch.taken
-                        and (branch.saw_else or _condition(directive, body, macros))
+                        and (branch.saw_else or macros.condition(directive, body))
                     )
                     branch.taken |= active
                 elif active and directive in ("define", "undef"):
-                    identifier = _NAME.match(body)
-                    if not identifier:
-                        raise ConditionalError("missing macro name")
-                    name = identifier[0]
-                    rest = body[identifier.end() :]
+                    name = macros.update(directive, body)
                     if name in definitions:
                         output[definitions.pop(name)] = None
-                    if directive == "undef":
-                        if rest.strip():
-                            raise ConditionalError("expected a single macro name")
-                        macros.pop(name, None)
-                    else:
-                        macros[name] = None if rest.startswith("(") else rest.strip()
+                    if directive == "define":
                         definitions[name] = len(output)
                         output.append(token)
                 elif active and directive == "error":
