@@ -29,7 +29,15 @@ classifiers = [
     "Typing :: Typed",
 ]
 requires-python = ">=3.9"
-dependencies = ["Jinja2>=3.1.6", "PyYAML>=6.0"]
+dependencies = [
+    "Jinja2>=3.1.6",
+    "PyYAML>=6.0",
+    # Grammar ABI 14 on older Python, ABI 15 on supported newer runtimes.
+    "tree-sitter>=0.23.2,<0.26; python_version < '3.11'",
+    "tree-sitter-c==0.23.4; python_version < '3.11'",
+    "tree-sitter>=0.25,<0.28; python_version >= '3.11'",
+    "tree-sitter-c>=0.24,<0.25; python_version >= '3.11'",
+]
 keywords = ["c", "plantuml", "uml", "diagram", "code-generation", "documentation", "jinja2"]
 
 [project.urls]

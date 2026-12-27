@@ -27,6 +27,16 @@ Standalone tests live in `tests/test_*.py`. Use `tmp_path` for files. The
 rendering tests compare both controller profiles with the complete PlantUML
 text in [golden](golden/), including whitespace and ordering.
 
+## Check C declarator binding
+
+Run `python -m pytest -q tests/test_recursive_declarations.py` for focused
+regressions. On a machine with GCC, run `python scripts/check_declarators.py`.
+The script generates 1,427 legal sequences of up to eight pointer, array and
+function operators. It tests each with minimal grouping, parentheses around
+the name and parentheses around the whole declaration. GCC checks all
+4,281 object and return types with C17 static assertions. The script runs
+in the Linux diagram job and adds no dependency to the library.
+
 ## Add a CLI case
 
 Add a `test_*.yml` or `test_*.yaml` file in `unit`, `feature` or `integration`.
@@ -59,6 +69,11 @@ Run these commands from an installed checkout on Python 3.12 or newer.
 python -m mypy src/c2puml
 python scripts/benchmark.py
 python scripts/benchmark.py --shared --functions 100
+python scripts/benchmark.py --files 2500 --functions 1
+python scripts/benchmark.py --files 1 --functions 1 --statements 50000
+python scripts/benchmark.py --files 150 --functions 250 --jobs 1
+python scripts/benchmark.py --files 150 --functions 250 --jobs auto
+python scripts/benchmark.py --files 150 --functions 250 --jobs 4
 ```
 
 The benchmark uses a temporary project and reports the median of seven
@@ -66,6 +81,13 @@ runs after a warm-up. It measures parsing, transformation, PlantUML text
 generation and encoding a single model. The shared case uses one header
 across the source files. Timings exclude process startup, output writes and
 image rendering. Compare revisions using the same interpreter and workload.
+Each C file has a matching header unless `--shared` is set. Use
+`--statements` to add control flow inside each function. For parallel runs
+the parser measurement includes worker startup and result transfer.
+Compare `--jobs 1` with the default `--jobs auto` on the same input.
+`tests/test_large_sources.py` and `tests/test_parallel.py` check declaration
+preservation, worker selection, output ordering and recovery from a failed
+pool without relying on machine-dependent timing thresholds.
 
 The Linux packaging job runs tests from the unpacked source distribution
 against the installed wheel. It enforces 90% combined line and branch

@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
-from .parser_tokenizer import Token, TokenType
+from .parser_tokenizer import Token, TokenType, source_regions
 
 
 class ConditionalError(ValueError):
@@ -259,9 +259,9 @@ class PreprocessorEvaluator:
     Use explicit defines to select individual branches instead.
     """
 
-    def __init__(self) -> None:
-        self.defined_macros: set[str] = set()
-        self.macro_values: dict[str, str] = {}
+    def __init__(self, macros: dict[str, str] | None = None) -> None:
+        self.macro_values = dict(macros or {})
+        self.defined_macros = set(self.macro_values)
 
     def add_define(self, name: str, value: str = ""):
         self.defined_macros.add(name)
@@ -348,6 +348,9 @@ class PreprocessorEvaluator:
         return output
 
 
+_INCLUDE = re.compile(
+    r'#include\s*(?:/\*(?:[^*]|\*(?!/))*\*/\s*)*(?:"([^"]+)"|<([^>]+)>)'
+)
 _COMMENTS = re.compile(r"/\*.*?\*/|//.*")
 _COMMAND = re.compile(r"#\s*(\w+)(.*)")
 
@@ -365,6 +368,33 @@ class PreprocessorManager:
 
     def __init__(self):
         self.evaluator = PreprocessorEvaluator()
+
+    def prepare(
+        self, source: str, defines: dict[str, str | int | bool] | None = None
+    ) -> tuple[str, set[str], list[str]]:
+        """Select active text, includes and macros before parsing any declarations."""
+        source = source.replace("\r\n", "\n").replace("\r", "\n")
+        if "#" not in source:
+            return source, set(), []
+        regions = source_regions(source)
+        includes: set[str] = set()
+        macros: dict[str, None] = {}
+        parts = []
+        line = 1
+        for region in self.process_file(regions, defines):
+            if region.type is TokenType.CODE:
+                # Restore physical line numbers across excluded text for diagnostics.
+                parts.append("\n" * (region.line - line))
+                parts.append(region.value)
+                line = region.line + region.value.count("\n")
+            elif region.type is TokenType.INCLUDE:
+                match = _INCLUDE.match(region.value.replace("\n", ""))
+                if match:
+                    includes.add(match[1] or match[2])
+            elif region.type is TokenType.DEFINE:
+                macros[region.value.strip()] = None
+        parts.append("\n" * (source.count("\n") + 1 - line))
+        return "".join(parts), includes, list(macros)
 
     @staticmethod
     def process_conditional(
@@ -446,7 +476,8 @@ class PreprocessorManager:
         if defines is not None:
             return self.process_conditional(tokens, defines)
 
-        return self.evaluator.filter_tokens(tokens)
+        # Legacy #undef directives apply only to the current translation unit.
+        return PreprocessorEvaluator(self.evaluator.macro_values).filter_tokens(tokens)
 
     def add_defines_from_content(self, tokens: list[Token]):
         """Read definitions from older token streams with generic directives."""

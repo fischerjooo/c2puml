@@ -228,3 +228,75 @@ hidden
 """
     assert selected(source, None) == ["#define PROJECT_H", "first", "second"]
     assert selected(source, {}) == ["#define PROJECT_H", "second"]
+
+
+def test_directives_keep_physical_lines_and_ignore_quoted_markers():
+    source = r"""/* #error ignored
+    */ # /* label */ define READY 1
+#if READY
+const char *s = "quoted \" #error";
+char marker = '#';
+// #error continued \
+#error ignored
+#include /* public */ "api.h"
+#else
+#error wrong branch
+#endif
+int after;
+"""
+    text, includes, macros = PreprocessorManager().prepare(source, {})
+    assert includes == {"api.h"}
+    assert macros == ["#define READY 1"]
+    assert text.count("\n") == source.count("\n")
+    for number in (3, 4, 11):
+        assert text.splitlines()[number] == source.splitlines()[number]
+    assert "wrong branch" not in text
+
+
+def test_spliced_directives_and_cross_line_comments():
+    source = r"""#de\
+fine ENABLE 1 /* ignored
+#error ignored
+*/
+#i\
+f ENABLE
+#inc\
+lude <driver.h>
+int value;
+#endif
+"""
+    text, includes, macros = PreprocessorManager().prepare(source, {})
+    assert text.strip() == "int value;"
+    assert includes == {"driver.h"}
+    assert macros[0].startswith("#define ENABLE 1")
+    assert text.count("\n") == source.count("\n")
+
+
+def test_compact_tokens_mask_bodies_without_changing_unicode_columns():
+    source = 'extern "C" {int (run)(void) { char *tmp = "é"; return 0; } int after;}'
+    lexer = CTokenizer()
+    compact = lexer.tokenize(source, compact=True)
+    full = lexer.tokenize(source)
+    assert "tmp" not in [token.value for token in compact]
+    assert next(t for t in compact if t.value == "after") == next(
+        t for t in full if t.value == "after"
+    )
+
+
+def test_compact_tokens_keep_directives_inside_functions():
+    source = "void configure(void) {\n#define ENABLED 1\n}\n"
+    compact = CTokenizer().tokenize(source, compact=True)
+    assert [t.value for t in compact if t.type is TokenType.DEFINE] == [
+        "#define ENABLED 1"
+    ]
+
+
+def test_prepare_uses_fresh_macro_tables_for_each_file():
+    manager = PreprocessorManager()
+    manager.evaluator.add_define("FEATURE", "1")
+    defines = {"FEATURE": 1}
+    for profile in (None, defines):
+        manager.prepare("#undef FEATURE\n", profile)
+        text, _, _ = manager.prepare("#ifdef FEATURE\nint ok;\n#endif", profile)
+        assert text.strip() == "int ok;"
+    assert defines == {"FEATURE": 1}

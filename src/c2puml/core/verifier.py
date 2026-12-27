@@ -7,9 +7,11 @@ import re
 from collections import Counter
 
 from ..models import Enum, FileModel, ProjectModel, Struct, Union
+from .parse_utils import LITERAL
 
 _IDENTIFIER = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*")
-_QUOTES = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""")
+_LITERALS_AND_BRACKETS = re.compile(LITERAL + r"|[][(){}]")
+_STRUCTURAL = re.compile(r"[(){}\[\]\\\n]")
 _PAIRS = {")": "(", "]": "[", "}": "{"}
 
 
@@ -17,6 +19,8 @@ def _suspicious(text: str, *, value=False) -> bool:
     """Ignore delimiters inside C literals before balancing brackets."""
     if not text.strip("[]{}() \t\r\n\\"):
         return True
+    if not _STRUCTURAL.search(text):
+        return False
     if text.count("\n") > (3 if value else 5) or text.count("\\") > (
         5 if value else 10
     ):
@@ -24,7 +28,8 @@ def _suspicious(text: str, *, value=False) -> bool:
     if not value and re.search(r"}\s+\w+;\s*struct\s*\{", text):
         return True
     stack = []
-    for char in _QUOTES.sub("", text):
+    for token in _LITERALS_AND_BRACKETS.finditer(text):
+        char = text[token.start()]
         if char in "([{":
             stack.append(char)
         elif char in _PAIRS and (not stack or stack.pop() != _PAIRS[char]):

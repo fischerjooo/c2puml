@@ -7,7 +7,7 @@ All Actions dependencies use commit hashes. Dependabot checks them monthly.
 | --- | --- | --- |
 | [00. Test](00-test.yml) | Pull request to main or master, manual run, or workflow 01 | Linux tests on Python 3.9, 3.12 and 3.14, Windows tests on 3.12, package checks and workflow 02 |
 | [01. Test and coverage](01-test-and-coverage.yml) | Push to main or master, or manual run | Runs 00 and calls 03 only after success on the default branch |
-| [02. Diagrams](02-puml-to-png.yml) | Workflow 00 or manual run | Compiles the controller for syntax and renders both examples and the two controller profiles locally |
+| [02. Diagrams](02-puml-to-png.yml) | Workflow 00 or manual run | Checks 4,281 C declarators against GCC, compiles the controller for syntax and renders the gallery |
 | [03. Pages](03-deploy-website.yml) | Called by 01 | Publishes the gallery and reports from the same run to the github-pages environment |
 | [10. Release](10-release.yml) | Manual run on main | Builds and tests the distribution, updates the release branch and tag, and attaches the tested packages to a GitHub release |
 | [11. Publish to PyPI](11-pypi.yml) | Manual run on main | Verifies the selected release and uploads those packages to PyPI |
@@ -35,6 +35,7 @@ PlantUML with Graphviz. Run from the repository root.
 ```sh
 python -m pip install -e . -r requirements-dev.txt
 bash scripts/run_tests_with_coverage.sh reports
+python scripts/check_declarators.py
 python scripts/render_examples.py gallery
 ```
 

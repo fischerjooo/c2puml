@@ -63,6 +63,8 @@ class ProjectIndex:
     def __init__(self, project: ProjectModel, *, templated=False):
         self.name = project.project_name
         self.files: dict[str, DiagramFile] = {}
+        self._stems: dict[str, str] = {}
+        self.headers: set[str] = set()
         self.functions: set[str] = set()
         self.globals: set[str] = set()
         for file in project.files.values():
@@ -70,18 +72,26 @@ class ProjectIndex:
                 raise ValueError(f"Ambiguous filename in model: {file.name}")
             self.files[file.name] = TemplateFile(file) if templated else file
             if is_header(file):
+                self.headers.add(file.name)
                 self.functions.update(
                     f.name for f in file.functions if f.is_declaration
                 )
                 self.globals.update(g.name for g in file.globals)
 
-    @staticmethod
-    def _links(file):
+    def stem(self, name: str) -> str:
+        if name not in self._stems:
+            self._stems[name] = Path(name).stem
+        return self._stems[name]
+
+    def _links(self, file):
         if file.include_relations or file.include_relations_resolved:
             for link in file.include_relations:
+                source, target = link.source_file, link.included_file
+                # Resolved edges already use canonical model names. Older
+                # saved models may still contain full include paths.
                 yield (
-                    basename(link.source_file),
-                    basename(link.included_file),
+                    source if source in self.files else basename(source),
+                    target if target in self.files else basename(target),
                     link.depth,
                 )
         else:
@@ -99,10 +109,13 @@ class ProjectIndex:
         placeholders = set()
         relations = {}
         for root in roots:
+            # TemplateFile provides a sorted list. Keep membership tests
+            # constant-time even with thousands of filtered dependencies.
+            hidden = set(root.placeholder_headers)
             for source, target, depth in self._links(root):
                 if target not in self.files:
                     continue
-                group = placeholders if target in root.placeholder_headers else visible
+                group = placeholders if target in hidden else visible
                 group.add(target)
                 pair = (source, target)
                 relations[pair] = min(depth, relations.get(pair, depth))
@@ -122,7 +135,7 @@ class ProjectIndex:
         # Preserve its direct edges between already visible nodes, without
         # pulling in additional headers beyond the configured closure.
         for file in files:
-            if is_header(file) or file.name in root_names:
+            if file.name in self.headers or file.name in root_names:
                 continue
             for source, target, depth in self._links(file):
                 if source == file.name and target in visible:
@@ -142,7 +155,7 @@ class Diagram:
         self._file_ids: dict[str, str] = {}
         self._local_types: dict[tuple[str, str], str] = {}
         self._types: defaultdict[str, list[str]] = defaultdict(list)
-        self._nodes()
+        self._nodes(index)
         # The default groups types by file. An explicit alternative order
         # can put e.g. enums before records or headers before sources.
         if options.kinds != list(KINDS):
@@ -174,15 +187,15 @@ class Diagram:
         self._aliases[alias] = 1
         return alias
 
-    def _nodes(self):
+    def _nodes(self, index: ProjectIndex) -> None:
         for kind in ("source", "header"):
             if kind not in self.options.kinds:
                 continue
+            header = kind == "header"
             for file in self.files:
-                header = kind == "header"
-                if is_header(file) != header:
+                if (file.name in index.headers) != header:
                     continue
-                name = Path(file.name).stem
+                name = index.stem(file.name)
                 alias = self._unique(("HEADER_" if header else "") + name)
                 self._file_ids[file.name] = alias
                 color = "#LightGreen" if header else "#LightBlue"
@@ -202,6 +215,8 @@ class Diagram:
         if set(self.options.kinds) <= {"source", "header"}:
             return
         for file in self.files:
+            if not (file.structs or file.enums or file.aliases or file.unions):
+                continue
             callbacks = {
                 name
                 for name, a in file.aliases.items()

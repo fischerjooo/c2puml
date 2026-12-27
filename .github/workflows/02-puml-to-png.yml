@@ -25,6 +25,8 @@ jobs:
           python -m pip install .
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends plantuml graphviz
+      - name: Check parsed C declarators against GCC
+        run: python scripts/check_declarators.py
       - name: Compile the controller and render all examples
         run: |
           gcc -Wall -Wextra -Werror -fsyntax-only examples/controller/src/*.c

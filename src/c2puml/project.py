@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from glob import escape
 from pathlib import Path
 
-from .config import Config, ConfigError, load_config_from_path
+from .config import Config, ConfigError, Jobs, load_config_from_path
 from .core import CParser, Generator, Parser, Transformer
 from .core.parser import DuplicateFilenameError, finalize_model
+from .core.transformer import resolve_includes
 from .models import ProjectModel
 from .outputs import safe_relative_path, validate_destinations, write_outputs
 
@@ -23,6 +25,25 @@ def _latest_model(output, raw, transformed):
     return max(candidates, key=lambda p: p.stat().st_mtime_ns)
 
 
+def _root_pattern(root: str | Path, folders: list[str]) -> str:
+    """Map a path within an input directory to the model's logical path."""
+    if not isinstance(root, (str, Path)):
+        raise ConfigError(f"Invalid render.roots entry {root!r}")
+    pattern = str(root).replace("\\", "/").removeprefix("./")
+    if (
+        folders
+        and ("/" in pattern or "[" in pattern)
+        and not any(c in pattern for c in "*?")
+        and Path(pattern).is_file()
+    ):
+        path = Path(pattern)
+        absolute = path.parent.resolve() / path.name
+        for folder in folders:
+            if absolute.is_relative_to(folder):
+                return escape(absolute.relative_to(folder).as_posix())
+    return pattern
+
+
 @dataclass
 class Result:
     model: ProjectModel
@@ -33,7 +54,7 @@ class Result:
         if len(self.diagrams) != 1:
             raise ValueError(
                 f"Expected one diagram, got {len(self.diagrams)}. "
-                "Select one render.roots entry or set render.scope to project."
+                "Select one file with --root or render.roots, or set render.scope to project."
             )
         return next(iter(self.diagrams.values()))
 
@@ -44,6 +65,7 @@ class Project:
 
     config: Config
     inputs: set[Path] = field(default_factory=set)
+    _explicit_roots: bool = field(default=False, repr=False)
 
     @classmethod
     def load(
@@ -52,12 +74,20 @@ class Project:
         *,
         profile: str | None = None,
         sources: str | Path | Sequence[str | Path] = (),
+        roots: str | Path | Sequence[str | Path] | None = None,
+        jobs: Jobs | None = None,
         output: str | Path | None = None,
         template: str | Path | None = None,
         defines: Mapping[str, str | int | bool] | None = None,
         variables: Mapping[str, object] | None = None,
     ) -> Project:
-        """Resolve configuration paths once. Explicit overrides use the caller's directory."""
+        """Resolve paths and override settings, including the files to diagram.
+
+        Pass a filename, source-relative glob or sequence as roots. Other
+        source files remain available for resolving includes and type links.
+        For on-disk parsing, jobs="auto" chooses the worker count. Set jobs=1
+        to run serially or pass a positive integer to limit parallel workers.
+        """
         inputs: set[Path] = set()
         data: dict
         directory = base = Path.cwd()
@@ -76,21 +106,32 @@ class Project:
             sources = [sources]
         if sources:
             data["source_folders"] = [str(Path(p).resolve()) for p in sources]
+        if jobs is not None:
+            data["jobs"] = jobs
         if output:
             data["output_dir"] = str(Path(output).resolve())
 
         try:
             config = Config(data)
+            config.source_folders = list(
+                dict.fromkeys(str((base / p).resolve()) for p in config.source_folders)
+            )
+            if roots is not None:
+                if isinstance(roots, (str, Path)):
+                    roots = [roots]
+                config.render["roots"] = list(
+                    dict.fromkeys(
+                        _root_pattern(p, config.source_folders) for p in roots
+                    )
+                )
             if defines is not None:
                 config.defines = {**(config.defines or {}), **defines}
+            if defines is not None or roots is not None:
                 config.validate(require_sources=False)
             if variables:
                 config.render.setdefault("variables", {}).update(variables)
         except ValueError as exc:
             raise ConfigError(f"{path or 'configuration'}: {exc}") from exc
-        config.source_folders = list(
-            dict.fromkeys(str((base / p).resolve()) for p in config.source_folders)
-        )
         config.output_dir = str((base / config.output_dir).resolve())
         if template:
             config.render.pop("inline", None)
@@ -99,7 +140,7 @@ class Project:
             target = (directory / config.render["template"]).resolve()
             config.render["template"] = str(target)
             inputs.add(target)
-        return cls(config, inputs)
+        return cls(config, inputs, _explicit_roots=roots is not None)
 
     def render_sources(self, sources: Mapping[str, str]) -> Result:
         """Build from logical filenames and C text. Do not read source directories or write outputs."""
@@ -122,7 +163,9 @@ class Project:
                 )
             files[file.name] = file
         model = ProjectModel(self.config.project_name, ".", dict(sorted(files.items())))
-        Transformer().transform_model(finalize_model(model), self.config)
+        Transformer().transform_model(
+            finalize_model(model), self.config, strict_roots=self._explicit_roots
+        )
         return self._render(model, set())
 
     def _render(self, model: ProjectModel, inputs: set[Path]) -> Result:
@@ -161,6 +204,10 @@ class Project:
         inputs = self.inputs.copy()
         if stage == "generate":
             model = ProjectModel.load(_latest_model(output, raw, transformed))
+            if self._explicit_roots:
+                # The saved graph may have been computed for different roots.
+                # Preserve the saved declarations and never replay rename rules.
+                resolve_includes(model, config, strict_roots=True)
         elif stage == "transform":
             model = ProjectModel.load(output / raw)
         else:
@@ -171,7 +218,9 @@ class Project:
                 files[raw] = model.to_bytes()
 
         if stage in ("build", "check", "transform"):
-            Transformer().transform_model(model, config)
+            Transformer().transform_model(
+                model, config, strict_roots=self._explicit_roots
+            )
             if save_models:
                 files[transformed] = model.to_bytes()
 

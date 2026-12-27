@@ -10,7 +10,9 @@ from copy import deepcopy
 from dataclasses import dataclass, field, fields
 from difflib import get_close_matches
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, Union
+
+Jobs = Union[int, Literal["auto"]]
 
 logger = logging.getLogger(__name__)
 _FORMATS = {".json", ".yaml", ".yml"}
@@ -267,6 +269,7 @@ class _Options:
     model_output_path: str = "model.json"
     model_transformed_output_path: str = "model_transformed.json"
     recursive_search: bool = True
+    jobs: Jobs = "auto"
     defines: dict[str, str | int | bool] | None = None
     include_depth: int = 1
     include_filter_local_only: bool = False
@@ -319,6 +322,10 @@ class Config(_Options):
             self._require_sources()
         for option in fields(_Options):
             value = getattr(self, option.name)
+            if option.name == "jobs":
+                if value != "auto" and (type(value) is not int or value < 1):
+                    raise ConfigError("jobs must be a positive integer or 'auto'")
+                continue
             if isinstance(option.default, str) and (
                 not isinstance(value, str) or not value.strip()
             ):

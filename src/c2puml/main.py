@@ -9,7 +9,7 @@ import os
 import sys
 from pathlib import Path
 
-from .config import read_config
+from .config import Jobs, read_config
 from .core.rendering import RenderOptions
 from .project import STAGES, Project, convert
 
@@ -28,6 +28,18 @@ hide circle
 {% endfor %}
 @enduml
 """
+
+
+def parse_jobs(value: str) -> Jobs:
+    """Convert command-line worker counts without coercing YAML values."""
+    if value == "auto":
+        return "auto"
+    try:
+        return int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            "expected 'auto' or a positive integer"
+        ) from None
 
 
 def _arguments(argv):
@@ -52,7 +64,20 @@ def _arguments(argv):
         metavar="NAME",
         help="Read one C file from stdin and print its diagram, e.g. --stdin api.h",
     )
+    add(
+        "--root",
+        action="append",
+        metavar="FILE_OR_GLOB",
+        help="Choose diagram roots, e.g. --root api.h or --root '*.h' (repeatable)",
+    )
     add("-o", "--output", "--output-dir", help="Override output directory")
+    add(
+        "-j",
+        "--jobs",
+        type=parse_jobs,
+        metavar="N|auto",
+        help="Choose parser workers automatically (default) or set a limit (1 for serial)",
+    )
     add("--profile", help="Apply a named configuration profile")
     add(
         "-D",
@@ -91,6 +116,10 @@ def _arguments(argv):
             args.config = part
         else:
             parser.error(f"unexpected argument: {part}")
+    if args.root and (args.stdin is not None or args.command == "parse"):
+        parser.error(
+            "--root selects diagram files and cannot be used with --stdin or parse"
+        )
     if args.stdin is not None:
         if (
             args.command
@@ -125,7 +154,9 @@ def _init(args):
         or args.var
         or args.define
     ):
-        raise ValueError("init accepts --config, --source, --output and --template")
+        raise ValueError(
+            "init accepts --config, --source, --root, --jobs, --output and --template"
+        )
     path = Path(args.config or "c2puml.yaml")
     if path.suffix.lower() not in (".yaml", ".yml", ".json"):
         raise ValueError("Choose a .yaml, .yml or .json file for init")
@@ -148,6 +179,14 @@ def _init(args):
             }
         },
     }
+    if args.root or args.jobs is not None:
+        project = Project.load(
+            sources=args.source or ["."], roots=args.root, jobs=args.jobs
+        )
+        if args.jobs is not None:
+            settings["jobs"] = project.config.jobs
+        if args.root:
+            settings["render"]["roots"] = project.config.render["roots"]
     template = Path(args.template) if args.template else None
     if template:
         settings["render"]["template"] = _relative(template, path.parent)
@@ -195,11 +234,23 @@ def _run(args):
         and args.stdin is None
         and args.command not in ("generate", "transform")
     ):
-        raise ValueError("No config found. Use c2puml init, -c FILE, or -s SOURCE_DIR.")
+        if not args.root:
+            raise ValueError(
+                "No config found. Use c2puml init, -c FILE, or -s SOURCE_DIR."
+            )
+        args.source = []
+        for name in args.root:
+            if not Path(name).is_file():
+                raise ValueError(
+                    f"No root file {name!r}. Use -s SOURCE_DIR for patterns."
+                )
+            args.source.append(Path(name).parent)
     project = Project.load(
         path,
         profile=args.profile,
         sources=args.source,
+        roots=args.root,
+        jobs=args.jobs,
         output=args.output,
         template=args.template,
         defines=_assignments(args.define, macro=True) if args.define else None,
