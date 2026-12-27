@@ -62,6 +62,11 @@ branch to refresh the site manually. A failed test or diagram render blocks
 publication. Generated reports stay in run artifacts and Pages. Only the Pages
 job requests Pages and identity token write permissions.
 
+Each deployment attempt uploads a separate `github-pages-<attempt>` archive.
+The job uses read access to Actions to verify that the run lists the new
+archive ID before publishing. If deployment fails, rerun the failed job
+to reuse the verified reports and diagrams from that run.
+
 ## Release and publish
 
 1. Run **10** from main after reviewing the checks. Leave `version_override`
