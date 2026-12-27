@@ -1,4 +1,5 @@
 import "./style.css";
+import { versionInfo } from "./versions.js";
 import { parseDocument } from "yaml";
 import { examples, starterConfig, starterTemplate } from "./examples.js";
 import {
@@ -48,7 +49,9 @@ let p,
 const closed = new Set();
 const keys = () => Object.keys(p.files);
 const exists = (path) => Object.hasOwn(p.files, path);
-const paths = ["active", "root", "config", "template"];
+const paths = ["active", "root", "config", "transformations", "template"];
+const isTransformFile = (name) =>
+  /(^|\/)transformations?\.(ya?ml|json)$/i.test(name);
 const defaults = () => ({
   id: crypto.randomUUID(),
   name: "Untitled",
@@ -56,6 +59,7 @@ const defaults = () => ({
   folders: [],
   active: "",
   config: "",
+  transformations: "",
   template: "",
   profile: "",
   root: "",
@@ -102,6 +106,10 @@ async function flush() {
     }
   }
 }
+versionInfo(async () => {
+  if (unsaved) await flush();
+  return !unsaved;
+});
 function persist() {
   unsaved = true;
   serial++;
@@ -189,6 +197,8 @@ function refresh() {
   document.title = p.name + " · c2puml Studio";
   const names = keys();
   for (const key of paths) if (!exists(p[key])) p[key] = "";
+  if (!isConfig(p.transformations) || p.config === p.transformations)
+    p.transformations = "";
   if (!p.config) p.profile = "";
   if (!p.active) p.active = names.find(isSource) || names[0] || "";
   p.tabs = p.tabs.filter(exists);
@@ -236,8 +246,75 @@ function example(index) {
     active,
     profile,
     example: index,
+    exampleRevision: examples[index].revision,
     tabs: [active, ...(config ? [config] : [])],
   };
+}
+// Early Studio copies have no revision. Recognize the retired example only
+// on projects created from the bundle, never on a user's imported files.
+function needsUpdate(project, entry) {
+  if (!entry?.revision) return false;
+  if (project.exampleRevision != null)
+    return project.exampleRevision < entry.revision;
+  return (
+    entry.slug === "autosar" &&
+    (Object.hasOwn(project.files, "templates/sequence.puml.j2") ||
+      profileNames(project, entry.config).includes("sequence"))
+  );
+}
+const seenUpdates = new Set();
+async function restoreProject(project) {
+  const entry = examples[project.example];
+  if (!needsUpdate(project, entry)) return switchProject(project);
+  const key = `c2puml:example-update:${project.id}:${entry.revision}`;
+  try {
+    if (sessionStorage.getItem(key)) seenUpdates.add(key);
+  } catch {
+    // The in-memory set still works when browser storage is restricted.
+  }
+  if (seenUpdates.has(key)) return switchProject(project);
+  const d = modal("Updated AUTOSAR example");
+  const controls = el("div", "controls");
+  const open = button(
+    "Open updated example",
+    "FolderOpen",
+    () => d.close("update"),
+    "primary",
+  );
+  controls.append(
+    button("Keep saved copy", null, () => d.close()),
+    open,
+  );
+  d.append(
+    el(
+      "p",
+      "",
+      "Your saved example includes a handwritten sequence. The updated example generates every diagram from C code and headers.",
+    ),
+    el(
+      "p",
+      "",
+      "The update opens as a new project. Find your original and all your edits under Open saved project.",
+    ),
+    controls,
+  );
+  d.returnValue = "";
+  open.focus();
+  await new Promise((resolve) =>
+    d.addEventListener("close", resolve, { once: true }),
+  );
+  seenUpdates.add(key);
+  try {
+    sessionStorage.setItem(key, "seen");
+  } catch {
+    // Session storage is optional.
+  }
+  if (d.returnValue !== "update") return switchProject(project);
+  await switchProject({
+    ...example(project.example),
+    name: entry.name + " (updated)",
+  });
+  pane("output");
 }
 function openFile(path, focus = true) {
   p.active = path;
@@ -258,6 +335,8 @@ function openFile(path, focus = true) {
     p.config === path ? p.profile : "",
     8388608 - otherBytes,
   );
+  // The configuration form also offers keys that standalone rules cannot use.
+  if (path === p.transformations) $("#formToggle").hidden = true;
   renderTree();
   renderTabs();
   if (focus) {
@@ -410,16 +489,28 @@ function fileMenu(anchor, path, folder) {
         },
       ]);
     if (isConfig(path))
-      actions.unshift([
-        "Use configuration",
-        "Settings2",
-        () => {
-          p.config = path;
-          p.profile = "";
-          refresh();
-          out.changed(true);
-        },
-      ]);
+      actions.unshift(
+        [
+          "Use configuration",
+          "Settings2",
+          () => {
+            p.config = path;
+            p.profile = "";
+            refresh();
+            out.changed(true);
+          },
+        ],
+        [
+          "Use transformations",
+          "Workflow",
+          () => {
+            if (path === p.config) p.config = "";
+            p.transformations = path;
+            refresh();
+            out.changed(true);
+          },
+        ],
+      );
     if (isTemplate(path))
       actions.unshift([
         "Use template",
@@ -439,6 +530,7 @@ function create(folder = false, prefix = "", kind = "empty") {
     [
       ["empty", "Empty file"],
       ["config", "Starter YAML configuration"],
+      ["transformations", "Standalone transformations"],
       ["template", "Jinja diagram template"],
     ],
     kind,
@@ -446,6 +538,7 @@ function create(folder = false, prefix = "", kind = "empty") {
   const names = {
     empty: "",
     config: "c2puml.yaml",
+    transformations: "transformations.yaml",
     template: "layout.puml.j2",
   };
   const input = request(
@@ -454,15 +547,23 @@ function create(folder = false, prefix = "", kind = "empty") {
     prefix + names[kind],
     "Create",
     (path) => {
+      const rules =
+        type.value === "transformations" ||
+        (type.value === "empty" && isTransformFile(path));
+      if (rules && !isConfig(path))
+        throw Error("Use a .yaml, .yml or .json file for transformations.");
       const text =
-        type.value === "template"
-          ? starterTemplate
-          : type.value === "config"
-            ? starterConfig
-            : "";
+        {
+          template: starterTemplate,
+          config: starterConfig,
+          transformations: /\.json$/i.test(path)
+            ? '{"transformations": {"remove": {"functions": ["^internal_"]}}}\n'
+            : "transformations:\n  remove:\n    functions: ['^internal_']\n",
+        }[type.value] || "";
       const next = addPath(p, path, folder, text);
       if (!folder) {
-        if (type.value === "config" || (!p.config && isConfig(path))) {
+        if (rules) next.transformations = path;
+        else if (type.value === "config" || (!p.config && isConfig(path))) {
           next.config = path;
           next.profile = "";
         }
@@ -546,7 +647,7 @@ async function projects() {
       const row = el("div", "recent");
       const b = button(name, id === p.id ? "Check" : "FolderOpen", async () => {
         try {
-          if (id !== p.id) await switchProject(await loadProject(id));
+          if (id !== p.id) await restoreProject(await loadProject(id));
           d.close();
         } catch (e) {
           d.append(el("p", "error", e.message));
@@ -673,6 +774,12 @@ async function receive(input, fresh = false) {
               ),
           ) ||
           "";
+      // An imported configuration may already extend a rule file. In that case
+      // let the user opt in to an additional stage through Generation settings.
+      if (!next.config && !next.transformations) {
+        const rules = names.filter(isTransformFile);
+        if (rules.length === 1) next.transformations = rules[0];
+      }
       const restoring = (fresh || !keys().length) && incoming.studio;
       if (restoring) Object.assign(next, restoring);
       const first = restoring?.active || names.find(isSource) || names[0];
@@ -772,6 +879,7 @@ $("#configure").onclick = () => {
     p.config,
   );
   const profile = el("select");
+  const transformations = el("select");
   function update() {
     const names = profileNames(p, config.value);
     options(
@@ -780,6 +888,16 @@ $("#configure").onclick = () => {
       config.value === p.config ? p.profile : "",
     );
     profile.disabled = !names.length;
+    options(
+      transformations,
+      [
+        ["", "No additional transformations"],
+        ...keys().filter((path) => isConfig(path) && path !== config.value),
+      ],
+      transformations.options.length
+        ? transformations.value
+        : p.transformations,
+    );
   }
   update();
   config.onchange = update;
@@ -791,6 +909,7 @@ $("#configure").onclick = () => {
   const controls = el("div", "controls");
   function apply() {
     p.config = config.value;
+    p.transformations = transformations.value;
     p.profile = profile.value;
     p.template = template.value;
     d.close();
@@ -815,6 +934,7 @@ $("#configure").onclick = () => {
   form.append(
     field("Configuration", config),
     field("Profile", profile),
+    field("Transformation file", transformations),
     field("Template override", template),
     controls,
   );
@@ -888,7 +1008,7 @@ async function start() {
         notice("Local projects unavailable. Export your work as ZIP.");
       }
     }
-    if (savedCopy?.example === index) mount(savedCopy);
+    if (savedCopy?.example === index) await restoreProject(savedCopy);
     else {
       const next = example(index);
       const requested = params.get("profile");
@@ -901,7 +1021,7 @@ async function start() {
   try {
     const recent = (await listProjects())[0];
     if (recent) {
-      mount(await loadProject(recent.id));
+      await restoreProject(await loadProject(recent.id));
       return;
     }
   } catch (e) {

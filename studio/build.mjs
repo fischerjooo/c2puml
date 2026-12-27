@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import {
   readFile,
   writeFile,
@@ -51,8 +52,33 @@ await build({
     AUTOSAR_FILES: JSON.stringify(autosarFiles),
   },
 });
-for (const file of ["index.html", "mark.svg"])
-  await copyFile(file, out + "/" + file);
+await copyFile("mark.svg", out + "/mark.svg");
+// Fingerprint the actual deployable assets, including a new Python release
+// when the Studio sources themselves have not changed.
+const { version } = JSON.parse(await readFile("package.json"));
+const page = await readFile("index.html", "utf8");
+const digest = createHash("sha256").update(version).update(page);
+for (const name of [
+  "app.js",
+  "app.css",
+  "runtime/worker.js",
+  "runtime/studio.py",
+  "runtime/tree_sitter.py",
+  "runtime/c2puml.zip",
+  "diagram/worker.js",
+])
+  digest.update(await readFile(join(out, name)));
+const buildId = digest.digest("hex").slice(0, 12);
+await writeFile(
+  join(out, "version.json"),
+  JSON.stringify({ version, build: buildId }),
+);
+await writeFile(
+  join(out, "index.html"),
+  page
+    .replaceAll("__BUILD__", buildId)
+    .replaceAll("__STUDIO_VERSION__", version),
+);
 const licenses = [];
 for (const mod of Object.keys(
   JSON.parse(await readFile("package.json")).dependencies,

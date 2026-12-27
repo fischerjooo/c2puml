@@ -5,6 +5,19 @@ The first visit opens an editable motor controller. Change a field in
 the generated text, **Model** to inspect the transformed JSON, or **CLI & Python**
 to reproduce the run outside the browser.
 
+On a touchscreen, open **Output → Diagram** and spread two fingers to zoom
+in or pinch them together to zoom out. Drag with one finger to pan. Tap the
+percentage for actual size or the **Fit diagram** icon to see the whole view.
+
+## Check your version
+
+The footer shows the **Studio** editor version and the **c2puml** Python
+version independently. Tap it to check the published build. **Save and
+update** saves the active project and loads the new assets. If an older
+AUTOSAR example is saved locally, **Open updated example** opens the
+new files in a separate project. **Keep saved copy** preserves your current
+workspace. You can always reopen it under **Open saved project**.
+
 ## Start a project
 
 - Click the project name and select **New project** for an empty workspace.
@@ -30,6 +43,27 @@ or share the URL for any built-in profile. The
 headers, configuration and Jinja layouts. Opening a link creates a separate
 project. Reloading that tab resumes its saved copy. Local edits stay in your browser.
 
+To see what a source edit does, remove `#include "CryIf.h"` from `Csm/Csm.c`.
+The corresponding arrow disappears from **architecture**. Restore the line
+to put it back. The diagram shows includes and declarations. It cannot
+determine call order or prove that a callback ran.
+
+## Apply a transformation file
+
+C files can run on their own. Use **Configure → Transformation file** to
+apply optional YAML or JSON rules, with or without a project configuration.
+For example, open the AUTOSAR **types** profile, select
+`transformations.yaml` and click **Apply**. The resulting `Job` refers to
+`JobConfig` and `JobAction`. Select **No additional transformations** to see
+the original names. The C files stay unchanged.
+
+Use **New file → Standalone transformations** to create a rules file, or
+choose **Use transformations** in an existing file's menu. A single imported
+`transformations.yaml`, `.yml` or `.json` is selected automatically when
+there is no configuration or existing selection. The separate file runs after
+any rules in the active configuration and profile. **CLI & Python** includes
+the same selection for local builds.
+
 ## Choose a view
 
 The root selector overrides configured roots for the run. With no roots set,
@@ -53,8 +87,8 @@ Use a compiler for complete C validation.
 
 Studio saves workspaces to IndexedDB in this browser profile. Clearing site
 data or closing private browsing can remove them. Export a **Project ZIP** for
-a backup. A ZIP comment records the selected configuration, root, profile and
-template for a new or empty Studio project. The files are ordinary text files
+a backup. A ZIP comment records the selected configuration, root, profile,
+transformation file and template for a new or empty Studio project. The files are ordinary text files
 and can be extracted without Studio. Export the current SVG, PNG, PlantUML,
 JSON or Python recipe, print to PDF, or download all PlantUML files together.
 
@@ -107,9 +141,17 @@ project operations, storage and archives. Chromium tests exercise real edits,
 imports, downloads, diagnostics and the mobile layout. Four browser outputs
 must match the native [golden files](../tests/golden/) byte for byte.
 
-`npm run build` uses the pinned release in `prepare-runtime.py`.
+`npm run build` uses the pinned release in `wheel.json`.
 `npm run build:latest` resolves the current stable PyPI version and checks
 the wheel against `SHA256SUMS` from its Git release tag. The Pages workflow
 uses that command and deploys the tested `dist/` under `playground/`.
 Runtime dependencies are served from the same directory. Rebuild after a
 release to test compatibility before publishing updated assets.
+
+Each build writes a content ID to `version.json` and uses it on the editor,
+stylesheet, workers and Python package URLs. A changed build prompts the
+user to update. The version check reads only a same-origin manifest.
+When publishing a Studio release, update the version in `package.json`,
+its lockfile and the README links together. Keep the minimum tested PyPI
+version and its GitHub wheel checksum in `wheel.json`. A stale PyPI index
+cannot select an older version than this pin.

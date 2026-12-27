@@ -175,11 +175,13 @@ export function output(project, jump, pane, saveZip) {
     diagnostics([]);
     display();
     try {
-      const { files, config, root, template, profile } = validateProject(p);
+      const { files, config, transformations, root, template, profile } =
+        validateProject(p);
       const next = await generate({
         id,
         files,
         config,
+        transformations,
         root,
         template,
         profile,

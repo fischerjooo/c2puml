@@ -242,6 +242,7 @@ int Sensor_Read(void) {
   ),
   {
     slug: "autosar",
+    revision: 2,
     name: "AUTOSAR Crypto Stack",
     description:
       "Explore Csm, CryIf and the Crypto Driver. Switch profiles to inspect job types and interfaces.",

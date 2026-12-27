@@ -127,7 +127,13 @@ export async function importFiles(input) {
           const meta = JSON.parse(decoder.decode(reader.comment));
           if (meta.format === "c2puml-studio/1") {
             studio = {};
-            for (const key of ["active", "root", "config", "template"]) {
+            for (const key of [
+              "active",
+              "root",
+              "config",
+              "transformations",
+              "template",
+            ]) {
               const value = meta[key];
               if (
                 typeof value === "string" &&
@@ -180,12 +186,13 @@ export async function exportZip(project) {
   for (const [path, text] of Object.entries(files))
     await writer.add(path, new TextReader(text));
   if (typeof project.active !== "string") return writer.close();
-  const { active, config, template, profile, root } = project;
+  const { active, config, transformations, template, profile, root } = project;
   const comment = new TextEncoder().encode(
     JSON.stringify({
       format: "c2puml-studio/1",
       active,
       config,
+      transformations,
       template,
       profile,
       root,

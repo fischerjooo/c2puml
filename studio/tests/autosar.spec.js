@@ -127,3 +127,21 @@ test("the architecture follows includes in the edited C file", async ({
   await expect(raw).toContainText("CRYIF --> HEADER_CRYPTO");
   await expect(page.locator("#profile option")).toHaveCount(6);
 });
+
+test("job references follow the optional rules file on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(link + "&profile=types");
+  await checkView(page, "types", ["Crypto_JobActionType"]);
+  await page.locator("#configure").click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByLabel("Transformation file")
+    .selectOption("transformations.yaml");
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await checkView(page, "types", [
+    "action : JobAction *",
+    "TYPEDEF_JOB --> TYPEDEF_JOBACTION",
+  ]);
+});

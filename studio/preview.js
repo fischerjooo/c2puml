@@ -27,7 +27,7 @@ function fit() {
 }
 function scale(value, originX = 0, originY = 0) {
   fitted = false;
-  const next = Math.max(0.02, Math.min(8, value));
+  const next = Math.max(0.01, Math.min(8, value));
   x = originX + ((x - originX) * next) / zoom;
   y = originY + ((y - originY) * next) / zoom;
   zoom = next;
@@ -43,34 +43,69 @@ $("#percent").onclick = () => {
   x = y = 0;
   scale(1);
 };
+// The image is centered above the toolbar. Measure its unpanned center
+// once per gesture so CSS controls the placement, even on small screens.
+function center() {
+  const box = img.getBoundingClientRect();
+  return { x: box.left + box.width / 2 - x, y: box.top + box.height / 2 - y };
+}
 surface.onwheel = (e) => {
   e.preventDefault();
-  const box = img.parentNode.getBoundingClientRect();
+  const origin = center();
   scale(
     zoom * Math.exp(-e.deltaY * 0.0015),
-    e.clientX - box.left - box.width / 2,
-    e.clientY - box.top - box.height / 2 + 14,
+    e.clientX - origin.x,
+    e.clientY - origin.y,
   );
 };
-let drag;
+const pointers = new Map();
+let origin;
+function position(e) {
+  return { x: e.clientX - origin.x, y: e.clientY - origin.y };
+}
 surface.onpointerdown = (e) => {
-  if (e.target.closest("#tools") || e.button !== 0) return;
+  if (e.target.closest("#tools") || e.button !== 0 || pointers.size >= 2)
+    return;
+  if (!pointers.size) origin = center();
   surface.setPointerCapture(e.pointerId);
-  drag = [e.clientX - x, e.clientY - y];
+  pointers.set(e.pointerId, position(e));
   surface.classList.add("panning");
 };
 surface.onpointermove = (e) => {
-  if (drag && surface.hasPointerCapture(e.pointerId)) {
-    x = e.clientX - drag[0];
-    y = e.clientY - drag[1];
+  const previous = pointers.get(e.pointerId);
+  if (!previous) return;
+  const point = position(e);
+  pointers.set(e.pointerId, point);
+  if (pointers.size === 1) {
+    x += point.x - previous.x;
+    y += point.y - previous.y;
     fitted = false;
     draw();
+    return;
   }
+  // Only one pointer changes per event. Follow half its movement, then
+  // zoom around the new midpoint to keep the same detail between the fingers.
+  const [a, b] = pointers.values();
+  const other = a === point ? b : a;
+  const distance = (p) => Math.max(8, Math.hypot(p.x - other.x, p.y - other.y));
+  const dx = (point.x - previous.x) / 2;
+  const dy = (point.y - previous.y) / 2;
+  x += dx;
+  y += dy;
+  scale(
+    (zoom * distance(point)) / distance(previous),
+    (point.x + other.x) / 2,
+    (point.y + other.y) / 2,
+  );
 };
-surface.onlostpointercapture = () => {
-  drag = null;
-  surface.classList.remove("panning");
-};
+function releasePointer(e) {
+  pointers.delete(e.pointerId);
+  if (!pointers.size) surface.classList.remove("panning");
+}
+surface.onpointerup =
+  surface.onpointercancel =
+  surface.onlostpointercapture =
+    releasePointer;
 surface.ondblclick = (e) => {
   if (!e.target.closest("#tools")) fit();
 };

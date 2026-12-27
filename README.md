@@ -7,10 +7,10 @@ view, optional transformation rules to filter or rename symbols, and a
 template if you want to customize the layout.
 
 [![Tests](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml)
-[![PyPI](https://img.shields.io/pypi/v/c2puml?color=404fdd)](https://pypi.org/project/c2puml/)
 [![Python versions](https://img.shields.io/pypi/pyversions/c2puml)](https://pypi.org/project/c2puml/)
 
-**[Open c2puml Studio](https://fischerjooo.github.io/c2puml/playground/)** ·
+**[Open c2puml Studio 1.1.0](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.0)** ·
+[PyPI 2026.3.0](https://pypi.org/project/c2puml/2026.3.0/) ·
 [Documentation](https://fischerjooo.github.io/c2puml/) ·
 [CLI and configuration](https://fischerjooo.github.io/c2puml/configuration.html) ·
 [Python API](https://fischerjooo.github.io/c2puml/specification.html) ·
@@ -27,17 +27,18 @@ field and the arrow disappears. Switch off `WITH_TIME` to drop the timestamp.
 
 ## Try it in your browser
 
-[Run an editable example](https://fischerjooo.github.io/c2puml/playground/)
+[Run an editable example](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.0)
 or start an empty project. Add C files, headers, YAML and Jinja templates at
 any time by dropping files, a folder or a ZIP into Studio. The released Python
 package and PlantUML run in your browser. Download the diagram or save the
-project as a ZIP before clearing browser storage.
+project as a ZIP for a backup. Tap the versions in the footer to check for
+updates and see the exact editor build and Python version.
 [Studio guide and limits](https://github.com/fischerjooo/c2puml/blob/main/studio/README.md).
 
-[Explore the AUTOSAR Crypto Stack](https://fischerjooo.github.io/c2puml/playground/?example=autosar).
+[Explore the AUTOSAR Crypto Stack](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.0&example=autosar).
 Inspect the Csm, CryIf and Crypto Driver headers, explore the
-[job structures](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=types) or
-[trace the standard types](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=dependencies).
+[job structures](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.0&example=autosar&profile=types) or
+[trace the standard types](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.0&example=autosar&profile=dependencies).
 The [C example and build instructions](https://github.com/fischerjooo/c2puml/tree/main/examples/autosar)
 include a runnable host test.
 
