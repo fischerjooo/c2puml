@@ -5,7 +5,7 @@ All Actions dependencies use commit hashes. Dependabot checks them monthly.
 
 | Workflow | Trigger | Result |
 | --- | --- | --- |
-| [00. Test](00-test.yml) | Pull request to main or master, manual run, or workflow 01 | Linux tests on Python 3.9, 3.12 and 3.14, Windows tests on 3.12, package checks and workflow 02 |
+| [00. Test](00-test.yml) | Pull request to main or master, manual run, or workflow 01 | Linux tests on every Python version from 3.9 through 3.14, Windows tests on 3.12, package checks and workflow 02 |
 | [01. Test and coverage](01-test-and-coverage.yml) | Push to main or master, or manual run | Runs 00 and calls 03 only after success on the default branch |
 | [02. Diagrams](02-puml-to-png.yml) | Workflow 00 or manual run | Checks 4,281 C declarators against GCC, checks both telemetry builds, renders the gallery and validates the documentation site |
 | [03. Pages](03-deploy-website.yml) | Called by 01 | Publishes the gallery and reports from the same run to the github-pages environment |
@@ -27,7 +27,9 @@ It compares shipped source files, scripts, documentation, examples and tests
 with the Git checkout. It runs the packaged tests against the installed wheel
 and checks CLI startup, dependencies, type annotations and combined
 line and branch coverage (minimum 90%). Other platforms
-install directly from the checkout.
+install directly from the checkout and exercise the CLI against the
+committed public API diagram. For a downstream pipeline, see the
+[CI integration guide](../../docs/ci.md).
 
 ## Reproduce the checks
 
@@ -76,7 +78,8 @@ to reuse the verified reports and diagrams from that run.
 
 ## Release and publish
 
-1. Run **10** from main after reviewing the checks. Leave `version_override`
+1. Run **10** from main after reviewing the checks. The workflow verifies
+   that the latest **01** run for the exact main commit succeeded. Leave `version_override`
    empty to use the version in `pyproject.toml`, which produces a tag such as
    `v2026.0.0`. For a release candidate, set it to a version such as
    `2026.0.0rc1`. An override only changes the release snapshot. Existing tags
@@ -88,11 +91,26 @@ to reuse the verified reports and diagrams from that run.
 3. To publish that release, run **11** from main with the exact `tag`,
    including the leading `v`. The workflow compares the downloaded files with
    the checksums in the tag before using the repository secret `PYPI_TOKEN`.
+   It then verifies the filenames and SHA-256 digests on the public PyPI index.
 
 For a new stable release, update `version` in `pyproject.toml` and
 `__version__` in `src/c2puml/__init__.py` together. The installed package,
 CLI and Python API must agree. Choose a version above the previous PyPI
 release so pip recognizes the upgrade. Workflow **11** uses the tested
 release packages directly. It does not rebuild or accept a branch name.
+
+### Recover an interrupted publication
+
+If the tag was pushed but GitHub release creation failed, download the
+`release-<tag>-<attempt>` artifact from **10** within 14 days. Compare its
+`SHA256SUMS` with the file in the tag and verify both distributions with
+`sha256sum -c ../SHA256SUMS` from the extracted `dist` directory. Complete
+the GitHub release on that tag using the verified packages, checksums and
+release notes. Preserve the original tag and files.
+
+For a partial PyPI upload, compare any published files with the tagged
+checksums first. Rerun **11** on the same tag if they match. The preflight rejects yanked or conflicting files. Matching
+filenames are skipped and both public hashes must pass the final check.
+If any digest differs, stop and investigate before publishing a new version.
 
 Neither release workflow runs automatically on a push or pull request.

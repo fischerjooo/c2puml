@@ -52,12 +52,9 @@
   <section class="more">
     <h2>Guides</h2>
     <div class="guides">
-      {% for path, label in guides.items() %}
+      {% for path, (label, summary) in guides.items() %}
       <a href="{{ path }}"><b>{{ label }} <span>→</span></b>
-        {{ ["Choose files, set build flags and reuse a model.",
-            "Parse strings and folders from your own code.",
-            "Change a signature or design a full Jinja layout.",
-            "Compare a pump controller and a telemetry packet."][loop.index0] }}
+        {{ summary }}
       </a>
       {% endfor %}
     </div>

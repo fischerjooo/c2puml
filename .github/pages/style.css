@@ -54,7 +54,7 @@ figcaption a {white-space:nowrap}
 .terminal pre {white-space:pre-wrap;overflow-wrap:anywhere}
 .output {padding:1.1rem 1.3rem 0;color:#7fe8cf;border-top:1px solid #354164}
 .more {padding-block:3rem 4rem}
-.guides {display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
+.guides {display:grid;grid-template-columns:repeat(5,1fr);gap:1rem}
 .guides a {padding:1.25rem;font-weight:400;background:var(--panel);border-radius:1rem}
 .guides b {color:var(--ink);font-size:1.05rem;display:flex;justify-content:space-between;margin-bottom:.6rem}
 .guides span {color:var(--blue)}
@@ -94,6 +94,7 @@ pre :is(.mi,.o,.na,.nn) {color:#ffc991}
   .bar,.bar nav {gap:1rem}
   .hero,.start {grid-template-columns:1fr 1.1fr;gap:1.5rem}
   .guides {grid-template-columns:1fr 1fr}
+  .guides a:last-child {grid-column:1/-1}
   .reading {grid-template-columns:12rem minmax(0,1fr);gap:1.5rem}
   .switch button {padding:.46rem .58rem}
   .start>div:first-child pre {white-space:pre-wrap;overflow-wrap:anywhere}

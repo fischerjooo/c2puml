@@ -87,6 +87,13 @@ def parse_files(
             yield from map(parse, window)
         else:
             return
+    elif jobs > 1:
+        # A caller such as multiprocessing.Pool may already own the workers.
+        # Daemonic workers cannot start children, even with an explicit limit.
+        from multiprocessing import current_process
+
+        if current_process().daemon:
+            jobs = 1
 
     workers = min(jobs, _cpu_count()) if jobs > 1 else 1
     if workers < 2:

@@ -1,6 +1,6 @@
 # Configuration and CLI
 
-[Python API](specification.md) · [Templates and formatting](puml_template.md) · [Example gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html)
+[CI guide](ci.md) · [Python API](specification.md) · [Templates and formatting](puml_template.md) · [Example gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html)
 
 **Start with one header** to preview a public API, then add its implementation
 to see which functions the header exposes. You can try the examples below
@@ -9,6 +9,7 @@ in an empty directory after installing `c2puml`.
 | Task | Where to start |
 | --- | --- |
 | Preview a single file | [Header roots](#start-a-diagram-at-a-header) or [stdin](#pipe-one-file) |
+| Check for stale documentation | [CI checks and JSON reports](ci.md#read-a-check-report) |
 | Save diagrams and reuse a model | [Commands](#choose-a-command) |
 | Share one setup across teams | [Paths](#configuration-files-and-paths) and [profiles](#share-settings-and-select-a-profile) |
 | Reduce a large tree to one module | [File and include filters](#select-files-and-includes) and [parallel parsing](#large-projects) |
@@ -120,6 +121,12 @@ Pass `--root '*.h'` at initialization to start from headers by default.
 | `c2puml parse` | Source files, filters and build definitions | Raw `model.json` |
 | `c2puml transform` | Raw model and rules | `model_transformed.json` |
 | `c2puml generate` | Most recently modified model, preferring the transformed model on a tie | Diagrams only |
+
+`check` requires all source folders and every configured `render.roots` pattern
+to match. Regular builds still allow optional patterns in configuration.
+Explicit `--root` arguments always have to match. Add `--up-to-date` to
+compare the expected diagram files and `--json` for machine-readable output.
+See the [CI guide](ci.md) for examples and exit codes.
 
 **After a change**, keep the output directory fixed and pick the shortest
 run that can see the change.
@@ -331,8 +338,11 @@ c2puml -c build.yaml check -DTRACE -DVERSION=5
 | `defines: {TRACE: false}` | Inactive | Active |
 | `defines: {TRACE: true}` or `-DTRACE` | Active | Active |
 
-Omitting `defines` entirely uses the legacy preprocessor. An empty mapping
-enables explicit branch selection. CLI definitions override configured
+Omitting `defines` preserves the legacy overview of nested alternatives.
+The scanner selects a top-level branch, including `#elif` and `#else`,
+and tracks local definitions in active branches. Under a visible outer
+guard it can display declarations from multiple nested alternatives.
+For a specific build, use `defines: {}` to evaluate every level. CLI definitions override configured
 values and also enable branch selection. Values can be integers, strings or
 booleans. Leave the key out of the base settings to test its presence.
 
@@ -371,6 +381,7 @@ first group contains tiny files, later groups still get checked.
 
 The parser caps workers at the available CPUs, submits bounded batches and
 assembles results in discovery order. A single file stays in one process.
+Inside a daemonic process, even explicit worker requests run serially.
 If worker startup fails or a pool breaks, parsing resumes serially at the
 first outstanding file. Source errors still identify the failing path.
 
@@ -378,6 +389,6 @@ first outstanding file. Source errors still identify the failing path.
 
 Set `hide_macro_values: true` to hide object-like macro values. A positive
 `max_function_signature_chars` shortens default signatures at parameter
-boundaries. The default `0` keeps all parameters. Continue to
+boundaries. The default `0` keeps all parameters. Negative limits are invalid. Continue to
 [Templates and formatting](puml_template.md) to customize signatures or
 replace the entire diagram layout.

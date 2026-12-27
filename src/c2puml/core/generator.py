@@ -7,16 +7,18 @@ from copy import deepcopy
 from pathlib import Path
 
 from ..config import Config
+from ..literals import sub_unquoted
 from ..models import FileModel, Function, ProjectModel
 from ..outputs import safe_relative_path, write_outputs
-from .diagram import POINTER, Diagram, Node, ProjectIndex, is_header
-from .parse_utils import normalize_type_and_name_for_arrays
+from .diagram import Diagram, Node, ProjectIndex, is_header, pointer_slot
+from .parse_utils import clean_type_string, normalize_type_and_name_for_arrays
 from .rendering import (
     SECTIONS,
     DiagramFile,
     RenderOptions,
     Templates,
     identifier,
+    macro_definition,
     quoted,
     relative_path,
     select_roots,
@@ -29,7 +31,6 @@ COMMENTS = {
     "contains": "Anonymous structure relationships (composition)",
 }
 _STORAGE = re.compile(r"\b(?:extern|LOCAL_INLINE)\s+")
-_MACRO = re.compile(r"#\s*define\s+(\w+)(\([^)]*\))?")
 _NodeCache = dict[tuple[str, str, str], tuple[str, dict[str, list[str]]]]
 
 
@@ -41,7 +42,7 @@ def _declaration(type_name: str, name: str) -> tuple[str, str]:
     """
     if name == "...":
         return type_name, type_name
-    pointer = POINTER.search(type_name) if "(" in type_name else None
+    pointer = pointer_slot(type_name)
     if pointer:
         if pointer["name"] == name:
             bare = type_name[: pointer.end("ptr")] + type_name[pointer.end("name") :]
@@ -49,7 +50,7 @@ def _declaration(type_name: str, name: str) -> tuple[str, str]:
         if not pointer["name"]:
             ptr = pointer["ptr"]
             space = "" if ptr.endswith("*") else " "
-            named = f"({ptr}{space}{name}{pointer['dims'].strip()})"
+            named = f"({ptr}{space}{name}"
             return type_name, type_name[: pointer.start()] + named + type_name[
                 pointer.end() :
             ]
@@ -248,7 +249,7 @@ class Generator:
         elif node.kind in ("struct", "union"):
             fields = []
             for item in node.data.fields:
-                type_name = " ".join(item.type.split())
+                type_name = clean_type_string(item.type)
                 type_name, declaration = _declaration(type_name, item.name)
                 default = "+ " + declaration
                 if item.bit_width is not None:
@@ -277,7 +278,7 @@ class Generator:
                 )
             node.sections["values"] = values
         else:
-            default = "alias of " + " ".join(node.data.original_type.split())
+            default = "alias of " + clean_type_string(node.data.original_type)
             node.sections["alias"] = [
                 self.templates.render(
                     "format.alias", context, default, node=node, item=node.data
@@ -357,10 +358,10 @@ class Generator:
             return self._function(item, node, visibility, context)
 
         if section == "macros":
-            declaration = item.strip()
-            match = _MACRO.match(declaration)
-            if match and (self.hide_macro_values or match[2]):
+            declaration, match = macro_definition(item)
+            if match and (self.hide_macro_values or match["params"]):
                 declaration = match[0]
+            declaration = declaration.strip()
             hook, details = "format.macro", {"macro": declaration}
         else:
             type_name, name = normalize_type_and_name_for_arrays(item.type, item.name)
@@ -396,7 +397,7 @@ class Generator:
                     params.append(param)
         else:
             params = [_declaration(p.type, p.name)[1] for p in item.parameters]
-        return_type = _STORAGE.sub("", item.return_type).strip()
+        return_type = sub_unquoted(_STORAGE, "", item.return_type).strip()
         prefix = visibility + " "
         limit = self.max_function_signature_chars
         if limit > 0:

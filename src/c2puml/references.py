@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Mapping
 from functools import cached_property
 from typing import TYPE_CHECKING
+
+from .literals import LITERALS
 
 if TYPE_CHECKING:
     from .models import FileModel
@@ -20,6 +22,58 @@ def include_paths(source: str, files: dict[str, FileModel]) -> dict[str, list[st
         if target != source and target in files:
             paths.setdefault(target, []).append(path)
     return paths
+
+
+def reachable_files(source: str, adjacency: Mapping[str, Collection[str]]) -> set[str]:
+    """Return the source and all files reachable through the supplied edges."""
+    seen = {source}
+    pending = [source]
+    while pending:
+        for target in adjacency.get(pending.pop(), ()):
+            if target not in seen:
+                seen.add(target)
+                pending.append(target)
+    return seen
+
+
+_CACHED_HEADERS = 8
+
+
+class IncludeGraph:
+    """Resolve visible definitions on a fixed include graph for one pass."""
+
+    def __init__(self, adjacency: Mapping[str, Collection[str]]) -> None:
+        self._includes = adjacency
+        self._consumers: dict[str, set[str]] = {}
+        self._last_source: str | None = None
+        self._reachable: set[str] = set()
+
+    @cached_property
+    def _reverse(self) -> dict[str, list[str]]:
+        reverse: dict[str, list[str]] = {}
+        for source, headers in self._includes.items():
+            for header in headers:
+                reverse.setdefault(header, []).append(source)
+        return reverse
+
+    def visible(self, source: str, candidates: Collection[str]) -> set[str]:
+        """Keep exactly the candidate filenames reachable from this source."""
+        # Bound reverse walks across the entire pass. Evicting a header could
+        # force a full traversal for each source with the same set of tags.
+        if source != self._last_source and len(candidates) <= _CACHED_HEADERS:
+            missing = set(candidates).difference(self._consumers)
+            if len(self._consumers) + len(missing) <= _CACHED_HEADERS:
+                for name in missing:
+                    self._consumers[name] = reachable_files(name, self._reverse)
+                return {name for name in candidates if source in self._consumers[name]}
+        # Beyond the shared budget use one forward walk per source.
+        if source != self._last_source:
+            self._reachable = reachable_files(source, self._includes)
+            self._last_source = source
+        # A widely reused tag may have thousands of unrelated definitions.
+        if len(self._reachable) < len(candidates):
+            return {name for name in self._reachable if name in candidates}
+        return self._reachable.intersection(candidates)
 
 
 TYPE_REFERENCE = re.compile(r"\b(?:(struct|union|enum)\s+)?([A-Za-z_]\w*)\b")
@@ -37,8 +91,6 @@ class TypeIndex:
 
     def __init__(self, files: dict[str, FileModel]) -> None:
         self.files = files
-        self._last_source = ""
-        self._reachable: set[str] = set()
         self.names = {
             name
             for file in files.values()
@@ -63,22 +115,16 @@ class TypeIndex:
         return tags
 
     @cached_property
-    def by_name(self) -> dict[str, FileModel]:
-        return {file.name: file for file in self.files.values()}
-
-    def _visible_from(self, source: str) -> set[str]:
-        # Only ambiguous tags require walking includes. Resolve one source at
-        # a time so long include chains do not retain a quadratic set of paths.
-        if source != self._last_source:
-            seen = {source}
-            pending = [source]
-            while pending:
-                for header in include_paths(pending.pop(), self.by_name):
-                    if header not in seen:
-                        seen.add(header)
-                        pending.append(header)
-            self._last_source, self._reachable = source, seen
-        return self._reachable
+    def _graph(self) -> IncludeGraph:
+        """Only ambiguous tags need an include graph."""
+        files = {file.name: file for file in self.files.values()}
+        return IncludeGraph(
+            {
+                name: tuple(include_paths(name, files))
+                for name, file in files.items()
+                if file.includes
+            }
+        )
 
     def dependencies(self, path: str, spellings: Iterable[str]) -> set[str]:
         found: set[str] = set()
@@ -87,6 +133,8 @@ class TypeIndex:
                 if spelling in self.names:
                     found.add(spelling)
                 continue
+            if '"' in spelling or "'" in spelling:
+                spelling = LITERALS.sub(" ", spelling)
             for kind, name in TYPE_REFERENCE.findall(spelling):
                 if not kind:
                     if name in self.names:
@@ -98,7 +146,7 @@ class TypeIndex:
                 elif len(candidates) == 1:
                     found.update(candidates.values())
                 elif candidates:
-                    visible = self._visible_from(path).intersection(candidates)
+                    visible = self._graph.visible(path, candidates)
                     if len(visible) == 1:
                         found.add(candidates[visible.pop()])
         return found

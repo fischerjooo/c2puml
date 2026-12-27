@@ -13,6 +13,7 @@ on:
         default: ""
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -36,6 +37,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+
+      - name: Require successful main checks on the exact release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/01-test-and-coverage.yml/runs"
+          gh api "$endpoint?head_sha=$GITHUB_SHA&branch=main&per_page=1" |
+            jq -e --arg sha "$GITHUB_SHA" '
+              .workflow_runs[0] |
+              .head_sha == $sha and .status == "completed" and .conclusion == "success"
+            ' || { echo "::error::Run workflow 01 successfully on $GITHUB_SHA before releasing."; exit 1; }
 
       - name: Validate release version
         env:
@@ -71,7 +83,7 @@ jobs:
           fi
           git worktree add --detach --no-checkout "$RUNNER_TEMP/snapshot" "$parent"
           git -C "$RUNNER_TEMP/snapshot" restore --source="$GITHUB_SHA" --staged --worktree -- \
-            .gitignore LICENSE MANIFEST.in README.md main.py pyproject.toml requirements-dev.txt \
+            .gitattributes .gitignore LICENSE MANIFEST.in README.md main.py pyproject.toml requirements-dev.txt \
             src/c2puml docs examples/controller scripts tests
 
       - name: Set package versions and write the release notes
@@ -112,6 +124,17 @@ jobs:
           git diff --exit-code
           (cd dist && sha256sum -- *.whl *.tar.gz) > SHA256SUMS
           git add SHA256SUMS
+
+      - name: Preserve the tested files for release recovery
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ env.TAG }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/snapshot/dist/*
+            ${{ runner.temp }}/snapshot/SHA256SUMS
+            ${{ runner.temp }}/snapshot/release-note.md
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Publish the release branch and tag together, then attach the tested packages
         working-directory: ${{ runner.temp }}/snapshot

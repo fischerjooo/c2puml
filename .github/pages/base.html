@@ -19,7 +19,7 @@
         </svg>c2puml
       </a>
       <nav aria-label="Documentation">
-        {% for path, label in guides.items() %}
+        {% for path, (label, _) in guides.items() %}
         <a href="{{ path }}"{% if current == path %} aria-current="page"{% endif %}>{{ "CLI" if path == "configuration.html" else label }}</a>
         {% endfor %}
       </nav>

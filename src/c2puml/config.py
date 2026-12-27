@@ -12,6 +12,8 @@ from difflib import get_close_matches
 from pathlib import Path
 from typing import Any, Literal, Union
 
+from .utils import unique_mapping
+
 Jobs = Union[int, Literal["auto"]]
 
 logger = logging.getLogger(__name__)
@@ -72,23 +74,14 @@ def _merge(base, overrides, path=()):
     return base
 
 
-def _unique_pairs(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ConfigError(f"Duplicate key {key!r}")
-        result[key] = value
-    return result
-
-
 def _read_file(path):
     if path.suffix.lower() not in _FORMATS:
         raise ConfigError(f"Expected a .json, .yaml or .yml configuration file: {path}")
     content = path.read_text(encoding="utf-8-sig")
     if path.suffix.lower() == ".json":
         try:
-            data = json.loads(content, object_pairs_hook=_unique_pairs)
-            json.dumps(data, allow_nan=False)
+            data = json.loads(content, object_pairs_hook=unique_mapping)
+            json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
             return data
         except (ValueError, RecursionError) as exc:
             raise ConfigError(f"Invalid JSON: {exc}") from exc
@@ -99,7 +92,7 @@ def _read_file(path):
         def construct_mapping(self, node, deep=False):
             # In YAML 1.1 plain keys like ON and OFF are booleans. Keep C
             # identifiers intact while decoding values with the safe loader.
-            return _unique_pairs(
+            return unique_mapping(
                 (self.construct_scalar(k), self.construct_object(v, deep=deep))
                 for k, v in node.value
             )
@@ -107,9 +100,19 @@ def _read_file(path):
     try:
         # Keep YAML settings compatible with JSON model exports and reject cycles.
         data = yaml.load(content, Loader=ConfigLoader)
-        json.dumps(data, allow_nan=False)
+        json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
         return data
-    except (yaml.YAMLError, TypeError, ValueError, RecursionError) as exc:
+    # PyYAML's scalar constructors can raise built-in exceptions for malformed
+    # explicitly tagged values (for example !!bool maybe or !!int "").
+    except (
+        yaml.YAMLError,
+        TypeError,
+        ValueError,
+        RecursionError,
+        LookupError,
+        AttributeError,
+        OverflowError,
+    ) as exc:
         raise ConfigError(f"Invalid YAML: {exc}") from exc
 
 
@@ -199,7 +202,7 @@ def load_config_from_path(config_path, profile=None, *, inputs=None) -> dict:
     return data
 
 
-def _depth(value, key):
+def _nonnegative(value, key):
     if type(value) is not int or value < 0:
         raise ConfigError(f"{key} must be a non-negative integer")
 
@@ -340,9 +343,8 @@ class Config(_Options):
                 raise ConfigError(f"{option.name} must be a non-empty string")
             if isinstance(option.default, bool) and type(value) is not bool:
                 raise ConfigError(f"{option.name} must be a boolean")
-        _depth(self.include_depth, "include_depth")
-        if type(self.max_function_signature_chars) is not int:
-            raise ConfigError("max_function_signature_chars must be an integer")
+        _nonnegative(self.include_depth, "include_depth")
+        _nonnegative(self.max_function_signature_chars, "max_function_signature_chars")
         if self.defines is not None:
             for name, value in _mapping(self.defines, "defines").items():
                 if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", name):
@@ -368,7 +370,7 @@ class Config(_Options):
         for name, settings in _mapping(self.file_specific, "file_specific").items():
             key = f"file_specific.{name}"
             _mapping(settings, key, {"include_depth", "include_filter"})
-            _depth(
+            _nonnegative(
                 settings.get("include_depth", self.include_depth),
                 f"{key}.include_depth",
             )

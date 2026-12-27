@@ -66,6 +66,30 @@ jobs:
           (cd dist && sha256sum "$wheel" "$sdist") | diff -u SHA256SUMS -
           python -m twine check --strict "dist/$wheel" "dist/$sdist"
 
+      - name: Reject conflicting or yanked files before resuming an upload
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import urlopen
+
+          version = os.environ["TAG"][1:]
+          expected = set(Path("SHA256SUMS").read_text().splitlines())
+          try:
+              with urlopen(f"https://pypi.org/pypi/c2puml/{version}/json", timeout=15) as response:
+                  files = json.load(response)["urls"]
+          except HTTPError as exc:
+              if exc.code != 404:
+                  raise
+              files = []
+          for file in files:
+              line = f'{file["digests"]["sha256"]}  {file["filename"]}'
+              if file["yanked"] or line not in expected:
+                  raise SystemExit(f'Conflicting file on PyPI: {file["filename"]}')
+          PY
+
       - name: Upload the verified distributions to PyPI
         env:
           TWINE_USERNAME: __token__
@@ -73,5 +97,20 @@ jobs:
         run: |
           : "${TWINE_PASSWORD:?Set the PYPI_TOKEN repository secret.}"
           version=${TAG#v}
-          python -m twine upload --non-interactive --repository pypi \
+          python -m twine upload --non-interactive --skip-existing --repository pypi \
             "dist/c2puml-$version-py3-none-any.whl" "dist/c2puml-$version.tar.gz"
+
+      - name: Confirm both public PyPI files match the tagged release
+        run: |
+          url="https://pypi.org/pypi/c2puml/${TAG#v}/json"
+          for delay in 1 2 4 8 16 32; do
+            sleep "$delay"
+            if curl --fail --silent --show-error --max-time 15 "$url" |
+               jq -r '.urls | sort_by(.filename)[] | select(.yanked == false) | "\(.digests.sha256)  \(.filename)"' |
+               diff -u SHA256SUMS -; then
+              echo "PyPI matches both tested release artifacts for $TAG."
+              exit 0
+            fi
+          done
+          echo "::error::Could not confirm $TAG on PyPI. Check both file digests before retrying."
+          exit 1

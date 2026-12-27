@@ -12,6 +12,8 @@ from .core import (
     PreprocessorManager,
     Transformer,
 )
+from .core.parser import DuplicateFilenameError
+from .core.preprocessor import ConditionalError
 from .main import main
 from .models import (
     Alias,
@@ -27,7 +29,7 @@ from .models import (
 )
 from .project import Project, Result, convert
 
-__version__ = "2026.1.0"
+__version__ = "2026.2.0"
 __author__ = "C2PUML Team"
 
 # Preserve imports such as "from c2puml.parser import Parser".
@@ -38,6 +40,8 @@ __all__ = [
     "main",
     "convert",
     "ConfigError",
+    "ConditionalError",
+    "DuplicateFilenameError",
     "Project",
     "Result",
     "Config",

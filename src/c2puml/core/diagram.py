@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
 from ..models import FileModel, ProjectModel
+from ..references import IncludeGraph
+from .parse_utils import LITERAL
 from .rendering import (
     ARROWS,
     KINDS,
@@ -18,11 +22,52 @@ from .rendering import (
     identifier,
 )
 
-# A callback declarator, including qualifiers, arrays and pointers to arrays.
-POINTER = re.compile(
-    r"\(\s*(?P<ptr>\*(?:\s*(?:\*|(?:const|volatile|restrict|_Atomic|__restrict__?)\b))*)"
-    r"(?:\s*(?P<name>[A-Za-z_]\w*))?\s*(?P<dims>(?:\[[^\]]*\]\s*)*)\)(?=\s*[\[(])"
+# Match the identifier slot. Array bounds may themselves contain arbitrary
+# expressions, so leave the suffix intact when inserting a name.
+_QUALIFIER = (
+    r"const|volatile|restrict|_Atomic|constexpr|_Noreturn|noreturn"
+    r"|__restrict(?:__)?|__unaligned|_Nullable|_Nonnull|_Null_unspecified"
 )
+_DECLARATOR = re.compile(
+    LITERAL + r"|[][)]|"
+    rf"\(\s*(?P<ptr>\*(?:\s*(?:\*|(?:{_QUALIFIER})\b))*)"
+    r"(?:\s*(?P<name>[A-Za-z_]\w*))?\s*(?=\[|\)\s*[\[(])"
+)
+
+
+def _declarator_tokens(spelling: str, offset: int = 0) -> Iterator[re.Match[str]]:
+    """Skip literals and bounds such as sizeof(int (*)[3]) in an array."""
+    depth = 0
+    for token in _DECLARATOR.finditer(spelling, offset):
+        if token[0] == "[":
+            depth += 1
+        elif token[0] == "]":
+            depth -= 1
+        elif not depth:
+            yield token
+
+
+def pointer_slot(spelling: str) -> re.Match[str] | None:
+    """Find the innermost parenthesized pointer in a declaration."""
+    if "(" not in spelling:
+        return None
+    return next((t for t in _declarator_tokens(spelling) if t["ptr"]), None)
+
+
+def _is_callback(name: str, spelling: str) -> bool:
+    """Distinguish a pointer to a function from one passed as an argument."""
+    pointer = pointer_slot(spelling)
+    if not pointer or pointer["name"] not in (None, name):
+        return False
+    if not pointer["name"] and name in re.findall(
+        r"\b(\w+)\s*\(", spelling[: pointer.start()]
+    ):
+        # A function typedef can take an unnamed callback parameter.
+        return False
+    end = next(_declarator_tokens(spelling, pointer.end()), None)
+    return bool(
+        end and end[0] == ")" and spelling[end.end() :].lstrip().startswith("(")
+    )
 
 
 @dataclass
@@ -155,8 +200,7 @@ class Diagram:
         self.edges: list[Edge] = []
         self._aliases: dict[str, int] = {}
         self._file_ids: dict[str, str] = {}
-        self._local_types: dict[tuple[str, str], str] = {}
-        self._types: defaultdict[str, list[str]] = defaultdict(list)
+        self._types: defaultdict[str, dict[str, str | None]] = defaultdict(dict)
         self._nodes(index)
         # The default groups types by file. An explicit alternative order
         # can put e.g. enums before records or headers before sources.
@@ -219,12 +263,6 @@ class Diagram:
         for file in self.files:
             if not (file.structs or file.enums or file.aliases or file.unions):
                 continue
-            callbacks = {
-                name
-                for name, a in file.aliases.items()
-                if (ptr := POINTER.search(a.original_type))
-                and a.original_type[ptr.end() :].lstrip().startswith("(")
-            }
             for kind, collection in (
                 ("struct", file.structs),
                 ("enum", file.enums),
@@ -234,15 +272,19 @@ class Diagram:
                 if kind not in self.options.kinds:
                     continue
                 for name, data in sorted(collection.items()):
-                    if kind == "struct" and name in callbacks:
-                        continue
                     alias = self._unique("TYPEDEF_" + name)
-                    self._local_types.setdefault((file.name, name), alias)
-                    self._types[name].append(alias)
-                    stereotype = {
-                        "enum": "enumeration",
-                        "alias": "function pointer" if name in callbacks else "typedef",
-                    }.get(kind, kind)
+                    # A tag and a typedef can legitimately share a name.
+                    # Saved "uses" entries have no namespace, so keep both
+                    # definitions but never silently prefer the first one.
+                    candidates = self._types[name]
+                    candidates[file.name] = None if file.name in candidates else alias
+                    stereotype = "enumeration" if kind == "enum" else kind
+                    if kind == "alias":
+                        stereotype = (
+                            "function pointer"
+                            if _is_callback(name, data.original_type)
+                            else "typedef"
+                        )
                     self.nodes.append(
                         Node(
                             alias,
@@ -255,14 +297,25 @@ class Diagram:
                         )
                     )
 
-    def _type_id(self, filename, name):
-        local = self._local_types.get((filename, name))
-        if local:
-            return local
-        # A project-wide diagram may have two file-local types with the same spelling.
-        # Avoid guessing the target of an ambiguous cross-file reference.
-        candidates = self._types.get(name, [])
-        return candidates[0] if len(candidates) == 1 else None
+    @cached_property
+    def _graph(self) -> IncludeGraph:
+        graph: dict[str, set[str]] = {}
+        for source, target in self.includes:
+            graph.setdefault(source, set()).add(target)
+        return IncludeGraph(graph)
+
+    def _type_id(self, filename: str, name: str) -> str | None:
+        candidates = self._types.get(name)
+        if not candidates:
+            return None
+        if filename in candidates:
+            return candidates[filename]
+        if len(candidates) == 1:
+            return next(iter(candidates.values()))
+        # A project diagram may contain independent definitions with the same
+        # spelling. Only walk selected includes for ambiguous names.
+        matches = self._graph.visible(filename, candidates)
+        return candidates[matches.pop()] if len(matches) == 1 else None
 
     def _edges(self):
         groups = defaultdict(list)
@@ -300,7 +353,9 @@ class Diagram:
                 continue
             if node.id not in anonymous:
                 add("declares", self._file_ids.get(node.filename), node.id)
-            if not node.name.startswith("__anonymous_"):
+            if "uses" in self.options.relationships and not node.name.startswith(
+                "__anonymous_"
+            ):
                 for used in sorted(getattr(node.data, "uses", ())):
                     target = self._type_id(node.filename, used)
                     if target not in anonymous:

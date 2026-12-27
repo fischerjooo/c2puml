@@ -22,10 +22,23 @@ ROOT = HERE.parents[1]
 REPO = "https://github.com/fischerjooo/c2puml"
 GALLERY = "artifacts/output_example/"
 GUIDES = {
-    "docs/configuration.md": "CLI & configuration",
-    "docs/specification.md": "Python API",
-    "docs/puml_template.md": "Templates",
-    "examples/controller/README.md": "Examples",
+    "docs/configuration.md": (
+        "CLI & configuration",
+        "Choose files, set build flags and reuse a model.",
+    ),
+    "docs/specification.md": (
+        "Python API",
+        "Parse strings and folders from your own code.",
+    ),
+    "docs/puml_template.md": (
+        "Templates",
+        "Change a signature or design a full Jinja layout.",
+    ),
+    "examples/controller/README.md": (
+        "Examples",
+        "Compare a pump controller and a telemetry packet.",
+    ),
+    "docs/ci.md": ("CI guide", "Check diagrams in GitHub Actions, Jenkins or Python."),
 }
 PREVIEWS = {
     "system.svg": "architecture/system",
@@ -142,10 +155,10 @@ def build(output: Path, gallery: Path) -> None:
         gallery=GALLERY,
         version=__version__,
         code_block=code_block,
-        guides={page(path): label for path, label in GUIDES.items()},
+        guides={page(path): details for path, details in GUIDES.items()},
     )
     pages = {"index.html": env.get_template("index.html").render(current="index.html")}
-    for path, label in GUIDES.items():
+    for path, (label, _) in GUIDES.items():
         html, sections = guide(ROOT / path)
         pages[page(path)] = env.get_template("guide.html").render(
             current=page(path), label=label, source=path, html=html, sections=sections

@@ -34,7 +34,7 @@ jobs:
           path: site/artifacts/output_example
       - name: Verify the site before deployment
         run: |
-          for page in index configuration specification puml_template examples; do
+          for page in index configuration specification puml_template examples ci; do
             test -s "site/$page.html"
           done
           test -s site/artifacts/test_reports/test_summary.html

@@ -4,6 +4,11 @@ from __future__ import annotations
 
 import re
 
+from ..literals import CHARACTER as CHARACTER
+from ..literals import LITERAL as LITERAL
+from ..literals import LITERALS, sub_unquoted
+from ..literals import STRING as STRING
+
 # C joins continued lines before recognizing comments. Delimiters can straddle
 # those joins, but the directive scanner still needs the original line numbers.
 SPLICE = r"\\[ \t]*\n"
@@ -13,23 +18,32 @@ COMMENT = (
     rf"|/{_GAP}\*[\s\S]*?(?:\*{_GAP}/|\Z)"
 )
 
-# Consume ordinary text in runs, with one repetition per escape sequence.
-# Repeating an alternation per character wastes memory on generated strings.
-STRING = r'"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"'
-CHARACTER = r"'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'"
-LITERAL = f"{STRING}|{CHARACTER}"
-_LITERALS = re.compile(f"({LITERAL})")
+_WHITESPACE = re.compile(r"\s+")
+_PARENTHESES = re.compile(r" *([()]) *")
+_BRACKETS = re.compile(r"\s*([\[\]])\s*")
+_POINTER_SPACE = re.compile(r"(?<=\*)\s+(?=\*)")
 
 
 def clean_type_string(type_str: str) -> str:
-    return " ".join(type_str.split()) if type_str else type_str
+    if '"' not in type_str and "'" not in type_str:
+        return " ".join(type_str.split())
+    return sub_unquoted(_WHITESPACE, " ", type_str).strip()
+
+
+def clean_alias_string(type_str: str) -> str:
+    return sub_unquoted(_PARENTHESES, r"\1", type_str)
 
 
 def clean_value_string(value_str: str) -> str:
     """Normalize spaces between tokens, leaving quoted bytes unchanged."""
     if not value_str:
         return value_str
-    parts = _LITERALS.split(value_str)
+    # Large generated numeric initializers have no literal boundaries to scan.
+    parts = (
+        LITERALS.split(value_str)
+        if '"' in value_str or "'" in value_str
+        else [value_str]
+    )
     for i in range(0, len(parts), 2):
         text = re.sub(r"\s+", " ", parts[i])
         text = re.sub(r"\s*([{}&])\s*", r"\1", text)
@@ -38,11 +52,11 @@ def clean_value_string(value_str: str) -> str:
 
 
 def fix_array_bracket_spacing(type_str: str) -> str:
-    return re.sub(r"\s*([\[\]])\s*", r"\1", clean_type_string(type_str))
+    return sub_unquoted(_BRACKETS, r"\1", clean_type_string(type_str))
 
 
 def fix_pointer_spacing(type_str: str) -> str:
-    return re.sub(r"(?<=\*)\s+(?=\*)", "", type_str)
+    return sub_unquoted(_POINTER_SPACE, "", type_str)
 
 
 def join_type_with_dims(base_type: str, dims: list[str]) -> str:

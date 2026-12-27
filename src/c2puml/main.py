@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .config import Jobs, read_config
 from .core.rendering import RenderOptions
-from .project import STAGES, Project, convert
+from .project import STAGES, Project, Result, convert
 
 COMMANDS = ("init", "check", *STAGES)
 CONFIG_FILES = ("c2puml.yaml", "c2puml.yml", "c2puml.json", "config.json")
@@ -42,6 +42,13 @@ def parse_jobs(value: str) -> Jobs:
         ) from None
 
 
+def _nonempty(value: str) -> str:
+    """Reject an empty shell variable before discovery or init applies defaults."""
+    if not value.strip():
+        raise argparse.ArgumentTypeError("expected a non-empty value")
+    return value
+
+
 def _arguments(argv):
     from . import __version__
 
@@ -53,24 +60,41 @@ def _arguments(argv):
     )
     add = parser.add_argument
     add("--version", action="version", version=f"c2puml {__version__}")
-    add("steps", nargs="*", metavar="COMMAND", help=", ".join(COMMANDS))
-    add("-c", "--config", help="JSON/YAML file or directory of ordered fragments")
+    add("steps", type=_nonempty, nargs="*", metavar="COMMAND", help=", ".join(COMMANDS))
+    add(
+        "-c",
+        "--config",
+        type=_nonempty,
+        help="JSON/YAML file or directory of ordered fragments",
+    )
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument(
-        "-s", "--source", action="append", help="Source directory, repeat for more"
+        "-s",
+        "--source",
+        type=_nonempty,
+        action="append",
+        help="Source directory, repeat for more",
     )
     inputs.add_argument(
         "--stdin",
+        type=_nonempty,
         metavar="NAME",
         help="Read one C file from stdin and print its diagram, e.g. --stdin api.h",
     )
     add(
         "--root",
+        type=_nonempty,
         action="append",
         metavar="FILE_OR_GLOB",
         help="Choose diagram roots, e.g. --root api.h or --root '*.h' (repeatable)",
     )
-    add("-o", "--output", "--output-dir", help="Override output directory")
+    add(
+        "-o",
+        "--output",
+        "--output-dir",
+        type=_nonempty,
+        help="Override output directory",
+    )
     add(
         "-j",
         "--jobs",
@@ -78,7 +102,7 @@ def _arguments(argv):
         metavar="N|auto",
         help="Choose parser workers automatically (default) or set a limit (1 for serial)",
     )
-    add("--profile", help="Apply a named configuration profile")
+    add("--profile", type=_nonempty, help="Apply a named configuration profile")
     add(
         "-D",
         "--define",
@@ -92,7 +116,9 @@ def _arguments(argv):
         metavar="NAME=TEXT",
         help="Set a template variable (repeatable)",
     )
-    add("--template", help="Use a Jinja layout, or create one with init")
+    add(
+        "--template", type=_nonempty, help="Use a Jinja layout, or create one with init"
+    )
     add("-v", "--verbose", action="store_true", help="Show detailed logs")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -107,6 +133,16 @@ def _arguments(argv):
     mode.add_argument(
         "--diagrams-only", action="store_true", help="Skip writing JSON models"
     )
+    add(
+        "--up-to-date",
+        action="store_true",
+        help="With check, fail if an expected .puml file is missing or changed",
+    )
+    add(
+        "--json",
+        action="store_true",
+        help="With check, print one machine-readable JSON report",
+    )
     args = parser.parse_intermixed_args(argv)
     args.command = None
     for part in args.steps:
@@ -116,6 +152,10 @@ def _arguments(argv):
             args.config = part
         else:
             parser.error(f"unexpected argument: {part}")
+    if (args.json or args.up_to_date) and (
+        args.command != "check" or args.print_config or args.list_profiles
+    ):
+        parser.error("--json and --up-to-date require check without other report modes")
     if args.root and (args.stdin is not None or args.command == "parse"):
         parser.error(
             "--root selects diagram files and cannot be used with --stdin or parse"
@@ -220,6 +260,37 @@ def _assignments(items, *, macro=False):
     return result
 
 
+def _report_check(result: Result, output: str, *, compare: bool, as_json: bool) -> int:
+    """Emit the same check result for humans and for build tools."""
+    outdated = result.outdated_diagrams(output) if compare else None
+    count = len(result.model.files)
+    names = sorted(result.diagrams)
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "ok": not outdated,
+                    "files": count,
+                    "diagrams": names,
+                    "outdated": outdated,
+                },
+                sort_keys=True,
+            )
+        )
+    elif outdated is not None:
+        if outdated:
+            for name in sorted(outdated):
+                print(f"{outdated[name]}: {name}")
+        else:
+            print(f"All {len(names)} diagram(s) are up to date.")
+    else:
+        print(f"Checked {count} files. Would write {len(names)} diagram(s) to {output}")
+        for name in names:
+            print(f"  {name}")
+    return int(bool(outdated))
+
+
 def _run(args):
     if args.command == "init":
         return _init(args)
@@ -274,11 +345,9 @@ def _run(args):
     if args.stdout:
         sys.stdout.write(result.single())
     elif args.command == "check":
-        print(
-            f"Checked {len(result.model.files)} files. Would write {len(diagrams)} diagram(s) to {config.output_dir}"
+        return _report_check(
+            result, config.output_dir, compare=args.up_to_date, as_json=args.json
         )
-        for name in diagrams:
-            print(f"  {name}")
     elif args.command == "parse":
         print(f"Model saved to {Path(config.output_dir) / config.model_output_path}")
     elif args.command == "transform":
@@ -292,20 +361,27 @@ def _run(args):
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the CLI without redirecting the host application's root logger."""
     args = _arguments(argv)
-    stream = (
-        sys.stderr
-        if args.stdout or args.print_config or args.list_profiles
-        else sys.stdout
-    )
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.WARNING,
-        format="%(levelname)s: %(message)s",
-        stream=stream,
-    )
+    machine_output = args.stdout or args.print_config or args.list_profiles or args.json
+    stream = sys.stderr if machine_output else sys.stdout
+    logger = logging.getLogger(__package__)
+    previous = logger.level, logger.propagate
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG if args.verbose else logging.WARNING)
+    logger.propagate = False
     try:
-        _run(args)
-        return 0
+        return _run(args) or 0
     except (OSError, ValueError, RuntimeError) as exc:
-        print(f"c2puml: {exc}", file=stream)
+        if args.json:
+            print(json.dumps({"schema_version": 1, "ok": False, "error": str(exc)}))
+        else:
+            print(f"c2puml: {exc}", file=stream)
         return 1
+    finally:
+        logger.removeHandler(handler)
+        handler.close()
+        logger.setLevel(previous[0])
+        logger.propagate = previous[1]
