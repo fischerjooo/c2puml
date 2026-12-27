@@ -214,3 +214,61 @@ def test_defines_preserve_macro_names_and_distinguish_empty_from_unset(tmp_path)
 def test_bad_preprocessor_settings(invalid):
     with pytest.raises(ValueError, match="defines"):
         Config(defines=invalid)
+
+
+def test_shared_parent_read_once_but_applied_in_declared_order(tmp_path, monkeypatch):
+    from c2puml import config
+
+    parent = tmp_path / "common.yaml"
+    parent.write_text("project_name: base\nrender: {template: layout.j2}\n")
+    left = tmp_path / "left.yaml"
+    left.write_text("extends: common.yaml\nproject_name: left\n")
+    right = tmp_path / "right.yaml"
+    right.write_text("extends: common.yaml\n")
+    entry = tmp_path / "project.yaml"
+    entry.write_text(
+        "extends: [left.yaml, right.yaml]\n"
+        "profiles: {summary: {render: {inline: '{{ stem }}'}}}\n"
+    )
+    reads = []
+    original = config._read_file
+
+    def track(path):
+        reads.append(path)
+        return original(path)
+
+    monkeypatch.setattr(config, "_read_file", track)
+    inputs = set()
+    data = config.load_config_from_path(entry, "summary", inputs=inputs)
+    assert data == {"project_name": "base", "render": {"inline": "{{ stem }}"}}
+    assert inputs == {entry, left, right, parent}
+    assert reads.count(parent) == 1
+    parent.write_text("project_name: changed\n")
+    assert config.load_config_from_path(entry)["project_name"] == "changed"
+
+
+def test_external_layout_replaces_inherited_inline(tmp_path):
+    entry = tmp_path / "project.yaml"
+    entry.write_text(
+        "render: {inline: '{{ stem }}'}\n"
+        "profiles: {api: {render: {template: api.j2}}}\n"
+    )
+    assert load_config_from_path(entry, "api")["render"] == {"template": "api.j2"}
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "1e9999"])
+def test_json_config_rejects_non_finite_template_values(tmp_path, value):
+    path = tmp_path / "invalid.json"
+    path.write_text('{"render":{"variables":{"x":' + value + "}}}")
+    with pytest.raises(ValueError, match="invalid.json.*Invalid JSON"):
+        load_config_from_path(path)
+
+
+def test_layout_exclusivity_does_not_change_template_variables(tmp_path):
+    entry = tmp_path / "project.yaml"
+    entry.write_text(
+        "render: {variables: {render: {inline: first}}}\n"
+        "profiles: {api: {render: {variables: {render: {template: second}}}}}\n"
+    )
+    variables = load_config_from_path(entry, "api")["render"]["variables"]
+    assert variables["render"] == {"inline": "first", "template": "second"}

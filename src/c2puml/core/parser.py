@@ -24,7 +24,9 @@ if TYPE_CHECKING:
     from ..config import Config
 
 
-INCLUDE_FILENAME_RE = re.compile(r'[<"\']([^>\'\"]+)[>\'\"]')
+INCLUDE_FILENAME_RE = re.compile(
+    r'#include\s*(?:/\*(?:[^*]|\*(?!/))*\*/\s*)*(?:"([^"]+)"|<([^>]+)>)'
+)
 _EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hxx"}
 _logger = logging.getLogger(__name__)
 
@@ -40,6 +42,25 @@ def _add_file(files, file):
             f"Duplicate filename detected: '{file.name}' from '{file.file_path}' "
             f"and '{previous.file_path}'. Use file_filters to select one relative path."
         )
+
+
+def finalize_model(model: ProjectModel) -> ProjectModel:
+    """Resolve references and normalize mappings before exposing the model."""
+    model.update_uses_fields()
+    for file in model.files.values():
+        # Match the order of dictionary keys in a saved and reloaded model.
+        for key in (
+            "structs",
+            "enums",
+            "unions",
+            "aliases",
+            "anonymous_relationships",
+        ):
+            setattr(file, key, dict(sorted(getattr(file, key).items())))
+        for children in file.anonymous_relationships.values():
+            children.sort()
+    ModelVerifier().verify_model(model)
+    return model
 
 
 class CParser:
@@ -61,8 +82,7 @@ class CParser:
         model = ProjectModel(root.name or "project", str(root))
         for file in self._parse_folder(root, recursive_search, config):
             _add_file(model.files, file)
-        model.update_uses_fields()
-        return model
+        return finalize_model(model)
 
     @staticmethod
     def _folder(source):
@@ -84,8 +104,8 @@ class CParser:
                 yield self.parse_file(
                     path, relative, defines=getattr(config, "defines", None)
                 )
-            except ConditionalError as exc:
-                raise ConditionalError(f"{path}: {exc}") from exc
+            except ConditionalError:
+                raise
             except (OSError, ValueError) as exc:
                 raise RuntimeError(f"Failed to parse {path}: {exc}") from exc
 
@@ -121,28 +141,46 @@ class CParser:
     ) -> FileModel:
         """Tokenize once and retain the original declaration order for templates."""
         path = Path(file_path)
-        tokens = self.tokenizer.tokenize(read_source(path))
-        active = self.tokenizer.filter_tokens(
-            self.preprocessor.process_file(tokens, defines)
-        )
-        declarations = list(declaration_tokens(active))
+        model = self.parse_source(read_source(path), str(path), defines=defines)
+        model.relative_path = relative_path
+        return model
+
+    def parse_source(
+        self, source: str, filename: str = "main.c", *, defines=None
+    ) -> FileModel:
+        """Parse one in-memory C translation unit without reading any files."""
+        if not isinstance(source, str):
+            raise TypeError("source must be a string")
+        if (
+            not isinstance(filename, str)
+            or not filename.strip()
+            or not Path(filename).name
+        ):
+            raise ValueError("filename must be a non-empty filename")
+        tokens = self.tokenizer.tokenize(source.removeprefix("\ufeff"), compact=True)
+        includes: set[str] = set()
+        macros: dict[str, None] = {}
+        if "#" in source:
+            try:
+                tokens = self.preprocessor.process_file(tokens, defines)
+            except ConditionalError as exc:
+                raise ConditionalError(f"{filename}: {exc}") from exc
+            for token in tokens:
+                if token.type is TokenType.INCLUDE:
+                    match = INCLUDE_FILENAME_RE.match(token.value.replace("\n", ""))
+                    if match:
+                        includes.add(match[1] or match[2])
+                elif token.type is TokenType.DEFINE:
+                    macros[token.value.strip()] = None
+        declarations = list(declaration_tokens(tokens))
         finder = StructureFinder(declarations)
         model = FileModel(
-            file_path=str(path),
-            relative_path=relative_path,
+            file_path=filename,
+            relative_path=filename,
             functions=finder.functions,
             globals=finder.globals,
-            includes={
-                match[1]
-                for token in active
-                if token.type == TokenType.INCLUDE
-                and (match := INCLUDE_FILENAME_RE.search(token.value))
-            },
-            macros=list(
-                dict.fromkeys(
-                    t.value.strip() for t in active if t.type == TokenType.DEFINE
-                )
-            ),
+            includes=includes,
+            macros=list(macros),
             aliases={f.name: Alias(f.name, f.type) for f in finder.aliases},
         )
         self.anonymous.process_file_model(model, declarations, finder.records)
@@ -185,7 +223,7 @@ class Parser:
         if not all(folder.strip() for folder in source_folders):
             raise ValueError("Source folders cannot be empty or whitespace")
 
-        files = {}
+        files: dict[str, FileModel] = {}
         errors = []
         for folder in source_folders:
             try:
@@ -215,21 +253,7 @@ class Parser:
             ",".join(source_folders),
             dict(sorted(files.items())),
         )
-        model.update_uses_fields()
-        for file in model.files.values():
-            # Match the order of dictionary keys in a saved and reloaded model.
-            for key in (
-                "structs",
-                "enums",
-                "unions",
-                "aliases",
-                "anonymous_relationships",
-            ):
-                setattr(file, key, dict(sorted(getattr(file, key).items())))
-            for children in file.anonymous_relationships.values():
-                children.sort()
-        ModelVerifier().verify_model(model)
         _logger.info(
             "Parsed %d files in %d source folders", len(files), len(source_folders)
         )
-        return model
+        return finalize_model(model)

@@ -52,12 +52,19 @@ def _strings(value, key):
     return value
 
 
-def _merge(base, overrides):
+def _merge(base, overrides, path=()):
     """Update a private copy of the base. Lists and scalars replace whole values."""
     for key, value in overrides.items():
         if isinstance(value, dict) and isinstance(base.get(key), dict):
             # A YAML anchor may reuse the same settings for multiple files.
-            base[key] = _merge(base[key].copy(), value)
+            previous = base[key].copy()
+            if key == "render" and (not path or path[:-1] == ("profiles",)):
+                # Layouts are alternatives. A profile can replace an inherited layout.
+                if "inline" in value and "template" not in value:
+                    previous.pop("template", None)
+                if "template" in value and "inline" not in value:
+                    previous.pop("inline", None)
+            base[key] = _merge(previous, value, (*path, key))
         else:
             base[key] = value
     return base
@@ -78,13 +85,15 @@ def _read_file(path):
     content = path.read_text(encoding="utf-8-sig")
     if path.suffix.lower() == ".json":
         try:
-            return json.loads(content, object_pairs_hook=_unique_pairs)
-        except json.JSONDecodeError as exc:
+            data = json.loads(content, object_pairs_hook=_unique_pairs)
+            json.dumps(data, allow_nan=False)
+            return data
+        except (ValueError, RecursionError) as exc:
             raise ConfigError(f"Invalid JSON: {exc}") from exc
 
     import yaml
 
-    class ConfigLoader(yaml.SafeLoader):
+    class ConfigLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
         def construct_mapping(self, node, deep=False):
             # In YAML 1.1 plain keys like ON and OFF are booleans. Keep C
             # identifiers intact while decoding values with the safe loader.
@@ -98,7 +107,7 @@ def _read_file(path):
         data = yaml.load(content, Loader=ConfigLoader)
         json.dumps(data, allow_nan=False)
         return data
-    except (yaml.YAMLError, TypeError) as exc:
+    except (yaml.YAMLError, TypeError, ValueError, RecursionError) as exc:
         raise ConfigError(f"Invalid YAML: {exc}") from exc
 
 
@@ -123,10 +132,10 @@ def _normalize(data):
     return data
 
 
-def _load_layer(path, stack=(), *, inputs=None):
+def _load_layer(path, cache, stack=()):
     path = path.resolve()
-    if inputs is not None:
-        inputs.add(path)
+    if path in cache:
+        return cache[path]
     if path in stack:
         chain = " -> ".join(p.name for p in (*stack, path))
         raise ConfigError(f"Circular configuration inheritance: {chain}")
@@ -144,8 +153,9 @@ def _load_layer(path, stack=(), *, inputs=None):
 
     result = {}
     for parent in parents:
-        _merge(result, _load_layer(path.parent / parent, (*stack, path), inputs=inputs))
-    return _merge(result, data)
+        _merge(result, _load_layer(path.parent / parent, cache, (*stack, path)))
+    cache[path] = _merge(result, data)
+    return cache[path]
 
 
 def read_config(config_path, *, inputs=None) -> dict:
@@ -163,9 +173,12 @@ def read_config(config_path, *, inputs=None) -> dict:
     else:
         raise FileNotFoundError(f"Configuration file not found: {path}")
 
-    data = {}
+    data: dict = {}
+    cache: dict[Path, dict] = {}
     for file in files:
-        _merge(data, _load_layer(file, inputs=inputs))
+        _merge(data, _load_layer(file, cache))
+    if inputs is not None:
+        inputs.update(cache)
     return data
 
 
@@ -272,7 +285,10 @@ class _Options:
 class Config(_Options):
     """Effective settings for one invocation. Accepts a mapping or keyword arguments."""
 
-    def __init__(self, data=None, **kwargs):
+    file_include_patterns: list[re.Pattern[str]] = field(init=False, repr=False)
+    file_exclude_patterns: list[re.Pattern[str]] = field(init=False, repr=False)
+
+    def __init__(self, data: Mapping | None = None, **kwargs: Any) -> None:
         if data is not None and not isinstance(data, Mapping):
             raise ConfigError("configuration must be a mapping")
         options = _normalize(deepcopy(dict(data or {})))
@@ -322,7 +338,10 @@ class Config(_Options):
                     )
         from .core.rendering import RenderOptions
 
-        RenderOptions.load(_mapping(self.render, "render"))
+        try:
+            RenderOptions.load(_mapping(self.render, "render"))
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
         _mapping(self.file_filters, "file_filters", {"include", "exclude"})
         for key in ("include", "exclude"):
             patterns = _patterns(
@@ -344,7 +363,7 @@ class Config(_Options):
             _validate_stage(stage, name)
 
     @classmethod
-    def load(cls, config_file: str, profile: str | None = None) -> Config:
+    def load(cls, config_file: str | Path, profile: str | None = None) -> Config:
         data = load_config_from_path(config_file, profile)
         try:
             config = cls(data)
@@ -366,7 +385,7 @@ class Config(_Options):
         options = {f.name: getattr(self, f.name) for f in fields(_Options) if f.init}
         return deepcopy({**options, **self._stages})
 
-    def save(self, config_file: str) -> None:
+    def save(self, config_file: str | Path) -> None:
         """Save the resolved configuration as a standalone file."""
         path = Path(config_file)
         if path.suffix.lower() in {".yaml", ".yml"}:

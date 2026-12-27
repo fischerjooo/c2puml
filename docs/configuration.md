@@ -14,6 +14,20 @@ c2puml --profile api
 `--template layout.puml.j2` to create and link an editable layout. Both paths
 must be new. Use `-c project.json` to create JSON instead.
 
+## Pipe one file
+
+```sh
+c2puml --stdin motor.h < include/motor.h
+c2puml --stdin motor.c -DTRACE --profile debug < src/motor.c > motor.puml
+```
+
+`--stdin NAME` uses the logical filename to decide whether to show
+declarations or implementations. It reads one text stream, prints a single
+diagram to stdout and sends errors to stderr. It uses the selected project
+settings, including explicit root patterns. No source directory is required.
+The second example assumes a `debug` profile. Use directory inputs for
+diagrams that also need the contents of included files.
+
 ## Choose a command
 
 | Command | Inputs and results |
@@ -95,7 +109,9 @@ header view. The [controller example](../examples/controller/c2puml.yaml)
 includes an API view and a project-wide architecture view.
 
 The loader merges mappings recursively. Later lists and scalar values replace
-earlier values. Duplicate keys within one mapping and circular inheritance
+earlier values. A profile can replace an inherited `render.template` with
+`render.inline` or the reverse. Defining both in one layer is an error.
+Duplicate keys within one mapping and circular inheritance
 produce errors. Settings apply in this order.
 
 1. Load each `extends` parent in list order, then the current file. A single

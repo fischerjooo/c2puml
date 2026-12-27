@@ -82,9 +82,13 @@ class AnonymousTypedefProcessor:
 
         for alias in file_model.aliases.values():
             alias.original_type = resolve_signature(alias.name, alias.original_type)
-        for record in (*file_model.structs.values(), *file_model.unions.values()):
-            for member in record.fields:
-                member.type = resolve_signature(record.name, member.type)
+        existing: list[Struct | Union] = [
+            *file_model.structs.values(),
+            *file_model.unions.values(),
+        ]
+        for item_type in existing:
+            for member in item_type.fields:
+                member.type = resolve_signature(item_type.name, member.type)
 
         while pending:
             source, record = pending.popleft()

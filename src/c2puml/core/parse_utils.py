@@ -61,7 +61,7 @@ def collect_array_dimensions_from_tokens(
     tokens, start_index: int
 ) -> tuple[list[str], int]:
     """Read consecutive bounds, including nested array expressions."""
-    dims = []
+    dims: list[str] = []
     i = start_index
     while i < len(tokens) and tokens[i].value == "[":
         close = matching_delimiter(tokens, i)

@@ -9,6 +9,13 @@ c2puml -c examples/controller/c2puml.yaml --profile api --stdout
 c2puml -c examples/controller/c2puml.yaml --profile architecture --var group=Drives --stdout
 ```
 
+The [dependency template](../examples/controller/architecture.puml.j2)
+uses `node.data.functions` for source and header nodes, skips static functions,
+and formats each filename and function name with `puml_quote`. Change
+`--var group=Drives` to rename the package without editing the template.
+
+![Controller dependencies](../examples/controller/system.svg)
+
 ## Format a header API
 
 Save this as `c2puml.yaml` beside a `src` directory containing the

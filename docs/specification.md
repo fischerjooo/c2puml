@@ -1,5 +1,50 @@
 # Python API and processing stages
 
+## Convert a string
+
+`convert` returns the PlantUML text for one logical file. Use a header name
+for function declarations and a source name for function bodies. The default
+filename is `main.c`. No source tree or temporary output directory is needed.
+
+```python
+from c2puml import Config, convert
+
+options = Config(
+    defines={"TRACE": True},
+    transformations={"rename": {"functions": {"^Pump_": ""}}},
+    render={"format": {"function": "{{ item.name }}({{ parameters }})"}},
+)
+print(convert("void Pump_Start(int rpm);", filename="pump.h", config=options))
+```
+
+`config` can also be a mapping. The caller's configuration stays unchanged.
+The default root for this one-file operation matches any name. Explicit
+`render.roots` and `file_filters` still apply.
+
+## Render a set of strings
+
+Use `Project.render_sources` with a mapping of logical paths to C text.
+This uses the project's profiles, templates, include rules and transformations.
+It ignores source directories and writes nothing. Template files are read
+when the selected layout uses them.
+
+```python
+from c2puml import Project
+
+project = Project.load(defines={})
+result = project.render_sources({
+    "src/pump.c": '#include "pump.h"\nvoid start(void) {}',
+    "include/pump.h": "void start(void);",
+})
+assert result.model.files["pump.c"].includes == {"pump.h"}
+assert result.single() == result.diagrams["pump.puml"]
+```
+
+Supply unique basenames. File filters apply before duplicate detection.
+`Result.single()` raises `ValueError` unless one diagram was generated. For
+more than one, iterate over `result.diagrams.items()`. To inspect a source
+without rendering it, call `CParser().parse_source(text, "pump.h")`.
+
 ## Run a project
 
 Use the same [settings](configuration.md) as the CLI. This example returns
@@ -46,8 +91,12 @@ separate across profiles to avoid reusing a model from a different build.
 - `Generator.render_project` builds an ordered graph, then formats members,
   nodes and edges for the [layout](puml_template.md). It returns an empty
   mapping when no roots match. The CLI and `Project.run` treat this as an error.
-- `ProjectModel.save` and `ProjectModel.load` round-trip the JSON model. File
-  keys are basenames. Member lists keep declaration order. The default renderer
+- `Generator.generate` raises `ValueError` if no roots match. It writes no
+  output in that case. A generator snapshots its settings on construction.
+  Create a new one when you change the configuration.
+- `ProjectModel.save` and `ProjectModel.load` round-trip the JSON model. The
+  default is compact UTF-8. Use `model.save("review.json", indent=2)` or
+  `model.to_bytes(indent=2)` for a readable copy. File keys are basenames. Member lists keep declaration order. The default renderer
   sorts file members by name. Older saved models retain whatever order they
   already contain.
 
@@ -56,6 +105,14 @@ replacing files. It skips unchanged diagrams and attempts to restore earlier
 files if a replacement fails. Each replacement is atomic. A process or machine
 failure can interrupt a multi-file update. Unrelated files are never cleaned
 out of the destination.
+
+## Errors
+
+Use `from c2puml import ConfigError` to catch invalid project settings.
+`ValueError` covers invalid models, template errors, unsupported explicit
+preprocessor conditions and output collisions. A missing input file may
+raise `OSError`. Duplicate filenames and other source parsing failures can
+raise `RuntimeError`. The library leaves logging configuration to its caller.
 
 ## Scope
 

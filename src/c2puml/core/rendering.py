@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any
+from typing import Any, Union
 
 from ..models import FileModel
 
@@ -27,11 +27,29 @@ FORMATS = (
 )
 
 
-def relative_path(file: FileModel) -> str:
+class TemplateFile:
+    """Expose sorted include lists without changing the model's set fields."""
+
+    def __init__(self, file: FileModel):
+        self._file = file
+        self.includes = sorted(file.includes)
+        self.placeholder_headers = sorted(file.placeholder_headers)
+
+    def __getattr__(self, name: str):
+        return getattr(self._file, name)
+
+    def __repr__(self) -> str:
+        return repr(self._file.to_dict())
+
+
+DiagramFile = Union[FileModel, TemplateFile]
+
+
+def relative_path(file: DiagramFile) -> str:
     return (file.relative_path or file.name).replace("\\", "/")
 
 
-def matches_root(file: FileModel, patterns: list[str]) -> bool:
+def matches_root(file: DiagramFile, patterns: list[str]) -> bool:
     path = relative_path(file)
     return any(fnmatchcase(file.name, p) or fnmatchcase(path, p) for p in patterns)
 
@@ -88,7 +106,7 @@ class RenderOptions:
         ):
             if getattr(options, key) not in choices:
                 raise ValueError(f"render.{key} must be one of {', '.join(choices)}")
-        for key, choices in (
+        for key, entries in (
             ("kinds", KINDS),
             ("sections", SECTIONS),
             ("relationships", ARROWS),
@@ -99,22 +117,22 @@ class RenderOptions:
                 if (
                     not isinstance(value, str)
                     or not value.strip()
-                    or (choices and value not in choices)
+                    or (entries and value not in entries)
                 ):
                     raise ValueError(f"Invalid render.{key} entry {value!r}")
             if len(values) != len(set(values)):
                 raise ValueError(f"Duplicate entry in render.{key}")
         if not options.roots:
             raise ValueError("render.roots must contain at least one filename pattern")
-        for key, choices in (
+        for key, keys in (
             ("colors", KINDS),
             ("labels", SECTIONS),
             ("format", FORMATS),
         ):
             for name, value in getattr(options, key).items():
-                if name not in choices or not isinstance(value, str):
+                if name not in keys or not isinstance(value, str):
                     raise ValueError(
-                        f"Invalid render.{key}.{name} (expected a string for one of {', '.join(choices)})"
+                        f"Invalid render.{key}.{name} (expected a string for one of {', '.join(keys)})"
                     )
         if options.indent.strip(" \t"):
             raise ValueError("render.indent must contain only spaces or tabs")
@@ -169,7 +187,11 @@ class Templates:
         env.filters.update(puml_id=identifier, puml_quote=quoted)
         try:
             for name, source in sources.items():
-                self.compiled[name] = env.from_string(source)
+                template = env.from_string(source)
+                # Globals are fixed here. Flatten Jinja's ChainMap once instead
+                # of traversing it for each member in every diagram.
+                template.globals = dict(template.globals)
+                self.compiled[name] = template
             if options.template:
                 name = str(path)
                 self.compiled["inline"] = env.get_template(path.name)
@@ -194,4 +216,9 @@ class Templates:
             RuntimeError,
         ) as exc:
             name = self.template_name if key == "inline" else key
+            # Jinja parses {% include %} files lazily, during rendering.
+            line = getattr(exc, "lineno", None)
+            source = getattr(exc, "name", None)
+            if line and source:
+                name = f"{name} ({source}, line {line})"
             raise ValueError(f"render.{name} for {context['stem']}: {exc}") from exc

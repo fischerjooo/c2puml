@@ -1,12 +1,19 @@
 @startuml system
-title Pump controller
+title Pump controller / Dependencies
 left to right direction
+skinparam shadowing false
 skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam roundcorner 12
+skinparam defaultFontColor #17324D
+skinparam componentBorderColor #49647B
+skinparam packageBorderColor #8297A8
+skinparam arrowColor #49647B
 
 package "Firmware" {
-  component "monitor.c" as MONITOR #E2F2FF
-  component "pump.c" as PUMP #E2F2FF
-  interface "pump.h" as HEADER_PUMP #E1F7EE
+  component "**monitor.c**\nMonitor_IsRunning()" as MONITOR #E4EFFF
+  component "**pump.c**\nPump_SetSpeed()\nPump_Read()" as PUMP #E4EFFF
+  component "**pump.h**\nPump_SetSpeed()\nPump_Read()" as HEADER_PUMP #D6F5E9
 }
 
 MONITOR ..> HEADER_PUMP : includes

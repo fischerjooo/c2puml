@@ -81,6 +81,8 @@ class TokenType(Enum):
 class Token:
     """Represents a single token in C/C++ code"""
 
+    __slots__ = ("type", "value", "line", "column")
+
     type: TokenType
     value: str
     line: int
@@ -151,29 +153,81 @@ class CTokenizer:
         {TokenType.WHITESPACE, TokenType.COMMENT, TokenType.NEWLINE, TokenType.EOF}
     )
 
-    def tokenize(self, content: str) -> list[Token]:
-        """Keep physical source positions even for multiline tokens."""
+    _kinds = dict(TokenType.__members__)
+    _body_marker = re.compile(r"""[{}#"']|/[/*]""")
+
+    def _body_boundary(self, content: str, position: int) -> int:
+        """Find the closing brace or the first directive that requires full scanning."""
+        depth = 1
+        while marker := self._body_marker.search(content, position):
+            char = marker[0]
+            position = marker.end()
+            if char == "#":
+                return marker.start()
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if not depth:
+                    return marker.start()
+            else:
+                # Comments and literals may contain any number of braces.
+                literal = self._scanner.match(content, marker.start())
+                assert literal is not None  # The scanner includes a catch-all.
+                position = literal.end()
+        return len(content)
+
+    def tokenize(self, content: str, *, compact: bool = False) -> list[Token]:
+        """Retain physical positions. Compact mode skips trivia and function bodies."""
         content = content.replace("\r\n", "\n").replace("\r", "\n")
-        tokens = []
+        tokens: list[Token] = []
         line, line_start = 1, 0
-        for match in self._scanner.finditer(content):
+        scanned_until = 0
+        initializer = False
+        matches = self._scanner.finditer(content)
+        while match := next(matches, None):
+            group = match.lastgroup
+            assert group is not None  # Every scanner alternative is named.
             value = match[0]
-            kind = TokenType[match.lastgroup]
-            if kind is TokenType.IDENTIFIER:
+            column = match.start() - line_start
+            start_line = line
+            if "\n" in value:
+                line += value.count("\n")
+                line_start = match.start() + value.rindex("\n") + 1
+            if compact and group in ("COMMENT", "NEWLINE", "WHITESPACE"):
+                continue
+            kind = self._kinds[group]
+            if group == "IDENTIFIER":
                 kind = self.KEYWORDS.get(value, kind)
-            elif kind is TokenType.UNKNOWN:
+            elif group == "UNKNOWN":
                 kind = self.SINGLE_CHAR_TOKENS.get(value, kind)
-            elif kind is TokenType.PREPROCESSOR:
+                # A macro such as LIT(T){...} can introduce a compound literal.
+                if value in ("=", ";"):
+                    initializer = value == "="
+                # Never rescan nested blocks in an unfinished or conditional body.
+                if (
+                    compact
+                    and value == "{"
+                    and not initializer
+                    and match.start() >= scanned_until
+                    and _function_prefix(tokens)
+                ):
+                    end = scanned_until = self._body_boundary(content, match.end())
+                    if end < len(content) and content[end] == "}":
+                        newlines = content.count("\n", match.end(), end)
+                        if newlines:
+                            line += newlines
+                            line_start = content.rfind("\n", match.end(), end) + 1
+                        matches = self._scanner.finditer(content, end)
+            elif group == "PREPROCESSOR":
                 value = "#" + re.sub(r"\\[ \t]*\n", "\n", value[1:].lstrip())
                 if re.match(r"#include\b", value):
                     kind = TokenType.INCLUDE
                 elif re.match(r"#define\b", value):
                     kind = TokenType.DEFINE
-            tokens.append(Token(kind, value, line, match.start() - line_start))
-            if "\n" in value:
-                line += value.count("\n")
-                line_start = match.start() + match[0].rindex("\n") + 1
-        tokens.append(Token(TokenType.EOF, "", line, len(content) - line_start))
+            tokens.append(Token(kind, value, start_line, column))
+        if not compact:
+            tokens.append(Token(TokenType.EOF, "", line, len(content) - line_start))
         return tokens
 
     def filter_tokens(
@@ -189,6 +243,7 @@ _INLINE = {
     if kind in (TokenType.INLINE, TokenType.LOCAL_INLINE)
 }
 _RECORDS = {TokenType.STRUCT, TokenType.UNION, TokenType.ENUM}
+_DIRECTIVES = (TokenType.INCLUDE, TokenType.DEFINE, TokenType.PREPROCESSOR)
 _ATTRIBUTES = {
     "__attribute__",
     "__attribute",
@@ -200,15 +255,30 @@ _ATTRIBUTES = {
     "__asm",
 }
 _QUALIFIERS = {"const", "volatile", "restrict", "__restrict", "__restrict__", "_Atomic"}
-_MODIFIERS = _QUALIFIERS | {
-    "static",
-    "extern",
-    "inline",
-    "LOCAL_INLINE",
-    "register",
-    "auto",
-    "_Noreturn",
-}
+_MODIFIERS = (
+    _QUALIFIERS | _INLINE | {"static", "extern", "register", "auto", "_Noreturn"}
+)
+
+
+def _function_prefix(tokens):
+    """Only skip bodies after a direct function name, never a cast or attribute."""
+    if not tokens or tokens[-1].value != ")":
+        return False
+    depth = 1
+    for i in range(len(tokens) - 2, 1, -1):
+        value = tokens[i].value
+        if value in (";", "{", "}"):
+            break
+        if value == ")":
+            depth += 1
+        elif value == "(":
+            depth -= 1
+            if depth == 0:
+                name = tokens[i - 1]
+                return (
+                    name.type == TokenType.IDENTIFIER and name.value not in _ATTRIBUTES
+                )
+    return False
 
 
 def declaration_tokens(tokens):
@@ -217,21 +287,18 @@ def declaration_tokens(tokens):
     while i < len(tokens):
         token = tokens[i]
         i += 1
-        if token.type in (TokenType.INCLUDE, TokenType.DEFINE, TokenType.PREPROCESSOR):
-            continue
-        if token.value == "__extension__":
+        if token.value == "__extension__" or token.type in _DIRECTIVES:
             continue
         if i < len(tokens):
-            if token.value in _ATTRIBUTES and tokens[i].value == "(":
-                end = matching_delimiter(tokens, i)
-                if end is not None:
-                    i = end + 1
-                    continue
-            if token.value == "[" and tokens[i].value == "[":
-                end = matching_delimiter(tokens, i - 1)
-                if end is not None:
-                    i = end + 1
-                    continue
+            annotation = token.value in _ATTRIBUTES and tokens[i].value == "("
+            attribute = token.value == "[" and tokens[i].value == "["
+            if annotation or attribute:
+                end = matching_delimiter(tokens, i if annotation else i - 1)
+                # Avoid rescanning every nested opener in a truncated declaration.
+                if end is None:
+                    return
+                i = end + 1
+                continue
         yield token
 
 
@@ -299,30 +366,56 @@ def _collapse_type_macro(tokens):
     return tokens
 
 
-def _declarators(tokens, *, parameter=False, typedef=False):
+def _declaration_head(part, shared, parameter_types):
+    """Separate initialization or width and locate the first declarator suffix."""
+    decl = shared + part if shared else part
+    value = bit_width = None
+    for i, token in enumerate(decl):
+        if token.value == "=":
+            value = clean_value_string(_text(decl[i + 1 :]))
+            decl = decl[:i]
+            break
+        if token.value == ":" and not any(t.value in ("[", "(") for t in decl[:i]):
+            bit_width = _text(decl[i + 1 :])
+            decl = decl[:i]
+            break
+    if not shared:
+        decl = _collapse_type_macro(decl)
+    end = 0
+    while end < len(decl) and decl[end].value not in ("[", "("):
+        end += 1
+    # In int (reset)(void) the parentheses prevent macro expansion. Leave
+    # ordinary parameter lists such as int reset(Handle) untouched.
+    if (
+        0 < end < len(decl) - 2
+        and decl[end].value == "("
+        and decl[end + 1].type == TokenType.IDENTIFIER
+        and decl[end + 2].value == ")"
+        # In a parameter list, int (T) is an abstract function type if T is a typedef.
+        and (parameter_types is None or decl[end + 1].value not in parameter_types)
+        and (
+            decl[end - 1].type != TokenType.IDENTIFIER
+            or (end + 3 < len(decl) and decl[end + 3].value in ("(", "["))
+        )
+    ):
+        decl = [*decl[:end], decl[end + 1], *decl[end + 3 :]]
+        end += 1
+    return decl, end, value, bit_width
+
+
+def _declarators(tokens, *, parameter_types=None, typedef=False):
     """Yield (field, parameter tokens) for each declarator sharing a base type.
 
     A parameter token list (including an empty one) marks a function. Pointers
     to functions instead belong to objects, fields or aliases.
     """
     shared = []
-    for part in split_top_level(tokens, ","):
+    parameter = parameter_types is not None
+    parts = (tokens,) if parameter else split_top_level(tokens, ",")
+    for part in parts:
         if not part:
             continue
-        decl = shared + part
-        value = bit_width = None
-        for i, token in enumerate(decl):
-            if token.value == "=":
-                value = clean_value_string(_text(decl[i + 1 :]))
-                decl = decl[:i]
-                break
-            if token.value == ":" and not any(t.value in ("[", "(") for t in decl[:i]):
-                bit_width = _text(decl[i + 1 :])
-                decl = decl[:i]
-                break
-        if not shared:
-            decl = _collapse_type_macro(decl)
-        end = next((i for i, t in enumerate(decl) if t.value in ("[", "(")), len(decl))
+        decl, end, value, bit_width = _declaration_head(part, shared, parameter_types)
         if not end:
             continue
         paren = end < len(decl) and decl[end].value == "("
@@ -336,16 +429,23 @@ def _declarators(tokens, *, parameter=False, typedef=False):
             base = decl[:end]
         else:
             index, base = end - 1, decl[: end - 1]
-        if not base or index >= len(decl) or decl[index].type != TokenType.IDENTIFIER:
-            continue
-        if base[-1].type in _RECORDS or decl[index].value in _QUALIFIERS:
-            continue
-        if parameter and all(t.value in _MODIFIERS for t in base):
+        if (
+            not base
+            or index >= len(decl)
+            or decl[index].type != TokenType.IDENTIFIER
+            or base[-1].type in _RECORDS
+            or decl[index].value in _QUALIFIERS
+            or ((parameter or bit_width) and all(t.value in _MODIFIERS for t in base))
+        ):
+            # Unnamed padding may precede the first named bit-field.
+            if bit_width and not shared:
+                shared = decl
             continue
         name = decl[index].value
-        shared = base[
-            : next((i for i, t in enumerate(base) if t.value == "*"), len(base))
-        ]
+        if not shared and len(part) < len(tokens):
+            shared = base[
+                : next((i for i, t in enumerate(base) if t.value == "*"), len(base))
+            ]
         params = None
         if typedef and end < len(decl):
             field_type = (
@@ -362,6 +462,8 @@ def _declarators(tokens, *, parameter=False, typedef=False):
         elif pointer:
             type_tokens = decl if parameter else decl[:index] + decl[index + 1 :]
             field_type = fix_array_bracket_spacing(_text(type_tokens))
+        elif end == len(decl):
+            field_type = _text(base)
         else:
             dims, _ = collect_array_dimensions_from_tokens(decl, end)
             field_type = join_type_with_dims(
@@ -376,12 +478,14 @@ def parse_declaration(
     """Parse objects or members from a single declaration."""
     return [
         field
-        for field, params in _declarators(tokens, parameter=parameter, typedef=typedef)
+        for field, params in _declarators(
+            tokens, parameter_types=() if parameter else None, typedef=typedef
+        )
         if params is None
     ]
 
 
-def _parameters(tokens):
+def _parameters(tokens, typedefs):
     if not tokens or (len(tokens) == 1 and tokens[0].value == "void"):
         return []
     parameters = []
@@ -391,7 +495,7 @@ def _parameters(tokens):
         if part[0].value == "...":
             parameters.append(Field("...", "..."))
             continue
-        parsed = next(_declarators(part, parameter=True), None)
+        parsed = next(_declarators(part, parameter_types=typedefs), None)
         if parsed is None:
             field = Field("unnamed", fix_array_bracket_spacing(_text(part)))
         else:
@@ -399,7 +503,8 @@ def _parameters(tokens):
             if signature is not None:
                 # A function parameter declared as T cb(args) decays to T (*cb)(args).
                 field.type += f" ( * {field.name} ) ( {_text(signature)} )"
-        field.type = fix_pointer_spacing(field.type)
+        if "* *" in field.type:
+            field.type = fix_pointer_spacing(field.type)
         parameters.append(field)
     return parameters
 
@@ -438,12 +543,13 @@ class StructureFinder:
 
     def __init__(self, tokens: list[Token]):
         self.tokens = tokens
-        self.records = []
-        self.globals = []
-        self.aliases = []
-        self.functions = []
-        self._locations = []
-        self._anonymous = defaultdict(int)
+        self.records: list[Record] = []
+        self.globals: list[Field] = []
+        self.aliases: list[Field] = []
+        self._typedefs: set[str] = set()
+        self.functions: list[Function] = []
+        self._locations: list[tuple[int, int]] = []
+        self._anonymous: defaultdict[TokenType, int] = defaultdict(int)
         self._scan()
 
     def _scan(self):
@@ -494,6 +600,8 @@ class StructureFinder:
         tag = self.tokens[opening - 1].value if opening == keyword + 2 else ""
         tail = self.tokens[close + 1 : stop]
         primary = _primary_typedef(tail, tag) if typedef else ""
+        if primary:
+            self._typedefs.add(primary)
         name = primary or tag
         if not name:
             self._anonymous[token.type] += 1
@@ -521,6 +629,7 @@ class StructureFinder:
             declaration, primary = self.tokens[first:stop], ""
         for field, params in _declarators(declaration, typedef=typedef):
             if typedef:
+                self._typedefs.add(field.name)
                 if field.name != primary:
                     self.aliases.append(field)
             elif params is not None:
@@ -529,7 +638,7 @@ class StructureFinder:
                     Function(
                         field.name,
                         field.type,
-                        _parameters(params),
+                        _parameters(params, self._typedefs),
                         is_static="static" in modifiers,
                         is_declaration=stop == end,
                         is_inline=not _INLINE.isdisjoint(modifiers),

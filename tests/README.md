@@ -50,3 +50,24 @@ Use [basic generation](unit/test_101_gen_basic.yml) for a minimal example.
 With the development dependencies installed, run
 `bash scripts/run_tests_with_coverage.sh reports` to combine coverage
 from pytest and the CLI subprocesses.
+
+## Performance and package checks
+
+Run these commands from an installed checkout on Python 3.12 or newer.
+
+```sh
+python -m mypy src/c2puml
+python scripts/benchmark.py
+python scripts/benchmark.py --shared --functions 100
+```
+
+The benchmark uses a temporary project and reports the median of seven
+runs after a warm-up. It measures parsing, transformation, PlantUML text
+generation and encoding a single model. The shared case uses one header
+across the source files. Timings exclude process startup, output writes and
+image rendering. Compare revisions using the same interpreter and workload.
+
+The Linux packaging job runs tests from the unpacked source distribution
+against the installed wheel. It enforces 90% combined line and branch
+coverage. See the [workflow guide](https://github.com/fischerjooo/c2puml/blob/main/.github/workflows/README.md)
+to repeat those checks in a fresh environment.

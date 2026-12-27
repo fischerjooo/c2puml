@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field, fields
+from functools import cache
 from itertools import chain
 from pathlib import Path
 
@@ -57,8 +58,13 @@ class Function(_Named):
     def __post_init__(self):
         super().__post_init__()
         _text(self.return_type, "Function return type")
-        if self.parameters:
+        if not isinstance(self.parameters, list) or not all(
+            isinstance(item, Field) for item in self.parameters
+        ):
             self.parameters = _items(self.parameters, Field, "parameters")
+        for flag in ("is_static", "is_declaration", "is_inline"):
+            if type(getattr(self, flag)) is not bool:
+                raise ValueError(f"{flag} must be a boolean")
 
 
 @dataclass
@@ -194,19 +200,8 @@ class FileModel:
             self.name = Path(self.file_path).name
 
     def to_dict(self) -> dict:
-        """Keep declaration order. Sort only unordered sets and relationships."""
-        data = asdict(self)
-        for key in ("includes", "placeholder_headers"):
-            data[key] = sorted(data[key])
-        data["include_relations"].sort(
-            key=lambda edge: (edge["source_file"], edge["included_file"])
-        )
-        for children in data["anonymous_relationships"].values():
-            children.sort()
-        for key in ("structs", "unions", "aliases"):
-            for record in data[key].values():
-                record["uses"].sort()
-        return data
+        """Return a detached copy in the same form as the saved JSON."""
+        return json.loads(_dumps(self))
 
     @classmethod
     def from_dict(cls, data: dict) -> FileModel:
@@ -215,6 +210,8 @@ class FileModel:
         for key in ("name", "relative_path"):
             if not isinstance(data.get(key, ""), str):
                 raise ValueError(f"{key} must be a string")
+        if type(data.get("include_relations_resolved", False)) is not bool:
+            raise ValueError("include_relations_resolved must be a boolean")
         for key in ("includes", "placeholder_headers"):
             result[key] = set(_items(data.get(key, []), str, key))
         if isinstance(data.get("macros"), dict):
@@ -226,8 +223,8 @@ class FileModel:
             ("include_relations", IncludeRelation),
         ):
             result[key] = _items(result.get(key, []), model, key)
-        for key, model in _TYPES.items():
-            result[key] = _named_types(data.get(key, {}), model, key)
+        for key, record in _TYPES.items():
+            result[key] = _named_types(data.get(key, {}), record, key)
         key = "anonymous_relationships"
         result[key] = {
             name: _items(children, str, f"{key}[{name!r}]")
@@ -246,6 +243,42 @@ _BUILTINS = set(
 )
 
 
+@cache
+def _field_names(model):
+    return tuple(f.name for f in fields(model))
+
+
+def _encode_record(record):
+    """Expose just the wire fields, without recursively copying the whole model."""
+    names = _field_names(type(record))
+    data = {name: getattr(record, name) for name in names}
+    if isinstance(record, FileModel):
+        data["includes"] = sorted(record.includes)
+        data["placeholder_headers"] = sorted(record.placeholder_headers)
+        data["include_relations"] = sorted(
+            record.include_relations,
+            key=lambda edge: (edge.source_file, edge.included_file),
+        )
+        data["anonymous_relationships"] = {
+            key: sorted(children)
+            for key, children in record.anonymous_relationships.items()
+        }
+    elif isinstance(record, (Struct, Union, Alias)):
+        data["uses"] = sorted(record.uses)
+    return data
+
+
+def _dumps(model, indent=None):
+    return json.dumps(
+        model,
+        default=_encode_record,
+        ensure_ascii=False,
+        sort_keys=True,
+        indent=indent,
+        separators=(",", ":") if indent is None else None,
+    )
+
+
 @dataclass
 class ProjectModel:
     project_name: str
@@ -256,18 +289,12 @@ class ProjectModel:
         _text(self.project_name, "Project name")
         _text(self.source_folder, "Source folder")
 
-    def to_bytes(self) -> bytes:
-        data = {
-            "project_name": self.project_name,
-            "source_folder": self.source_folder,
-            "files": {name: file.to_dict() for name, file in self.files.items()},
-        }
-        return json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True).encode(
-            "utf-8"
-        )
+    def to_bytes(self, *, indent: int | None = None) -> bytes:
+        """Serialize deterministic UTF-8 JSON. Use indent=2 for human review."""
+        return _dumps(self, indent).encode("utf-8")
 
-    def save(self, file_path: str | Path) -> None:
-        Path(file_path).write_bytes(self.to_bytes())
+    def save(self, file_path: str | Path, *, indent: int | None = None) -> None:
+        Path(file_path).write_bytes(self.to_bytes(indent=indent))
 
     @classmethod
     def from_dict(cls, data: dict) -> ProjectModel:

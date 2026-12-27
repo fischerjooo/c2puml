@@ -35,6 +35,7 @@ jobs:
           test -s site/artifacts/test_reports/test_summary.html
           test -s site/artifacts/coverage/htmlcov/index.html
           test -s site/artifacts/output_example/diagram_index.html
+          test -s site/artifacts/output_example/api/pump-api.svg
           test -s site/artifacts/output_example/architecture/system.svg
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

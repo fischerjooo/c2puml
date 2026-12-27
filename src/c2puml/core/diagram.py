@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
-from dataclasses import dataclass, field, replace
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from ..models import FileModel, ProjectModel
-from .rendering import ARROWS, KINDS, RenderOptions, identifier
+from .rendering import (
+    ARROWS,
+    KINDS,
+    DiagramFile,
+    RenderOptions,
+    TemplateFile,
+    identifier,
+)
 
 # A callback declarator, including qualifiers, arrays and pointers to arrays.
 POINTER = re.compile(
@@ -42,12 +49,12 @@ class Edge:
     puml: str = ""
 
 
-def is_header(file: FileModel) -> bool:
+def is_header(file: DiagramFile) -> bool:
     return file.name.lower().endswith((".h", ".hpp", ".hxx"))
 
 
 def basename(path: str) -> str:
-    return Path(path.strip('<>"').replace("\\", "/")).name
+    return path.strip('<>"').replace("\\", "/").rpartition("/")[2]
 
 
 class ProjectIndex:
@@ -55,20 +62,13 @@ class ProjectIndex:
 
     def __init__(self, project: ProjectModel, *, templated=False):
         self.name = project.project_name
-        self.files = {}
-        self.functions = set()
-        self.globals = set()
+        self.files: dict[str, DiagramFile] = {}
+        self.functions: set[str] = set()
+        self.globals: set[str] = set()
         for file in project.files.values():
             if file.name in self.files:
                 raise ValueError(f"Ambiguous filename in model: {file.name}")
-            if templated:
-                # Sort unordered sets once per project without mutating the model.
-                file = replace(
-                    file,
-                    includes=sorted(file.includes),
-                    placeholder_headers=sorted(file.placeholder_headers),
-                )
-            self.files[file.name] = file
+            self.files[file.name] = TemplateFile(file) if templated else file
             if is_header(file):
                 self.functions.update(
                     f.name for f in file.functions if f.is_declaration
@@ -88,6 +88,10 @@ class ProjectIndex:
             for name in file.includes:
                 yield file.name, basename(name), 1
 
+    def shared_includes(self, roots):
+        counts = Counter(target for root in roots for _, target, _ in self._links(root))
+        return (name for name, count in counts.items() if count > 1)
+
     def dependencies(self, roots):
         """Union each root's filtered closure, giving visible headers precedence."""
         root_names = {root.name for root in roots}
@@ -105,12 +109,12 @@ class ProjectIndex:
         files = [
             self.files[key]
             if key in visible
-            else FileModel(
-                self.files[key].file_path,
-                name=key,
-                relative_path=self.files[key].relative_path,
-                includes=[],
-                placeholder_headers=[],
+            else TemplateFile(
+                FileModel(
+                    self.files[key].file_path,
+                    name=key,
+                    relative_path=self.files[key].relative_path,
+                )
             )
             for key in sorted(visible | placeholders)
         ]
@@ -128,22 +132,23 @@ class ProjectIndex:
 
 class Diagram:
     def __init__(
-        self, index: ProjectIndex, roots: list[FileModel], options: RenderOptions
+        self, index: ProjectIndex, roots: list[DiagramFile], options: RenderOptions
     ):
         self.options = options
         self.files, self.placeholders, self.includes = index.dependencies(roots)
         self.nodes: list[Node] = []
         self.edges: list[Edge] = []
-        self._aliases = set()
-        self._file_ids = {}
-        self._local_types = {}
-        self._types = defaultdict(list)
+        self._aliases: dict[str, int] = {}
+        self._file_ids: dict[str, str] = {}
+        self._local_types: dict[tuple[str, str], str] = {}
+        self._types: defaultdict[str, list[str]] = defaultdict(list)
         self._nodes()
         # The default groups types by file. An explicit alternative order
         # can put e.g. enums before records or headers before sources.
         if options.kinds != list(KINDS):
             self.nodes.sort(key=lambda node: options.kinds.index(node.kind))
-        self._edges()
+        if options.relationships:
+            self._edges()
 
     def hide_empty_nodes(self):
         """A blank node hook also removes its edges from the layout context."""
@@ -157,13 +162,16 @@ class Diagram:
             ]
 
     def _unique(self, value: str) -> str:
+        # Resume at the last suffix for repeated file-local type names. A
+        # literal name such as State_2 can also occupy a generated alias.
         base = identifier(value.upper())
         alias = base
-        i = 1
+        i = self._aliases.get(base, 1)
         while alias in self._aliases:
             i += 1
             alias = f"{base}_{i}"
-        self._aliases.add(alias)
+        self._aliases[base] = i
+        self._aliases[alias] = 1
         return alias
 
     def _nodes(self):
@@ -191,6 +199,8 @@ class Diagram:
                     )
                 )
 
+        if set(self.options.kinds) <= {"source", "header"}:
+            return
         for file in self.files:
             callbacks = {
                 name
@@ -252,8 +262,12 @@ class Diagram:
                 seen.add(key)
                 groups[kind].append(Edge(kind, source, target, ARROWS[kind], depth))
 
-        for (src, dst), depth in sorted(self.includes.items()):
-            add("include", self._file_ids.get(src), self._file_ids.get(dst), depth)
+        if "include" in self.options.relationships:
+            for (src, dst), depth in sorted(self.includes.items()):
+                add("include", self._file_ids.get(src), self._file_ids.get(dst), depth)
+        if not self._types or self.options.relationships == ["include"]:
+            self.edges = groups["include"]
+            return
         anonymous = set()
         for file in self.files:
             for parent, children in sorted(file.anonymous_relationships.items()):
