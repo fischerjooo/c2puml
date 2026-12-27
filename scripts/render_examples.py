@@ -33,9 +33,7 @@ def generate(folder, config, profile):
 def render(files, jar):
     command = ["java", "-Djava.awt.headless=true", "-jar", jar] if jar else ["plantuml"]
     for fmt in ("svg", "png"):
-        subprocess.run(
-            [*command, "-charset", "UTF-8", "-t" + fmt, *files], check=True
-        )
+        subprocess.run([*command, "-charset", "UTF-8", "-t" + fmt, *files], check=True)
     for source in files:
         svg = ElementTree.parse(source.with_suffix(".svg")).getroot()
         if not svg.tag.endswith("}svg"):
@@ -78,7 +76,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--jar", default=os.environ.get("PLANTUML_JAR"))
-    parser.add_argument("--existing", action="store_true", help="Render existing .puml files only")
+    parser.add_argument(
+        "--existing", action="store_true", help="Render existing .puml files only"
+    )
     args = parser.parse_args()
     base = args.output.resolve()
     if args.existing:

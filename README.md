@@ -31,18 +31,22 @@ replaces the full layout. Omit the profile for detailed class diagrams.
 ```sh
 c2puml -s src -o diagrams       # no configuration file required
 c2puml init -s src             # create c2puml.yaml without overwriting an existing file
+c2puml --list-profiles         # discover named builds and layouts
 c2puml --print-config          # review the effective settings
 c2puml check                   # parse and render in memory
 c2puml                         # write the models and diagrams
 ```
 
 The default is one diagram per `.c` file with its direct includes. To change the
-generated text, edit the `render` section. This example puts public operations first
-and omits macros.
+generated text, edit the `render` section. This example preserves declaration order within
+each section and mirrors source directories under `api/`.
 
 ```yaml
 source_folders: [src]
 render:
+  filename: "api/{{ source_dir }}{{ stem }}.puml"
+  member_order: source
+  group_by_visibility: false
   sections: [functions, globals]
   labels: {functions: Operations}
   format:
@@ -53,6 +57,19 @@ render:
 For example, a public `void start(int speed)` becomes `+ start(speed: int) : void`.
 Use `c2puml generate` to try another layout from a saved model. Use a full run
 after changing source filters, transformations or build definitions.
+
+## Use it from Python
+
+```python
+from c2puml import Project
+
+project = Project.load("examples/controller/c2puml.yaml", profile="architecture")
+print(project.run().diagrams["system.puml"])
+```
+
+Use `project.run(write=True)` to save the model and diagrams. To save only
+the PlantUML text, use `project.run(write=True, diagrams_only=True)` or
+`c2puml --diagrams-only`.
 
 ## Reference
 
@@ -76,10 +93,15 @@ before relying on conditional compilation.
 ## Development
 
 ```sh
-python -m pip install -e . pytest
+python -m pip install -e . -r requirements-dev.txt
+python -m ruff check src tests scripts
 python -m pytest -q
 bash scripts/run_example.sh
 ```
+
+The included VS Code tasks use the selected Python interpreter. Open the
+repository folder and run **c2puml · Install development tools** first.
+PlantUML previews use local rendering.
 
 The tests compare both controller profiles to [exact PlantUML output](tests/golden/).
 Pull request CI renders the examples to PNG and SVG. Open the **diagrams**

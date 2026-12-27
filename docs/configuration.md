@@ -24,6 +24,11 @@ must be new. Use `-c project.json` to create JSON instead.
 | `c2puml transform` | Read the raw model and write `model_transformed.json`. |
 | `c2puml generate` | Render the most recently modified model in the output directory. The transformed model wins a tie. |
 
+Use `--list-profiles` to see the profile names after inheritance. Use
+`--diagrams-only` for a full run that leaves JSON models untouched. Use
+`--var team=Firmware` to set the string `variables.team` for one run. Repeat
+`--var` for additional values.
+
 Use `--print-config` to inspect merged settings as JSON before the template
 file exists. Use `--stdout` on a full run or `generate` to preview exactly one
 diagram without writing files. Set `render.roots` to one file or use
@@ -54,8 +59,8 @@ directories. `-o` overrides `output_dir` (default `./output`). `--template`
 overrides both `render.template` and `render.inline` for that run.
 
 Set `model_output_path` and `model_transformed_output_path` to two distinct
-`.json` filenames inside `output_dir`. Use filenames without directory
-components. Give each profile its own output directory to keep its models
+`.json` paths relative to `output_dir`. A path can include folders, for
+example `models/raw.json`. Use forward slashes and avoid `..` components. Give each profile its own output directory to keep its models
 and diagrams together.
 
 ## Share settings and select a profile
@@ -194,13 +199,22 @@ strings or booleans. `false` defines a macro with value `0`, so `#ifdef TRACE`
 still succeeds. To test presence, leave the name out of the base settings and
 define it only in the profile that needs it.
 
-Each file starts with a fresh copy of the configured macros. Active `#define`
-and `#undef` directives take effect in source order. Included headers do not
-supply definitions to other files. Conditions support integer literals,
-object-like macros, `defined`, parentheses, comparisons, unary signs, `!`,
-`&&` and `||`. Unknown identifiers evaluate to zero. Function-like macro
-calls, binary arithmetic and bitwise operators are unsupported in evaluated
-conditions. An active `#error` or invalid condition reports its location.
+CLI definitions override configured values. For example, run
+`c2puml check -DTRACE -DVERSION=5` to set `TRACE` to one and `VERSION` to
+five. This also activates build selection in a project without `defines`.
+
+Each file starts with a fresh macro table. Active `#define` and `#undef`
+directives take effect in source order. Included files do not import macro
+state. Unknown identifiers evaluate to zero. Conditions accept integer
+literals, object-like macro expansion, `defined`, parentheses, arithmetic,
+bitwise operators, shifts, comparisons, logical operators and `?:`. The
+evaluator uses 64-bit signed and unsigned integers with C operator precedence
+and short-circuit evaluation.
+
+Character literals, casts, function-like macro calls and recursive expansion
+are unsupported in evaluated conditions. Invalid expressions and active
+`#error` directives report the source location. The evaluator bounds expansion
+depth and expression size.
 
 ## Format the output
 

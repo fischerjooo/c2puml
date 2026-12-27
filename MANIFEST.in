@@ -1,7 +1,8 @@
-include main.py scripts/run_example.sh
-include docs/*.md
+include main.py requirements-dev.txt scripts/run_example.sh scripts/check_tests_mapping.py
+include docs/*.md tests/README.md
 recursive-include examples/controller *.yaml *.c *.h *.j2 *.png
-recursive-include tests *.py *.yml *.c *.h
+recursive-include tests *.py *.yml
+recursive-include tests/example/source *.c *.h
 include tests/example/config.json
 include tests/golden/*.puml
 prune examples/controller/output
