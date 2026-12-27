@@ -1,0 +1,189 @@
+"""Run each request in a fresh in-memory project using the released Python API."""
+
+import json
+import logging
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import tree_sitter
+
+import c2puml
+
+# Never resolve Python imports relative to an uploaded project.
+sys.path[:] = [p for p in sys.path if os.path.isabs(p)]
+WORKSPACE = Path("/project")
+SOURCE = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hxx"}
+MAX_WARNINGS = 50
+QUOTED_INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
+
+
+def workspace_path(path):
+    resolved = Path(path).resolve()
+    if not resolved.is_relative_to(WORKSPACE):
+        raise ValueError(f"Outside the project: {path}")
+    return resolved
+
+
+class Diagnostics(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.WARNING)
+        self.items = []
+        self.source = None
+        self.active = False
+
+    def audit(self, event, args):
+        # Extend paths are read by Project.load before the effective config
+        # can be inspected. Guard those reads as well as direct user paths.
+        if self.active and event == "open" and isinstance(args[0], str):
+            path = Path(args[0])
+            if path.suffix.lower() in {".yaml", ".yml", ".json"}:
+                workspace_path(path)
+            if path.suffix in SOURCE:
+                self.source = workspace_path(path).relative_to(WORKSPACE).as_posix()
+
+    def check_includes(self, model, files):
+        # The model already handles defines and transforms. Look up lines only
+        # for active, unresolved includes written with double quotes.
+        for file in model.files.values():
+            if len(self.items) >= MAX_WARNINGS:
+                break
+            missing = {
+                name
+                for name in file.includes
+                if name.replace("\\", "/").rsplit("/", 1)[-1] not in model.files
+            }
+            if not missing:
+                continue
+            path = Path(file.file_path).relative_to(WORKSPACE).as_posix()
+            source = files.get(path, "")
+            for match in QUOTED_INCLUDE.finditer(source):
+                if match[1] in missing:
+                    line = source.count("\n", 0, match.start()) + 1
+                    self.add(f"Unresolved include: {match[1]}", path, line)
+                    missing.remove(match[1])
+                    if not missing or len(self.items) >= MAX_WARNINGS:
+                        break
+
+    def emit(self, record):
+        if len(self.items) < MAX_WARNINGS:
+            self.add(record.getMessage())
+
+    def add(self, message, path="", line=1, severity="warning"):
+        self.items.append(
+            dict(message=message, path=path, line=line, severity=severity)
+        )
+
+    def parsed(self, root):
+        # Only the first parse after opening a source file represents a complete
+        # translation unit. c2puml may later parse individual declarators.
+        path, self.source = self.source, None
+        if not path or not root.has_error:
+            return
+        stack = [root]
+        while stack and len(self.items) < MAX_WARNINGS:
+            node = stack.pop()
+            if node.is_error or node.is_missing:
+                message = (
+                    f"Missing {node.type}"
+                    if node.is_missing
+                    else "Unrecognized C syntax"
+                )
+                self.add(message, path, node.start_point[0] + 1)
+            elif node.has_error:
+                stack.extend(reversed(node.children))
+
+
+diagnostics = Diagnostics()
+sys.addaudithook(diagnostics.audit)
+tree_sitter.on_parse = diagnostics.parsed
+logging.getLogger("c2puml").addHandler(diagnostics)
+
+
+def run(files, config, root, template, profile):
+    for name, text in files.items():
+        path = workspace_path(name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    if root:
+        workspace_path(root)
+    project = c2puml.Project.load(
+        workspace_path(config) if config else None,
+        sources=() if config else ".",
+        profile=profile or None,
+        jobs=1,
+        roots=root or None,
+        template=workspace_path(template) if template else None,
+    )
+    for folder in project.config.source_folders:
+        workspace_path(folder)
+    options = project.config.render
+    if options.get("template"):
+        workspace_path(options["template"])
+
+    # c2puml normally renders *.c. A project containing only headers should
+    # produce a diagram as well, unless the user chose a different selector.
+    auto_roots = []
+    if not root and "roots" not in options and not any(p.endswith(".c") for p in files):
+        auto_roots = ["*"]
+        options["roots"] = auto_roots
+
+    result = project.run()
+    diagnostics.check_includes(result.model, files)
+    return dict(
+        diagrams=result.diagrams,
+        model=json.loads(result.model.to_bytes()),
+        roots=auto_roots,
+    )
+
+
+def failure(error, request):
+    message = str(error).replace("/project/", "")
+    path = max(
+        (name for name in request["files"] if name in message), key=len, default=None
+    )
+    if not path:
+        hint = "template" if "template" in message.lower() else "config"
+        path = request.get(hint) or request.get("config") or request.get("root") or ""
+    line_match = re.search(r"line (\d+)", message)
+    line = int(line_match[1]) if line_match else 1
+    while error:
+        filename = getattr(error, "filename", None)
+        if filename and filename.removeprefix("/project/") in request["files"]:
+            path = filename.removeprefix("/project/")
+        if getattr(error, "lineno", None):
+            line = error.lineno
+        if getattr(error, "problem_mark", None):
+            line = error.problem_mark.line + 1
+        error = error.__cause__
+    diagnostics.add(message, path, line, "error")
+    return {"error": message}
+
+
+def generate(data):
+    request = json.loads(data)
+    diagnostics.items = []
+    diagnostics.source = None
+    WORKSPACE.mkdir()
+    original = Path.cwd()
+    os.chdir(WORKSPACE)
+    try:
+        diagnostics.active = True
+        result = run(
+            request["files"],
+            *(
+                request.get(key, "")
+                for key in ("config", "root", "template", "profile")
+            ),
+        )
+    except Exception as error:
+        result = failure(error, request)
+    finally:
+        diagnostics.active = False
+        os.chdir(original)
+        shutil.rmtree(WORKSPACE)
+    return json.dumps(
+        {**result, "diagnostics": diagnostics.items, "version": c2puml.__version__}
+    )

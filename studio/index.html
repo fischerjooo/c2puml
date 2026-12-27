@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta
+      name="description"
+      content="Edit C files and generate PlantUML diagrams with c2puml in your browser. Open working examples or import your own project."
+    />
+    <title>c2puml Studio</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="app.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body data-pane="editor">
+    <header>
+      <div class="brand">
+        <img alt="" src="mark.svg" /><strong>c2puml</strong><span>Studio</span>
+      </div>
+      <span class="divider"></span>
+      <button id="project" title="Projects" aria-haspopup="menu">
+        <i data-i="FolderOpen"></i><b id="name">Projects</b
+        ><i data-i="ChevronDown"></i>
+      </button>
+      <div class="space"></div>
+      <button id="examples" title="Examples">
+        <i data-i="Blocks"></i><span>Examples</span>
+      </button>
+      <button id="import" title="Import files or folders">
+        <i data-i="Upload"></i><span>Import</span>
+      </button>
+      <button id="export" title="Export diagram or project">
+        <i data-i="Download"></i><span>Export</span><i data-i="ChevronDown"></i>
+      </button>
+      <span class="divider"></span>
+      <a
+        class="icon"
+        href="../"
+        target="_blank"
+        rel="noopener"
+        title="Documentation"
+        aria-label="Documentation"
+        ><i data-i="BookOpen"></i
+      ></a>
+      <button id="theme" class="icon" title="Switch theme">
+        <i data-i="Moon"></i>
+      </button>
+      <button class="primary" id="run" title="Run (Ctrl + Enter)">
+        <i data-i="Play"></i>Run
+      </button>
+    </header>
+    <nav id="mobile">
+      <button data-pane="files"><i data-i="Files"></i>Files</button>
+      <button data-pane="editor"><i data-i="CodeXml"></i>Editor</button>
+      <button data-pane="output"><i data-i="Workflow"></i>Output</button>
+      <button id="more" title="More actions" class="icon">
+        <i data-i="Ellipsis"></i>
+      </button>
+    </nav>
+    <main>
+      <aside id="files">
+        <div class="strip">
+          <strong>Explorer</strong>
+          <div class="space"></div>
+          <button class="icon" id="add" title="New file">
+            <i data-i="FilePlus2"></i>
+          </button>
+          <button class="icon" id="mkdir" title="New folder">
+            <i data-i="FolderPlus"></i>
+          </button>
+          <button class="icon" id="actions" title="Project actions">
+            <i data-i="Ellipsis"></i>
+          </button>
+        </div>
+        <div id="tree"></div>
+        <button id="drop">
+          <i data-i="CloudUpload"></i><b>Drop files or ZIP here</b
+          ><span>or browse files</span>
+        </button>
+      </aside>
+      <section id="editor" aria-label="Source editor">
+        <div class="strip">
+          <button class="icon" id="toggleFiles" title="Toggle explorer">
+            <i data-i="PanelLeft"></i>
+          </button>
+          <div id="tabs"></div>
+          <button class="icon" id="editorMenu" title="File actions">
+            <i data-i="Ellipsis"></i>
+          </button>
+        </div>
+        <div id="pathbar">
+          <div id="path"></div>
+          <div class="space"></div>
+          <button id="formToggle">
+            <i data-i="SlidersHorizontal"></i><span>Form</span>
+          </button>
+          <button id="undo" class="icon" title="Undo">
+            <i data-i="Undo2"></i></button
+          ><button id="redo" class="icon" title="Redo">
+            <i data-i="Redo2"></i>
+          </button>
+        </div>
+        <div id="code"></div>
+        <div id="form" hidden></div>
+        <div class="empty" id="empty" hidden>
+          <i data-i="FileCode2"></i>
+          <h2>Start with a file</h2>
+          <button class="primary" id="firstFile">Create file</button
+          ><button id="firstImport">Import files or ZIP</button
+          ><button id="firstExample">Open an example</button>
+        </div>
+      </section>
+      <div
+        id="split"
+        role="separator"
+        aria-label="Resize editor"
+        tabindex="0"
+        aria-orientation="vertical"
+      ></div>
+      <section id="output" aria-label="Generated output">
+        <div class="strip">
+          <div id="views">
+            <button data-view="diagram"><i data-i="Workflow"></i>Diagram</button
+            ><button data-view="puml">PlantUML</button
+            ><button data-view="model">Model</button
+            ><button data-view="usage">CLI &amp; Python</button>
+          </div>
+          <div class="space"></div>
+          <button id="expand" class="icon" title="Expand output">
+            <i data-i="Maximize2"></i>
+          </button>
+        </div>
+        <div class="options">
+          <label class="choice" title="Choose a root file"
+            ><span>Root</span
+            ><select id="root" aria-label="Root file"></select
+          ></label>
+          <button id="configure" title="Generation settings">
+            <i data-i="SlidersHorizontal"></i><span>Configure</span>
+          </button>
+          <div class="space"></div>
+          <button id="live" title="Toggle live generation" aria-pressed="true">
+            <span class="dot"></span>Live
+          </button>
+          <button id="saveOutput" class="icon" title="Download output">
+            <i data-i="Download"></i>
+          </button>
+        </div>
+        <div id="stage">
+          <div id="surface" hidden>
+            <img
+              id="preview"
+              alt="Generated PlantUML diagram"
+              draggable="false"
+            />
+            <div id="tools">
+              <button id="minus" class="icon" title="Zoom out">
+                <i data-i="Minus"></i></button
+              ><button id="percent" title="Actual size">100%</button
+              ><button id="plus" class="icon" title="Zoom in">
+                <i data-i="Plus"></i></button
+              ><span class="divider"></span
+              ><button id="fit" class="icon" title="Fit diagram">
+                <i data-i="Scan"></i>
+              </button>
+            </div>
+          </div>
+          <div class="empty" id="waiting">
+            <i data-i="Workflow"></i><span>Starting Studio…</span>
+          </div>
+          <div id="raw" hidden>
+            <button class="icon" id="copy" title="Copy output">
+              <i data-i="Copy"></i>
+            </button>
+            <pre></pre>
+          </div>
+          <select
+            id="diagramList"
+            title="Generated diagram"
+            aria-label="Generated diagram"
+            hidden
+          ></select>
+          <span id="stale" hidden>Previous result</span>
+        </div>
+      </section>
+    </main>
+    <section id="problems" hidden aria-label="Diagnostics"></section>
+    <footer>
+      <button id="status">
+        <i data-i="CircleCheck"></i><span>Preparing</span>
+      </button>
+      <span id="metrics"></span>
+      <div class="space"></div>
+      <span id="position"></span><span id="language"></span>
+      <span id="saved"></span>
+      <a
+        id="version"
+        href="https://pypi.org/project/c2puml/"
+        target="_blank"
+        rel="noopener"
+        >c2puml</a
+      >
+    </footer>
+    <div id="drag" hidden>
+      <i data-i="CloudUpload"></i>Drop to add to this project
+    </div>
+    <input type="file" id="newImport" multiple hidden /><input
+      type="file"
+      id="picker"
+      multiple
+      hidden
+    /><input type="file" id="directory" multiple webkitdirectory hidden />
+    <div id="menu" role="menu" hidden></div>
+    <dialog id="dialog"></dialog>
+    <div id="notice" role="status" hidden></div>
+    <noscript
+      >Studio needs JavaScript and WebAssembly.
+      <a href="../">Read the installation guide</a></noscript
+    >
+  </body>
+</html>
