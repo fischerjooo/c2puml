@@ -115,12 +115,7 @@ render:
     field: "{{ item.name }} : {{ type_name }}"
     relationship: "{{ edge.source }} --> {{ edge.target }} : {{ edge.kind }}"
 `,
-  "templates/motor.puml.j2": starterTemplate.replace(
-    "{{ edge.puml }}",
-    `{% if edge.kind != "declares" or edge.target not in (edges | selectattr("kind", "equalto", "uses") | map(attribute="target") | list) %}
-{{ edge.puml }}
-{% endif %}`,
-  ),
+  "templates/motor.puml.j2": starterTemplate,
 };
 function demo(name, description, files, active, config = "", profile = "") {
   return { name, description, files, active, config, profile };
@@ -208,16 +203,28 @@ Status start(Driver *driver);
   ),
   demo(
     "Layered firmware",
-    "Trace dependencies from the application through a service to a driver.",
+    "Follow the headers used by an application, a service and a sensor driver.",
     {
       "app/main.c":
         '#include "service.h"\nint main(void) { return Service_Run(); }\n',
-      "service/service.h": '#include "sensor.h"\nint Service_Run(void);\n',
-      "service/service.c":
-        '#include "service.h"\nint Service_Run(void) { return Sensor_Read(); }\n',
+      "service/service.h": "int Service_Run(void);\n",
+      "service/service.c": `#include "service.h"
+#include "sensor.h"
+
+int Service_Run(void) {
+    return Sensor_Read() > 80 ? 1 : 0;
+}
+`,
       "io/sensor.h": "int Sensor_Read(void);\n",
+      "io/sensor.c": `#include "sensor.h"
+
+int Sensor_Read(void) {
+    /* Simulate a temperature reading in degrees Celsius. */
+    return 25;
+}
+`,
       "c2puml.yaml":
-        "include_depth: 2\nsource_folders: [app, service, io]\nrender:\n  scope: project\n  sections: [functions]\n",
+        "include_depth: 1\nsource_folders: [app, service, io]\nrender:\n  scope: project\n  sections: [functions]\n",
     },
     "app/main.c",
     "c2puml.yaml",

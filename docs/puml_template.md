@@ -2,15 +2,16 @@
 
 [Configuration and CLI](configuration.md) · [Python API](specification.md) · [Example gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html)
 
-One declaration can have several presentations. Start with the smallest
-change that gives you the view you want.
+Start with the C files and select the symbols and relationships in YAML.
+Use hooks to change how those results appear. When you need a full layout,
+iterate over `nodes` and `edges` so edits to the source change the drawing.
 
 | Goal | Setting | Example |
 | --- | --- | --- |
 | Show only the public functions | [Content and order](#choose-content-and-order) | `sections: [functions]` and `visibility: public` |
 | Change how a signature reads | [Line hooks](#format-a-header-api) | `+ SetSpeed(rpm: unsigned int) : void` |
 | Add a count to a class | [Node hook](#customize-individual-lines) | `note right of HEADER_PUMP : 2 operations` |
-| Draw your own components and arrows | [Full layout](#write-a-complete-layout) | A package showing which files include `pump.h` |
+| Show include dependencies as components | [Full layout](#write-a-complete-layout) | A package showing which files include `pump.h` |
 
 ## Format a header API
 
@@ -79,7 +80,8 @@ Open `output/api/pump.puml`. The operations section should read as follows.
 The `parameter` hook formats `rpm` first. The `function` hook receives
 the joined parameter list, including any custom formatting. The `node`
 hook keeps the class with `{{ default }}` and counts the formatted lines
-in its functions section.
+in its functions section. Add a prototype to `pump.h` and run the full
+conversion again. Both the operations list and its count update.
 
 ## Choose content and order
 
@@ -118,6 +120,12 @@ shows the type graph and leaves out the files that declare those types.
 | `declares` | `..>` | `pump.h` declares `PumpState`. |
 | `uses` | `..>` | The `mode` field of `PumpState` has type `PumpMode`. |
 | `contains` | `*--` | A record owns a nested anonymous record. |
+
+The arrow shape is a display choice. For example, changing `..>` to
+`-->` for `uses` leaves the dependency unchanged. To find its origin,
+inspect the field or alias in the transformed model. The
+[Python example](specification.md#trace-a-type-dependency) shows how a
+field edit removes an arrow.
 
 ## Customize individual lines
 
@@ -206,6 +214,11 @@ same two arrows.
 MONITOR ..> HEADER_PUMP : includes
 PUMP ..> HEADER_PUMP : includes
 ```
+
+Each arrow corresponds to a `#include "pump.h"` directive. The package
+name is a label supplied by the configuration. To check a new layout,
+try a source edit that removes a dependency and rebuild. A literal arrow
+written into a template would survive that edit and could mislead readers.
 
 Choose `render.template` for a file or `render.inline` for a string. Both
 receive `{{ default }}` for the full built-in diagram. To edit a starter

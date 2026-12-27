@@ -34,7 +34,6 @@ VIEWS = [
     ("autosar", "AUTOSAR architecture", AUTOSAR, "architecture"),
     ("autosar", "AUTOSAR standard types", AUTOSAR, "dependencies"),
     ("autosar", "AUTOSAR job types", AUTOSAR, "types"),
-    ("autosar", "AUTOSAR async hash", AUTOSAR, "sequence"),
     ("autosar", "AUTOSAR public APIs", AUTOSAR, "api"),
     ("autosar", "AUTOSAR includes", AUTOSAR, "includes"),
     ("", "Larger example", "tests/example/config.json", None),

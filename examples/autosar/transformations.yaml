@@ -1,0 +1,4 @@
+# Shorten the job struct names and their references in the generated model.
+transformations:
+  rename:
+    structs: {'^Crypto_(.+)Type$': '\1'}

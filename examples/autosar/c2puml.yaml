@@ -35,9 +35,9 @@ profiles:
   architecture:
     render:
       filename: architecture.puml
-      kinds: [source, header]
-      relationships: [include]
-      template: templates/architecture.puml.j2
+      format:
+        relationship: "{{ edge.source }} --> {{ edge.target }}"
+      template: templates/modules.puml.j2
 
   types:
     include_depth: 0
@@ -49,13 +49,6 @@ profiles:
       format:
         field: "{{ item.name }} : {{ type_name }}"
         relationship: "{{ edge.source }} --> {{ edge.target }}"
-
-  sequence:
-    render:
-      filename: async-hash.puml
-      kinds: [source, header]
-      relationships: [include]
-      template: templates/sequence.puml.j2
 
   api:
     include_depth: 0
@@ -75,8 +68,6 @@ profiles:
     include_depth: 4
     render:
       filename: includes.puml
-      kinds: [source, header]
-      relationships: [include]
       sections: []
       format:
         node: 'class "{{ node.filename | puml_quote }}" as {{ node.id }} {{ node.color }}'

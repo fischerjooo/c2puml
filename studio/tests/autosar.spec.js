@@ -24,9 +24,9 @@ test("AUTOSAR profiles switch views without leaving the example", async ({
     "Csm/Csm.c",
   );
   await checkView(page, "architecture", [
-    "CSM --> CRYIF",
-    "CRYIF --> CRYPTO",
-    "callback",
+    "CSM --> HEADER_CRYIF",
+    "CRYIF --> HEADER_CRYPTO",
+    "Csm_Hash()",
   ]);
   await page.locator("#profile").selectOption("api");
   await expect(page.locator("#diagramList option")).toHaveCount(4);
@@ -44,7 +44,6 @@ test("AUTOSAR profiles switch views without leaving the example", async ({
       "types",
       ["Crypto_JobType", "Crypto_JobConfigType", "Crypto_JobActionType"],
     ],
-    ["sequence", ["Csm_Hash", "CryIf_ProcessJob", "Crypto_ProcessJob"]],
     ["includes", ["Csm.c", "CryIf.h", "Crypto.h"]],
     ["dependencies", ["Rte_Csm_Type.h", "Std_Types.h", "Platform_Types.h"]],
   ]) {
@@ -111,4 +110,20 @@ test("mobile link ignores unknown profiles and keeps generation controls visible
   }
   await page.locator("#profile").selectOption("types");
   await checkView(page, "types", ["Crypto_JobType"]);
+});
+
+test("the architecture follows includes in the edited C file", async ({
+  page,
+}) => {
+  await page.goto(link);
+  await checkView(page, "architecture", ["CSM --> HEADER_CRYIF"]);
+  await page.locator("#code .cm-content").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText('#include "Demo.h"\nvoid changed(void) {}\n');
+  await page.locator("[data-view=puml]").click();
+  const raw = page.locator("#raw pre");
+  await expect(raw).toContainText("CSM --> HEADER_DEMO");
+  await expect(raw).not.toContainText("CSM --> HEADER_CRYIF");
+  await expect(raw).toContainText("CRYIF --> HEADER_CRYPTO");
+  await expect(page.locator("#profile option")).toHaveCount(6);
 });
