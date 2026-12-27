@@ -19,11 +19,6 @@ DOCS = ROOT / "docs"
 @pytest.fixture
 def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
-    shutil.copytree(
-        ROOT / "examples/controller",
-        tmp_path / "examples/controller",
-        ignore=shutil.ignore_patterns("output"),
-    )
     return tmp_path
 
 
@@ -37,6 +32,12 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     ],
 )
 def test_python_guide(workspace: Path, guide: str) -> None:
+    if guide == "examples/controller/README.md":
+        shutil.copytree(
+            ROOT / "examples/controller",
+            workspace / "examples/controller",
+            ignore=shutil.ignore_patterns("output"),
+        )
     text = (ROOT / guide).read_text(encoding="utf-8")
     examples = re.findall(r"^```python\n(.*?)^```$", text, re.M | re.S)
     assert examples
@@ -46,14 +47,7 @@ def test_python_guide(workspace: Path, guide: str) -> None:
         runpy.run_path(str(script), run_name="__main__")
 
 
-@pytest.mark.parametrize("guide", ["configuration", "puml_template"])
-def test_cli_recipes(
-    guide: str,
-    workspace: Path,
-    capsys: pytest.CaptureFixture,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    text = (DOCS / f"{guide}.md").read_text(encoding="utf-8")
+def write_guide_files(workspace: Path, text: str) -> None:
     # File labels are part of the recipe. Write each example beside its inputs.
     files = re.findall(
         r"^\*\*`([\w./-]+)`\*\*\n\n```(?:c|yaml|jinja)\n(.*?)^```$",
@@ -66,6 +60,17 @@ def test_cli_recipes(
         assert path.resolve().is_relative_to(workspace.resolve())
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+
+
+@pytest.mark.parametrize("guide", ["configuration", "puml_template"])
+def test_cli_recipes(
+    guide: str,
+    workspace: Path,
+    capsys: pytest.CaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    text = (DOCS / f"{guide}.md").read_text(encoding="utf-8")
+    write_guide_files(workspace, text)
 
     # Check each PlantUML excerpt against its preceding command group.
     blocks = re.findall(r"^```(sh|plantuml)\n(.*?)^```$", text, re.M | re.S)
@@ -92,6 +97,7 @@ def test_ci_quickstart_and_stale_report(
     import json
 
     guide = (DOCS / "ci.md").read_text(encoding="utf-8")
+    write_guide_files(workspace, guide)
     commands = re.search(r"^```sh\n(.*?)^```$", guide, re.M | re.S)
     assert commands
     for command in commands[1].splitlines():
@@ -99,7 +105,9 @@ def test_ci_quickstart_and_stale_report(
         assert program == "c2puml" and main(args) == 0
         report = capsys.readouterr().out
     assert json.loads(report)["ok"]
-    (workspace / "build/api/pump-api.puml").write_text("stale")
+    (workspace / "include/api.h").write_text(
+        "int Api_Init(int flags);", encoding="utf-8"
+    )
     assert main(args) == 1
     sample = re.search(r"^```json\n(.*?)^```$", guide, re.M | re.S)
     assert sample
