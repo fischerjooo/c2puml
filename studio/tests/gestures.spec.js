@@ -15,7 +15,13 @@ test("pinch follows both fingers, then resumes dragging with one", async ({
   });
   const preview = page.locator("#preview");
   await expect(preview).toBeVisible();
+  const fitted = await preview.boundingBox();
+  await page.locator("#plus").tap();
+  await expect
+    .poll(async () => (await preview.boundingBox()).width)
+    .toBeCloseTo(fitted.width * 1.2, 0);
   await page.locator("#fit").tap();
+  await expect.poll(() => preview.boundingBox()).toEqual(fitted);
   const initial = await preview.boundingBox();
   const percent = await page.locator("#percent").innerText();
   const surface = await page.locator("#surface").boundingBox();
@@ -64,7 +70,9 @@ test("pinch follows both fingers, then resumes dragging with one", async ({
   await touch("touchMove", point(0, 70, 200));
   await touch("touchEnd");
   await check(1.5, x + 43, y - 12);
-  await page.locator("#fit").tap();
+  // Chromium suppresses a tap immediately after a synthetic fling. The
+  // touch buttons are covered above. Check the reset after panning as well.
+  await page.locator("#fit").click();
   await check(1, initial.x, initial.y);
   await expect(page.locator("#percent")).toHaveText(percent);
 });
