@@ -93,6 +93,44 @@ assert "- static void prime()" in result.single()
   inline templates across calls. Each run uses fresh input, current variables
   and the latest contents of file templates and partials.
 
+## Trace a type dependency
+
+The field `Pump_Mode mode` links `State` to the enum. The rename rule
+shortens `Pump_Mode` to `Mode` in both the field and the dependency.
+The relationship hook only changes how the arrow looks.
+
+```python
+from c2puml import Config, Project
+
+config = Config(
+    transformations={"rename": {"enums": {"^Pump_": ""}}},
+    render={
+        "roots": ["*.h"],
+        "kinds": ["struct", "enum"],
+        "relationships": ["uses"],
+        "format": {"relationship": "{{ edge.source }} --> {{ edge.target }}"},
+    },
+)
+project = Project(config)
+header = """
+typedef enum { STOP, RUN } Pump_Mode;
+typedef struct { Pump_Mode mode; } State;
+"""
+before = project.render_sources({"pump.h": header})
+state = before.model.files["pump.h"].structs["State"]
+assert state.fields[0].type == "Mode"
+assert state.uses == ["Mode"]
+assert "TYPEDEF_STATE --> TYPEDEF_MODE" in before.single()
+
+edited = header.replace("Pump_Mode mode", "int mode")
+after = project.render_sources({"pump.h": edited})
+assert after.model.files["pump.h"].structs["State"].uses == []
+assert "TYPEDEF_STATE --> TYPEDEF_MODE" not in after.single()
+```
+
+The enum still exists in the second header. Only the field type changed,
+so both types remain visible and the link disappears.
+
 ## Run a project
 
 Run these examples from the repository root or the unpacked source
@@ -123,6 +161,35 @@ if __name__ == "__main__":
     print(*result.diagrams)
 ```
 
+### Apply a separate transformation file
+
+From version 2026.3.0, `Project.load()` accepts the same
+[rules file](configuration.md#ordered-transformations) as the CLI. This
+example writes one temporary file, changes the model in memory and checks
+the resulting function name.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from c2puml import Project
+
+with TemporaryDirectory() as directory:
+    rules = Path(directory) / "rules.yaml"
+    rules.write_text(
+        "transformations:\n  rename:\n    functions: {'^Pump_': ''}\n",
+        encoding="utf-8",
+    )
+    project = Project.load(roots="pump.h", transformations=rules)
+    result = project.render_sources({"pump.h": "void Pump_Stop(void);"})
+    assert result.model.files["pump.h"].functions[0].name == "Stop"
+    assert "+ void Stop()" in result.single()
+```
+
+The rules file is optional. When you supply a project configuration as
+well, its active transformations run first. Each stage receives the
+previous stage's output.
+
 ### Load settings
 
 `Project.load()` uses only the arguments supplied to it. Pass a configuration
@@ -136,12 +203,13 @@ Inspect the resolved settings on `project.config`.
 | `sources` | `["src", "include"]` | Override the source folders. One string or `Path` works too. |
 | `roots` | `["api/*.h", "driver.h"]` | Select subjects after renaming. Every explicit pattern must match. |
 | `defines` | `{"TRACE": True}` | Select a preprocessor build. Use `{}` to enable selection with no additional macros. |
+| `transformations` | `"rules.yaml"` | Apply an additional YAML or JSON file of transformation stages. |
 | `variables` | `{"team": "Controls"}` | Set layout data such as `variables.team`. |
 | `template` | `"layout.j2"` | Override the selected full layout. |
 | `output` | `"diagrams"` | Select the directory for diagrams and saved models. |
 | `jobs` | `"auto"`, `1` or `4` | Automatically choose up to four workers, force serial parsing or set a limit. |
 
-`sources`, `output` and `template` keyword paths use the working directory.
+`sources`, `output`, `template` and `transformations` keyword paths use the working directory.
 Worker processes apply to [large on-disk inputs](configuration.md#large-projects).
 Automatic mode stays serial in interactive sessions, nested workers and
 multithreaded hosts. In-memory inputs stay in the calling process.
@@ -329,8 +397,10 @@ typedef share a spelling in one file, both declarations are shown. A saved
 
 The parser recovers recognizable declarations from incomplete input.
 Use a compiler for C diagnostics. A successful parse cannot guarantee
-every declaration was recovered. Local variables and runtime calls are
-outside the model. Include and type links describe static dependencies.
+every declaration was recovered. The parser skips local variables and
+function calls. A function pointer describes a signature. It gives no
+evidence that a callback ran. Include and type links describe static
+dependencies, so they cannot establish a sequence of calls.
 
 Typedefs and preprocessor state are local to each file. A declaration
 that depends on a typedef from another header can remain ambiguous, for

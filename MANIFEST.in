@@ -1,6 +1,8 @@
 include main.py requirements-dev.txt
 recursive-include scripts *.py *.bat *.sh *.j2
 include docs/*.md tests/README.md
+recursive-include examples/autosar *.md *.yaml *.c *.h *.j2
+prune examples/autosar/output
 recursive-include examples/controller *.md *.yaml *.c *.h *.j2 *.svg
 recursive-include tests *.py *.yml *.yaml
 recursive-include tests/example/source *.c *.h

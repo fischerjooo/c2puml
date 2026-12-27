@@ -4,12 +4,14 @@ Run these commands from the repository root or the unpacked source distribution.
 They need c2puml and Python 3.9 or later. To see the finished images without
 installing PlantUML, open the [diagram gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html).
 
+For a larger project, [open the AUTOSAR Crypto Stack in Studio](https://fischerjooo.github.io/c2puml/playground/?example=autosar)
+and switch between file dependencies, job structures and public APIs.
+
 ## Map the firmware
 
 Which files depend on the pump header? Look at the include edges from
 [monitor.c](src/monitor.c) and [pump.c](src/pump.c). Both end at
-[pump.h](src/pump.h). The arrows show compile-time dependencies. A call
-graph would answer a different question.
+[pump.h](src/pump.h). Each arrow comes from an include directive.
 
 ```sh
 c2puml -c examples/controller/c2puml.yaml --profile architecture
@@ -21,6 +23,30 @@ The [layout](architecture.puml.j2) draws one component for each file.
 It iterates over `node.data.functions`, skipping private static helpers such as
 `clamp`. Add `--var group=Controls` to change the package name from Firmware
 to Controls. The result is `examples/controller/output/architecture/system.puml`.
+
+Try changing the dependencies in memory. Give the monitor its own header
+for a new component and include arrow. Keep the same YAML and
+template for both renders.
+
+```python
+from pathlib import Path
+
+from c2puml import Project
+
+folder = Path("examples/controller")
+project = Project.load(folder / "c2puml.yaml", profile="architecture")
+sources = {
+    p.name: p.read_text(encoding="utf-8")
+    for p in (folder / "src").glob("*.[ch]")
+}
+before = project.render_sources(sources)
+sources["monitor.h"] = "int Monitor_IsRunning(void);"
+sources["monitor.c"] = '#include "monitor.h"\n' + sources["monitor.c"]
+after = project.render_sources(sources)
+link = "MONITOR --> HEADER_MONITOR : includes"
+assert link not in before.single()
+assert link in after.single()
+```
 
 ## Publish the header API
 

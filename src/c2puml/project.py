@@ -103,6 +103,7 @@ class Project:
         jobs: Jobs | None = None,
         output: str | Path | None = None,
         template: str | Path | None = None,
+        transformations: str | Path | None = None,
         defines: Mapping[str, str | int | bool] | None = None,
         variables: Mapping[str, object] | None = None,
     ) -> Project:
@@ -112,6 +113,7 @@ class Project:
         source files remain available for resolving includes and type links.
         For on-disk parsing, jobs="auto" chooses the worker count. Set jobs=1
         to run serially or pass a positive integer to limit parallel workers.
+        A transformations file adds stages after the selected profile's rules.
         """
         inputs: set[Path] = set()
         data: dict
@@ -160,6 +162,10 @@ class Project:
                 config.render.setdefault("variables", {}).update(variables)
         except ValueError as exc:
             raise ConfigError(f"{path or 'configuration'}: {exc}") from exc
+        if transformations is not None:
+            rules = _override_path(transformations, "transformations").resolve()
+            config._append_transformations(rules)
+            inputs.add(rules)
         config.output_dir = str((base / config.output_dir).resolve())
         if template is not None:
             config.render.pop("inline", None)

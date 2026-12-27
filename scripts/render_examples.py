@@ -24,12 +24,18 @@ from c2puml.outputs import write_outputs
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLLER = "examples/controller/c2puml.yaml"
 TELEMETRY = "examples/controller/telemetry.yaml"
+AUTOSAR = "examples/autosar/c2puml.yaml"
 VIEWS = [
     ("api", "Public API", CONTROLLER, "api"),
     ("architecture", "Dependencies", CONTROLLER, "architecture"),
     ("detail", "Implementation", CONTROLLER, None),
     ("packet", "Packet types", TELEMETRY, None),
     ("timestamped", "Timestamped packet", TELEMETRY, "timestamped"),
+    ("autosar", "AUTOSAR architecture", AUTOSAR, "architecture"),
+    ("autosar", "AUTOSAR standard types", AUTOSAR, "dependencies"),
+    ("autosar", "AUTOSAR job types", AUTOSAR, "types"),
+    ("autosar", "AUTOSAR public APIs", AUTOSAR, "api"),
+    ("autosar", "AUTOSAR includes", AUTOSAR, "includes"),
     ("", "Larger example", "tests/example/config.json", None),
 ]
 

@@ -1,0 +1,27 @@
+@startuml {{ diagram_name }}
+hide circle
+hide empty members
+skinparam shadowing false
+skinparam roundcorner 14
+skinparam classAttributeIconSize 0
+skinparam classBorderColor #677CA7
+skinparam defaultFontColor #182543
+skinparam arrowColor #5163AC
+skinparam ranksep 45
+{% for node in nodes %}
+class "{{ node.filename | puml_quote }}" as {{ node.id }} {{ node.color }} {
+{% for fn in node.data.functions if fn.return_type == "Std_ReturnType" %}
+  {{ fn.name }}() : {{ fn.return_type }}
+{% endfor %}
+{% for alias in node.data.aliases.values() if not alias.original_type.startswith("void") %}
+  {{ alias.name | puml_quote }} = {{ alias.original_type | puml_quote }}
+{% endfor %}
+{% for line in node.data.macros if line.startswith("#define E_") and line.split() | length >= 3 %}
+  {{ line.split()[1] | puml_quote }} = {{ line.split(None, 2)[2] | puml_quote }}
+{% endfor %}
+}
+{% endfor %}
+{% for edge in edges %}
+{{ edge.puml }}
+{% endfor %}
+@enduml

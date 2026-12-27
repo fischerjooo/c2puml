@@ -119,6 +119,14 @@ def _arguments(argv):
     add(
         "--template", type=_nonempty, help="Use a Jinja layout, or create one with init"
     )
+    add(
+        "--transform",
+        "--transformations",
+        dest="transformations",
+        metavar="FILE",
+        type=_nonempty,
+        help="Apply a YAML or JSON file of transformation stages after configured rules",
+    )
     add("-v", "--verbose", action="store_true", help="Show detailed logs")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -193,6 +201,7 @@ def _init(args):
         or args.list_profiles
         or args.var
         or args.define
+        or args.transformations
     ):
         raise ValueError(
             "init accepts --config, --source, --root, --jobs, --output and --template"
@@ -324,6 +333,7 @@ def _run(args):
         jobs=args.jobs,
         output=args.output,
         template=args.template,
+        transformations=args.transformations,
         defines=_assignments(args.define, macro=True) if args.define else None,
         variables=_assignments(args.var),
     )

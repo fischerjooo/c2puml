@@ -1,13 +1,16 @@
 # c2puml
 
 **Generate editable PlantUML diagrams from C source files and headers.**
-Start with a single declaration or map the dependencies of a firmware project.
-Use the command line in a build, or call the Python library from your own tools.
+Start with C alone. The CLI and Python library extract declarations,
+type relationships and includes. Add a configuration to select a build or
+view, optional transformation rules to filter or rename symbols, and a
+template if you want to customize the layout.
 
 [![Tests](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml)
 [![PyPI](https://img.shields.io/pypi/v/c2puml?color=404fdd)](https://pypi.org/project/c2puml/)
 [![Python versions](https://img.shields.io/pypi/pyversions/c2puml)](https://pypi.org/project/c2puml/)
 
+**[Open c2puml Studio](https://fischerjooo.github.io/c2puml/playground/)** ·
 [Documentation](https://fischerjooo.github.io/c2puml/) ·
 [CLI and configuration](https://fischerjooo.github.io/c2puml/configuration.html) ·
 [Python API](https://fischerjooo.github.io/c2puml/specification.html) ·
@@ -18,8 +21,25 @@ Use the command line in a build, or call the Python library from your own tools.
 [![Packet contains a timestamp and a Sample. Each Sample references a Channel enum.](https://raw.githubusercontent.com/fischerjooo/c2puml/main/examples/controller/packet-time.svg)](https://fischerjooo.github.io/c2puml/examples.html#compare-two-build-variants)
 
 This diagram comes from [one C header](https://github.com/fischerjooo/c2puml/blob/main/examples/controller/telemetry/packet.h).
-Switch off `WITH_TIME` to drop the timestamp field from the record.
+The field `Sample sample` gives `Packet` its arrow to `Sample`. Remove that
+field and the arrow disappears. Switch off `WITH_TIME` to drop the timestamp.
 [Compare the builds](https://fischerjooo.github.io/c2puml/examples.html#compare-two-build-variants).
+
+## Try it in your browser
+
+[Run an editable example](https://fischerjooo.github.io/c2puml/playground/)
+or start an empty project. Add C files, headers, YAML and Jinja templates at
+any time by dropping files, a folder or a ZIP into Studio. The released Python
+package and PlantUML run in your browser. Download the diagram or save the
+project as a ZIP before clearing browser storage.
+[Studio guide and limits](https://github.com/fischerjooo/c2puml/blob/main/studio/README.md).
+
+[Explore the AUTOSAR Crypto Stack](https://fischerjooo.github.io/c2puml/playground/?example=autosar).
+Inspect the Csm, CryIf and Crypto Driver headers, explore the
+[job structures](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=types) or
+[trace the standard types](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=dependencies).
+The [C example and build instructions](https://github.com/fischerjooo/c2puml/tree/main/examples/autosar)
+include a runnable host test.
 
 ## Install
 
@@ -104,6 +124,30 @@ Set `write=True` on `run` to save output. Large projects automatically use
 up to four workers. Use `-j 1` to force serial parsing or `-j 8` to allow
 up to eight workers. See [large projects](https://fischerjooo.github.io/c2puml/configuration.html#large-projects).
 
+### Filter or rename symbols
+
+With c2puml 2026.3.0 or later, you can pass a
+[separate rules file](https://fischerjooo.github.io/c2puml/configuration.html#ordered-transformations).
+From a checkout or unpacked source distribution, save the following as
+`rules.yaml` to keep the pump API and strip its prefix in the diagram.
+
+```yaml
+transformations:
+  keep:
+    functions: ['^Pump_']
+  rename:
+    functions: {'^Pump_': ''}
+```
+
+```sh
+c2puml --root examples/controller/src/pump.h --transform rules.yaml --stdout
+```
+
+The command uses the built-in layout and needs no project configuration.
+It displays `Pump_SetSpeed` as `SetSpeed` and leaves the C files intact. In Python,
+pass `transformations="rules.yaml"` to `Project.load()`. If you also
+supply a configuration, the file's rules run after its transformations.
+
 ## Keep documentation current
 
 For projects that commit diagrams, check for drift before merging. With
@@ -139,7 +183,7 @@ removes the `Pump_` prefix and changes the signature format.
 For example, `void Pump_SetSpeed(unsigned int rpm);` becomes
 `+ SetSpeed(rpm: unsigned int) : void`.
 
-[Explore all five example views](https://fischerjooo.github.io/c2puml/examples.html)
+[Explore the controller and telemetry views](https://fischerjooo.github.io/c2puml/examples.html)
 or [write your own layout](https://fischerjooo.github.io/c2puml/puml_template.html#write-a-complete-layout).
 
 ## Customize the output
@@ -170,7 +214,9 @@ changing C files or preprocessor definitions.
 The [C parser](https://fischerjooo.github.io/c2puml/specification.html#c-parser)
 extracts declarations and static dependencies. It distinguishes functions
 returning pointers from pointers to functions and follows nested records.
-Function bodies contribute no local variables or runtime call edges.
+The model excludes local variables and function calls. An include arrow
+shows a header dependency. It says nothing about call order or how often
+a function runs.
 
 Use `defines: {}` or set specific macros to select nested preprocessor branches and `file_filters` to choose
 between files with the same basename. Full C++, general macro expansion and

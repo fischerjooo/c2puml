@@ -1,0 +1,81 @@
+project_name: AUTOSAR Crypto Stack
+source_folders: [Demo, Csm, CryIf, Crypto, Shared]
+output_dir: output
+include_depth: 1
+render:
+  scope: project
+  roots: ["*.c"]
+  filename: stack.puml
+  kinds: [source, header]
+  relationships: [include]
+  sections: [functions]
+  visibility: public
+  member_order: source
+  labels: {functions: ""}
+  header: |
+    hide circle
+    skinparam shadowing false
+    skinparam roundcorner 14
+    skinparam classAttributeIconSize 0
+    skinparam defaultFontName SansSerif
+    skinparam defaultFontColor #182543
+    skinparam classFontStyle bold
+    skinparam classBorderColor #677CA7
+    skinparam arrowColor #5163AC
+    skinparam arrowFontColor #435684
+    skinparam nodesep 25
+    skinparam ranksep 45
+  colors:
+    source: "#E6EBFF"
+    header: "#DDF5EF"
+    struct: "#E9EEFF"
+    alias: "#FFF0D7"
+
+profiles:
+  architecture:
+    render:
+      filename: architecture.puml
+      format:
+        relationship: "{{ edge.source }} --> {{ edge.target }}"
+      template: templates/modules.puml.j2
+
+  types:
+    include_depth: 0
+    render:
+      roots: [Rte_Csm_Type.h]
+      filename: job-types.puml
+      kinds: [struct]
+      relationships: [uses]
+      format:
+        field: "{{ item.name }} : {{ type_name }}"
+        relationship: "{{ edge.source }} --> {{ edge.target }}"
+
+  api:
+    include_depth: 0
+    render:
+      scope: file
+      roots: [Csm.h, CryIf.h, Crypto.h, SchM_Crypto.h]
+      filename: "{{ stem }}-api.puml"
+      kinds: [header, struct, alias]
+      relationships: [declares, uses]
+      format:
+        parameter: "{{ item.name }} : {{ type_name }}"
+        function: "{{ visibility }} {{ item.name }}({{ parameters }}) : {{ return_type }}"
+        field: "{{ item.name }} : {{ type_name }}"
+        relationship: "{{ edge.source }} {{ edge.arrow }} {{ edge.target }} : {{ edge.kind }}"
+
+  includes:
+    include_depth: 4
+    render:
+      filename: includes.puml
+      sections: []
+      format:
+        node: 'class "{{ node.filename | puml_quote }}" as {{ node.id }} {{ node.color }}'
+        relationship: "{{ edge.source }} --> {{ edge.target }}"
+
+  dependencies:
+    include_depth: 3
+    render:
+      roots: [Csm.h, CryIf.h, Crypto.h]
+      filename: dependencies.puml
+      template: templates/dependencies.puml.j2
