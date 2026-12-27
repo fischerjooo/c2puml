@@ -3,27 +3,30 @@
 title Pump controller / pump.h
 hide circle
 skinparam shadowing false
-skinparam roundcorner 12
+skinparam roundcorner 14
+skinparam defaultFontName SansSerif
+skinparam classFontStyle bold
 skinparam classAttributeIconSize 0
-skinparam defaultFontColor #17324D
-skinparam classBorderColor #49647B
-skinparam arrowColor #49647B
+skinparam defaultFontColor #172449
+skinparam classBorderColor #48568A
+skinparam arrowColor #4456CA
+skinparam arrowFontColor #42527A
 skinparam ranksep 24
 
-class "pump" as HEADER_PUMP <<header>> #D6F5E9
+class "pump" as HEADER_PUMP <<header>> #D4F5EE
 {
   -- Public operations --
   + Read() : PumpState
   + SetSpeed(rpm: unsigned int) : void
 }
 
-class "PumpState" as TYPEDEF_PUMPSTATE <<struct>> #E4EFFF
+class "PumpState" as TYPEDEF_PUMPSTATE <<struct>> #E7ECFF
 {
   + mode : PumpMode
   + rpm : unsigned int
 }
 
-class "PumpMode" as TYPEDEF_PUMPMODE <<enumeration>> #FFF1D8
+class "PumpMode" as TYPEDEF_PUMPMODE <<enumeration>> #FFECD6
 {
   PUMP_STOPPED = 0
   PUMP_RUNNING = 1

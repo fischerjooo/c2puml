@@ -6,17 +6,20 @@ render:
     title {{ project_name | puml_quote }} / {{ relative_path | puml_quote }}
     hide circle
     skinparam shadowing false
-    skinparam roundcorner 12
+    skinparam roundcorner 14
+    skinparam defaultFontName SansSerif
+    skinparam classFontStyle bold
     skinparam classAttributeIconSize 0
-    skinparam defaultFontColor #17324D
-    skinparam classBorderColor #49647B
-    skinparam arrowColor #49647B
+    skinparam defaultFontColor #172449
+    skinparam classBorderColor #48568A
+    skinparam arrowColor #4456CA
+    skinparam arrowFontColor #42527A
     skinparam ranksep 24
   colors:
-    source: "#E4EFFF"
-    header: "#D6F5E9"
-    struct: "#E4EFFF"
-    enum: "#FFF1D8"
+    source: "#E7ECFF"
+    header: "#D4F5EE"
+    struct: "#E7ECFF"
+    enum: "#FFECD6"
 
 profiles:
   api:

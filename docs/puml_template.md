@@ -1,29 +1,40 @@
 # Templates and formatting
 
-Use `render.format` to change individual lines or entire nodes. Use a Jinja
-layout to place the nodes and draw relationships yourself. Try both with
-the [controller example](../examples/controller/c2puml.yaml).
+[Configuration and CLI](configuration.md) · [Python API](specification.md) · [Example gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html)
 
-```sh
-c2puml -c examples/controller/c2puml.yaml --profile api --stdout
-c2puml -c examples/controller/c2puml.yaml --profile architecture --var group=Drives --stdout
-```
+One declaration can have several presentations. Start with the smallest
+change that gives you the view you want.
 
-The [dependency template](../examples/controller/architecture.puml.j2)
-uses `node.data.functions` for source and header nodes, skips static functions,
-and formats each filename and function name with `puml_quote`. Change
-`--var group=Drives` to rename the package without editing the template.
-
-![Controller dependencies](../examples/controller/system.svg)
+| Goal | Setting | Example |
+| --- | --- | --- |
+| Show only the public functions | [Content and order](#choose-content-and-order) | `sections: [functions]` and `visibility: public` |
+| Change how a signature reads | [Line hooks](#format-a-header-api) | `+ SetSpeed(rpm: unsigned int) : void` |
+| Add a count to a class | [Node hook](#customize-individual-lines) | `note right of HEADER_PUMP : 2 operations` |
+| Draw your own components and arrows | [Full layout](#write-a-complete-layout) | A package showing which files include `pump.h` |
 
 ## Format a header API
 
-Save this as `c2puml.yaml` beside a `src` directory containing the
-[sample header](../examples/controller/src/pump.h). Run `c2puml check`
-to preview the path, then `c2puml` to write `output/api/pump.puml`.
+The [controller header](../examples/controller/src/pump.h) declares
+`void Pump_SetSpeed(unsigned int rpm);` and `PumpState Pump_Read(void);`.
+The shipped `api` profile strips the `Pump_` prefix, formats the parameters
+and puts the return type last.
+
+![The pump API exposes Read and SetSpeed. PumpState uses PumpMode.](../examples/controller/pump-api.svg)
+
+Run the command from the repository root or unpacked source distribution
+to see the [profile](../examples/controller/c2puml.yaml) in action.
+
+```sh
+c2puml -c examples/controller/c2puml.yaml --profile api --stdout
+```
+
+To keep the C names and follow the order in the header, save this recipe
+at the same root.
+
+**`api.yaml`**
 
 ```yaml
-source_folders: [src]
+source_folders: [examples/controller/src]
 project_name: Pump controller
 render:
   roots: ["pump.h"]
@@ -37,7 +48,7 @@ render:
   member_order: source
   group_by_visibility: false
   indent: "  "
-  colors: {header: "#E1F7EE"}
+  colors: {header: "#D4F5EE"}
   relationships: [uses]
   format:
     parameter: "{{ item.name }}: {{ type_name }}"
@@ -51,66 +62,110 @@ render:
       {% endif %}
 ```
 
-The parameter hook formats `rpm` before the function hook assembles
-`+ Pump_SetSpeed(rpm: unsigned int) : void`. The node hook keeps the
-generated class and adds a note counting its two public operations.
+```sh
+c2puml -c api.yaml check
+c2puml -c api.yaml --stdout
+c2puml -c api.yaml
+```
+
+Open `output/api/pump.puml`. The operations section should read as follows.
+
+```plantuml
+  -- Operations --
+  + Pump_SetSpeed(rpm: unsigned int) : void
+  + Pump_Read() : PumpState
+```
+
+The `parameter` hook formats `rpm` first. The `function` hook receives
+the joined parameter list, including any custom formatting. The `node`
+hook keeps the class with `{{ default }}` and counts the formatted lines
+in its functions section.
 
 ## Choose content and order
 
-Lists under `render` select entries and set their order. Empty lists hide
-a group. Only `roots` requires at least one entry.
+Put these options inside `render`. Lists select entries and usually set
+their order. An empty list hides that group. Only `roots` requires at
+least one entry.
 
-| Option | Default and behavior |
-| --- | --- |
-| `scope` | `file` creates one diagram per matching root. `project` combines roots and included files. |
-| `roots` | `["*.c"]`. Case-sensitive globs match a basename or source-relative path after transformations. Use `["*.h"]` for header diagrams. |
-| `kinds` | `[source, header, struct, enum, alias, union]`. The default groups types by file. A different list groups nodes by kind. |
-| `sections` | `[macros, globals, functions]` for source and header nodes. Record fields and enum values belong to their own type nodes. |
-| `relationships` | `[include, declares, uses, contains]` for file dependencies, type declarations, type dependencies and nested anonymous types. |
-| `visibility` | `all`, `public` or `private`. Filters file members. |
-| `member_order` | `name` sorts each file section alphabetically. `source` preserves model order. Fields and enum values always keep declaration order. |
-| `group_by_visibility` | `true` places public members first in each section. Set `false` with `member_order: source` for declaration order across visibility groups. |
-| `labels` | Section headings default to `Macros`, `Global Variables` and `Functions`. An empty label hides the heading. |
-| `colors` | Map kinds to PlantUML colors. Quote values beginning with `#` in YAML. Defaults are `#LightBlue` for sources, `#LightGreen` for headers and `#LightYellow` for types. |
-| `indent` | Four spaces. Use only spaces or tabs. |
-| `header`, `footer` | Jinja text just inside `@startuml` and `@enduml`. |
-| `variables` | Named values such as `variables.team`. Use `--var team=Firmware` to override a value for one run. |
+| Option | Default | What to change |
+| --- | --- | --- |
+| `scope` | `file` | Use `project` for a single diagram combining roots and included files. |
+| `roots` | `["*.c"]` | Use `["*.h"]` for headers. Case-sensitive globs match a basename or source-relative path after transformations. |
+| `kinds` | `[source, header, struct, enum, alias, union]` | The default groups types by file. A different list groups nodes by kind. |
+| `sections` | `[macros, globals, functions]` | Select file members. Fields and enum values belong to separate type nodes. |
+| `relationships` | `[include, declares, uses, contains]` | Choose file dependencies, type declarations, type dependencies or nested anonymous types. |
+| `visibility` | `all` | Use `public` or `private` to restrict file members. |
+| `member_order` | `name` | Use `source` to keep declaration order. Record fields and enum values always keep declaration order. |
+| `group_by_visibility` | `true` | Set `false` with `member_order: source` to avoid putting all public members first. |
+| `labels` | `Macros`, `Global Variables`, `Functions` | Use `labels: {functions: ""}` to hide the functions heading. |
+| `colors` | `#LightBlue` sources, `#LightGreen` headers, `#LightYellow` types | Map node kinds to PlantUML colors. Quote values beginning with `#` in YAML. |
+| `indent` | Four spaces | Use spaces or tabs. |
+| `header`, `footer` | Empty | Add Jinja text just inside the default `@startuml` and `@enduml` lines. |
+| `variables` | `{}` | Supply data like `variables.team`. Override it with `--var team=Firmware` for one run. |
 
-Header members are public. A source function or global is public when
-a header in the model declares the same name and the definition is
-non-static. Source macros are private. Headers show function declarations
-and inline functions. Sources show definitions.
+**Visibility follows the project model.** Header members are public.
+A non-static source definition is public when a header in the model
+declares the same function or global. Source macros are private. Headers
+show declarations and inline functions. Sources show definitions.
+
+**Choose relationships by the question you want to answer.** Both
+endpoints need to be visible. For instance, setting `kinds: [struct, enum]`
+shows the type graph and leaves out the files that declare those types.
+
+| Relationship | Default arrow | Example |
+| --- | --- | --- |
+| `include` | `-->` | `pump.c` includes `pump.h`. |
+| `declares` | `..>` | `pump.h` declares `PumpState`. |
+| `uses` | `..>` | The `mode` field of `PumpState` has type `PumpMode`. |
+| `contains` | `*--` | A record owns a nested anonymous record. |
 
 ## Customize individual lines
 
-Each hook receives `default`, the built-in text at that point. An empty
+Under `render.format`, each hook receives `default`, the built-in text at
+that stage, plus the [diagram context](#template-data). Returning an empty
 string hides the line. For example, `function: "{{ default if not item.is_inline else '' }}"`
-hides inline functions. For callbacks, `type_name` omits the embedded
-declarator name so a template can display it separately.
+hides inline functions.
 
-| Hook | Local variables in addition to `default` |
+| Hook | Additional local variables |
 | --- | --- |
-| `parameter` | `node`, `function`, `item.name`, `item.type`, `type_name`. Blank results disappear before joining. |
-| `function` | `node`, `visibility` (`+` or `-`), `item`, `return_type`, `parameters` (joined text). `item.parameters` holds the original fields. |
-| `global` | `node`, `visibility`, `item.name`, `item.type`, `type_name`, `item.value` (optional initializer). |
-| `macro` | `node`, `visibility`, the full definition `item` and display text `macro` after value hiding. |
-| `section` | `node`, the section key `section` and its configured `label`. Runs for nonempty file sections. |
-| `field` | `node`, `item.name`, `item.type`, `type_name`, `item.bit_width` for struct or union fields. |
-| `enum_value` | `node`, `item.name`, `item.value`. An implicit value is `none`. |
-| `alias` | `node`, `item.name`, `item.original_type`, including function pointer aliases. |
-| `node` | `node` and `sections` (formatted lines in `node.sections`). Blank output removes the node and its edges from the final layout. |
+| `parameter` | `node`, the enclosing `function`, `item.name`, `item.type`, `type_name`. Blank parameters disappear before joining. |
+| `function` | `node`, `visibility` (`+` or `-`), `item`, `return_type` and joined `parameters`. `item.parameters` keeps the original fields. |
+| `global` | `node`, `visibility`, `item.name`, `item.type`, `type_name` and optional initializer `item.value`. |
+| `macro` | `node`, `visibility`, the complete definition `item` and the display text `macro` after value hiding. |
+| `section` | `node`, section key `section` and configured `label`. Runs for nonempty file sections. |
+| `field` | `node`, `item.name`, `item.type`, `type_name` and `item.bit_width` for struct or union fields. |
+| `enum_value` | `node`, `item.name` and `item.value`. An implicit value is `none`. |
+| `alias` | `node`, `item.name` and `item.original_type`, including function pointer aliases. |
+| `node` | `node` and `sections`, the formatted lines in `node.sections`. Blank output removes the node and its edges. |
 | `relationship` | `edge` with source and target aliases, arrow, kind and depth. |
 
-The top-level `max_function_signature_chars` shortens the built-in signature
-at parameter boundaries. Use `{{ parameters }}` for the full list.
+For a callback such as `void (*done)(int)`, use `type_name` to omit the
+embedded name when displaying `item.name` separately. Use `{{ default }}`
+to preserve C's placement of the identifier. The top-level
+`max_function_signature_chars` setting shortens default signatures at
+parameter boundaries. `{{ parameters }}` still contains the full formatted list.
 
 ## Write a complete layout
 
-Save this configuration beside `dependencies.puml.j2` to generate
-`output/system.puml`.
+The [architecture template](../examples/controller/architecture.puml.j2)
+draws each file as a component. It uses `node.data.functions` to display
+non-static functions and connects components with include arrows.
+
+![monitor.c and pump.c both include pump.h in the controller.](../examples/controller/system.svg)
+
+```sh
+c2puml -c examples/controller/c2puml.yaml --profile architecture --var group=Drives --stdout
+```
+
+To see only filenames and dependencies, save the following two files
+together at the repository root. The configuration chooses the graph.
+The layout supplies the opening and closing directives, draws components
+and links them by their generated aliases.
+
+**`dependencies.yaml`**
 
 ```yaml
-source_folders: [src]
+source_folders: [examples/controller/src]
 project_name: Pump controller
 render:
   scope: project
@@ -121,8 +176,7 @@ render:
   variables: {team: Firmware}
 ```
 
-Put this in `dependencies.puml.j2`. A full layout supplies the PlantUML
-opening and closing directives and reuses the generated aliases.
+**`dependencies.puml.j2`**
 
 ```jinja
 @startuml {{ diagram_name }}
@@ -139,38 +193,47 @@ package "{{ variables.team | puml_quote }}" {
 @enduml
 ```
 
+```sh
+c2puml -c dependencies.yaml
+c2puml -c dependencies.yaml generate --var team=Controls --stdout
+```
+
+The first command writes `output/system.puml` and the models. The second
+previews a different team label using the saved model. Both produce the
+same two arrows.
+
+```plantuml
+MONITOR ..> HEADER_PUMP : includes
+PUMP ..> HEADER_PUMP : includes
+```
+
 Choose `render.template` for a file or `render.inline` for a string. Both
-receive `{{ default }}` for the whole built-in diagram. To start from an
-editable layout, run `c2puml init -s src --template layout.j2` in a new project.
+receive `{{ default }}` for the full built-in diagram. To edit a starter
+layout, run `c2puml init -s src --template layout.j2` in a new project.
 
 ## Template data
 
 | Variable | Meaning |
 | --- | --- |
 | `project_name`, `stem` | Project name and root filename without its extension. In project scope, `stem` is the project name converted to an identifier. |
-| `relative_path`, `source_dir` | Root path relative to its source folder, such as `hal/pump.h`, and its folder prefix `hal/`. Top-level files use an empty prefix. Both values are empty in project scope. |
+| `relative_path`, `source_dir` | Root path relative to its source folder, such as `hal/pump.h`, and its folder prefix `hal/`. Top-level files have an empty prefix. Both values are empty in project scope. |
 | `root`, `roots` | Current file or `none` in project scope, and the selected roots for this diagram. |
 | `files` | Root and included file models. Members hidden by display settings remain accessible. Placeholder files have empty contents. |
-| `nodes` | Nodes with `id`, `kind`, `name`, `filename`, `stereotype`, `color`, `placeholder` and the model object `data`. |
-| `edges` | Relationships with `kind`, `source`, `target`, `arrow`, `depth`. Direct includes start at depth one. Other relationship kinds use zero. |
+| `nodes` | Each node has `id`, `kind`, `name`, `filename`, `stereotype`, `color`, `placeholder` and the model object `data`. |
+| `edges` | Each edge has `kind`, `source`, `target`, `arrow` and `depth`. Direct includes start at depth one. Other relationship kinds use zero. |
 | `diagram_name` | Output stem for `@startuml`. Empty for complex names so PlantUML infers the image name. Available after filename evaluation. |
 
-Use `node.puml`, `node.sections` and `edge.puml` in the finished layout to
-reuse formatted content. Hooks run while these values are being built.
+The full layout can reuse `node.puml`, `node.sections` and `edge.puml`.
+Individual hooks run while these values are being built. A layout that
+draws from `node.data` directly controls its own filtering.
 
 ## Filenames and troubleshooting
 
-- `render.filename` defaults to `{{ stem }}.puml`. Use relative paths with
-  `/` separators under `output_dir`. The first example maps `src/hal/pump.h`
-  to `output/api/hal/pump.puml`. Use `{{ source_dir }}{{ root.name }}.puml`
-  to distinguish `pump.c` from `pump.h`. Paths cannot contain `..`, hidden
-  components or symbolic links. Collisions are checked without regard to case.
-- Use `puml_quote` inside double quotes to escape quotes and line breaks.
-  `puml_id` converts text to an identifier. Prefer `node.id` for links.
-- Jinja uses strict undefined variables and no automatic escaping. Check
-  optional values with `is defined` or `is not none`. File templates can
-  use `{% include 'legend.j2' %}` within the main template directory.
-- Try `c2puml generate --template alternate.j2 --stdout` on a saved model
-  that produces one diagram. Run `c2puml check` after changing roots or
-  include filters. It checks generation without invoking PlantUML.
-  See [Configuration and CLI](configuration.md) for paths and build profiles.
+| Symptom | What to check |
+| --- | --- |
+| Both `pump.c` and `pump.h` target `pump.puml` | The default is `{{ stem }}.puml`. Use `{{ source_dir }}{{ root.name }}.puml` to keep the extension or choose project scope. |
+| A filename is rejected | Use relative paths with `/` separators under `output_dir`. Avoid `..`, hidden components and symbolic links. Collisions are checked without regard to case. |
+| A label contains quotes or line breaks | Apply `puml_quote` inside double quotes. Use `puml_id` for identifiers and `node.id` for links. Jinja applies no automatic escaping. |
+| A variable is undefined | Check optional values with `is defined` or `is not none`. Jinja uses strict undefined variables. File templates may include partials like `{% include 'legend.j2' %}` inside the main template directory. |
+| The output looks stale | Use `generate --template alternate.j2 --stdout` with one diagram. After changing sources or build flags, rerun the full pipeline. |
+| PlantUML rejects the text | `c2puml check` validates generation and filenames. Render the `.puml` file with PlantUML separately to check its syntax. |

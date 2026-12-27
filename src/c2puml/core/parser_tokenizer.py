@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
-from .parse_utils import CHARACTER, STRING
+from .parse_utils import CHARACTER, COMMENT, SPLICE, STRING
 
 
 class TokenType(Enum):
@@ -84,18 +84,20 @@ class Token:
 
 
 _PROTECTED = (
-    r"(?P<COMMENT>//(?:[^\n]*\\[ \t]*\n)*[^\n]*|/\*[\s\S]*?(?:\*/|\Z))"
+    rf"(?P<COMMENT>{COMMENT})"
     rf"|(?P<STRING>(?:u8|[LuU])?{STRING}?)"
     rf"|(?P<CHAR_LITERAL>(?:u8|[LuU])?{CHARACTER}?)"
 )
-# Skip ordinary code without trying each regex branch at every character.
+# Consume complete runs of ordinary lines in bounded chunks. A slash, quote,
+# splice or hash always returns control to the lexical scanner.
 _MARKERS = re.compile(
     r"""(?=[/"'\\#\n])(?:"""
     + _PROTECTED
-    + r"|(?P<SPLICE>\\[ \t]*\n)|(?P<HASH>#)|(?P<EOL>\n))"
+    + rf"|(?P<SPLICE>{SPLICE})|(?P<HASH>#)"
+    + r"""|(?P<EOL>\n(?:[^/"'\\#\n]{0,256}\n){0,128}))"""
 )
-_SPLICE = re.compile(r"\\[ \t]*\n")
-_COMMAND = re.compile(r"#(?:\s|/\*(?:[^*]|\*(?!/))*\*/)*([a-zA-Z_](?:\n*\w)*)")
+_SPLICE = re.compile(SPLICE)
+_COMMAND = re.compile(r"#(?:\s|/\n*\*(?:[^*]|\*(?!\n*/))*\*\n*/)*([a-zA-Z_](?:\n*\w)*)")
 _KINDS = {"define": TokenType.DEFINE, "include": TokenType.INCLUDE}
 
 
@@ -142,7 +144,7 @@ def source_regions(source: str) -> list[Token]:
                 first = line
             leading = False
         pos = match.end()
-        line += match[0].count("\n")
+        line += source.count("\n", match.start(), pos)
     if directive is not None:
         regions.append(_directive_token(source[directive:], first, 0))
     elif start < len(source):

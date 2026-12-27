@@ -6,7 +6,7 @@ from typing import NamedTuple
 import tree_sitter_c
 from tree_sitter import Language, Node, Parser, Tree
 
-from .parse_utils import CHARACTER, STRING
+from .parse_utils import CHARACTER, COMMENT, SPLICE, STRING
 
 _C = Language(tree_sitter_c.language())
 
@@ -24,7 +24,12 @@ _LINE_COMMENT = rb"//(?:[^\n]*\\\n)*[^\n]*(?:(?<!\\)\n|\Z)"
 _COMMENT = _BLOCK_COMMENT + b"|" + _LINE_COMMENT
 _TRIVIA = rb"\s*(?:(?:" + _COMMENT + rb")\s*)*"
 _OPAQUE = _COMMENT + f"|{STRING}?|{CHARACTER}?".encode("ascii")
-_SPLICES = re.compile(_OPAQUE + rb"|(?P<splice>\\\n)", re.S)
+_JOIN = re.compile(SPLICE.encode("ascii"))
+_SPLICES = re.compile(
+    rf"{STRING}?|{CHARACTER}?|(?P<comment>{COMMENT})|(?P<splice>{SPLICE})".encode(
+        "ascii"
+    )
+)
 # Skip ordinary code without trying every comment and literal rule per byte.
 _BLOCKS = re.compile(
     rb"""(?=[/"'){}])(?:""" + _OPAQUE + rb"|(?P<body>\)" + _TRIVIA + rb"\{)|[{}])",
@@ -38,7 +43,7 @@ def _compact(source: bytes) -> tuple[bytes, list[tuple[int, int]]]:
     A closing parenthesis is only a way to find candidates cheaply. The
     grammar decides whether each candidate is actually a function body.
     """
-    if len(source) < 4096 or b"{" not in source:
+    if len(source) < 1024 or b"{" not in source:
         return source, []
     output = bytearray()
     ranges = []
@@ -54,7 +59,8 @@ def _compact(source: bytes) -> tuple[bytes, list[tuple[int, int]]]:
             depth -= 1
             if depth:
                 continue
-            if match.start() - start >= 128:
+            # Validating a range costs more than parsing a trivial getter.
+            if match.start() - start >= 32:
                 output.extend(source[cursor:start])
                 left = len(output) - 1
                 cursor = match.start()
@@ -74,12 +80,22 @@ class SourceMap(NamedTuple):
     spellings: dict[int, str]
 
 
+def _splice(match: re.Match[bytes]) -> bytes:
+    """Join code, preserve literals and blank continued comments in place."""
+    if match.lastgroup == "splice":
+        return b""
+    text = match[0]
+    if match.lastgroup == "comment" and _JOIN.search(text):
+        # Removing just the splice can leave another backslash at end of line,
+        # causing the grammar to consume the following line a second time.
+        return b"\n" * text.count(b"\n")
+    return text
+
+
 def translation_unit(source: bytes) -> tuple[Node, SourceMap]:
     """Parse declarations, restoring the original input on any ambiguous block."""
-    if b"\\\n" in source:
-        # Join split identifiers and keywords. Keep literal spelling for
-        # diagram values and leave continued comments opaque to both scanners.
-        source = _SPLICES.sub(lambda m: b"" if m.lastgroup else m[0], source)
+    if b"\\" in source and _JOIN.search(source):
+        source = _SPLICES.sub(_splice, source)
     compact, ranges = _compact(source)
     data, spellings = prepare(compact)
     root = parse(data).root_node
