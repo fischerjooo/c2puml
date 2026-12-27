@@ -110,6 +110,10 @@ def _normalize(data):
     ):
         if old in data:
             data.setdefault(new, data.pop(old))
+    if "group_by_visibility" in data:
+        _mapping(data.setdefault("render", {}), "render").setdefault(
+            "group_by_visibility", data.pop("group_by_visibility")
+        )
     if "filters" in data:
         filters = _mapping(data.pop("filters"), "filters", {"remove_files"})
         if "remove_files" in filters:
@@ -144,10 +148,8 @@ def _load_layer(path, stack=(), *, inputs=None):
     return _merge(result, data)
 
 
-def load_config_from_path(
-    config_path: str, profile: str | None = None, *, inputs: set[Path] | None = None
-) -> dict:
-    """Load a single file or a directory of sorted fragments, then apply one profile."""
+def read_config(config_path, *, inputs=None) -> dict:
+    """Read the entry point and its parents. Keep profiles for discovery."""
     path = Path(config_path)
     if path.is_dir():
         files = sorted(
@@ -164,6 +166,13 @@ def load_config_from_path(
     data = {}
     for file in files:
         _merge(data, _load_layer(file, inputs=inputs))
+    return data
+
+
+def load_config_from_path(config_path, profile=None, *, inputs=None) -> dict:
+    """Select a profile after merging all layers."""
+    path = Path(config_path)
+    data = read_config(path, inputs=inputs)
     profiles = data.pop("profiles", {})
     if profile is not None:
         if profile not in profiles:
@@ -269,7 +278,7 @@ class Config(_Options):
         options = _normalize(deepcopy(dict(data or {})))
         options.update(_normalize(deepcopy(kwargs)))
         _mapping(options, "configuration")
-        for key in ("use_short_names", "group_by_visibility", "plantuml_jar_path"):
+        for key in ("use_short_names", "plantuml_jar_path"):
             if key in options:
                 logger.warning("Ignoring obsolete configuration key %r", key)
                 del options[key]
@@ -311,7 +320,9 @@ class Config(_Options):
                     raise ConfigError(
                         f"defines.{name} must be a string, integer or boolean"
                     )
-        _mapping(self.render, "render")
+        from .core.rendering import RenderOptions
+
+        RenderOptions.load(_mapping(self.render, "render"))
         _mapping(self.file_filters, "file_filters", {"include", "exclude"})
         for key in ("include", "exclude"):
             patterns = _patterns(
@@ -341,6 +352,14 @@ class Config(_Options):
             return config
         except ValueError as exc:
             raise ConfigError(f"{config_file}: {exc}") from exc
+
+    def stages(self):
+        """Iterate in rule order without copying unrelated configuration data."""
+        if self.transformations:
+            yield "transformations", self.transformations
+        for key in sorted(self._stages):
+            if self._stages[key]:
+                yield key, self._stages[key]
 
     def to_dict(self) -> dict:
         """Return independent, serializable settings including ordered transformations."""

@@ -15,6 +15,12 @@ source_files:
         "main.c": {
           "file_path": "main.c",
           "name": "main.c",
+          "include_relations": [
+            {"source_file": "main.c", "included_file": "app.h", "depth": 1},
+            {"source_file": "app.h", "included_file": "utils.h", "depth": 2},
+            {"source_file": "app.h", "included_file": "config.h", "depth": 2},
+            {"source_file": "utils.h", "included_file": "types.h", "depth": 3}
+          ],
           "includes": ["app.h"],
           "macros": [],
           "enums": {},
@@ -112,29 +118,7 @@ source_files:
           "functions": [],
           "globals": []
         }
-      },
-      "include_relations": [
-        {
-          "source_file": "main.c",
-          "included_file": "app.h",
-          "depth": 1
-        },
-        {
-          "source_file": "app.h",
-          "included_file": "utils.h",
-          "depth": 1
-        },
-        {
-          "source_file": "app.h",
-          "included_file": "config.h",
-          "depth": 1
-        },
-        {
-          "source_file": "utils.h",
-          "included_file": "types.h",
-          "depth": 1
-        }
-      ]
+      }
     }
 
 ---
@@ -155,15 +139,15 @@ assertions:
   puml:
     syntax_valid: true
     files:
-      main.c.puml:
+      main.puml:
         contains_lines:
-          - "main.c"
-          - "app.h"
-          - "utils.h"
-          - "config.h"
-          - "types.h"
+          - 'class "main" as MAIN <<source>>'
+          - 'class "app" as HEADER_APP <<header>>'
+          - 'class "utils" as HEADER_UTILS <<header>>'
+          - 'class "config" as HEADER_CONFIG <<header>>'
+          - 'class "types" as HEADER_TYPES <<header>>'
           - "main("
           - "app_init"
           - "utility_function"
           - "CONFIG_VALUE"
-          - 'class "Point" as STRUCT_POINT <<struct>>'
+          - 'class "Point" as TYPEDEF_POINT <<struct>>'

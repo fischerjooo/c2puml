@@ -90,21 +90,22 @@ assertions:
   execution:
     exit_code: 0
   puml:
-    math.c.puml:
-      contains:
-        - "calculate"
-        - "global_counter"
-        - "internal_helper"
-        - "internal_value"
-        - "-- Functions --"
-        - "-- Global Variables --"
-      # Test visibility logic: public (in headers) vs private (not in headers or static)
-      regex_matches:
-        - pattern: "\\+ .*calculate"
-          description: "Function declared in header should be public (+)"
-        - pattern: "\\+ .*global_counter"
-          description: "Global declared in header should be public (+)"
-        - pattern: "\\- .*internal_helper"
-          description: "Function not in header should be private (-)"
-        - pattern: "\\- .*internal_value"
-          description: "Static global should be private (-)"
+    files:
+      math.puml:
+        contains_lines:
+          - "calculate"
+          - "global_counter"
+          - "internal_helper"
+          - "internal_value"
+          - "-- Functions --"
+          - "-- Global Variables --"
+        # Test visibility logic: public (in headers) vs private (not in headers or static)
+        regex_matches:
+          - pattern: "\\+ .*calculate"
+            description: "Function declared in header should be public (+)"
+          - pattern: "\\+ .*global_counter"
+            description: "Global declared in header should be public (+)"
+          - pattern: "\\- .*internal_helper"
+            description: "Function not in header should be private (-)"
+          - pattern: "\\- .*internal_value"
+            description: "Static global should be private (-)"

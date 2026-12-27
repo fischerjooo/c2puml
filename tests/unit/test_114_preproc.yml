@@ -84,6 +84,7 @@ config.json: |
     "project_name": "preprocessor_and_macros_comprehensive",
     "source_folders": ["."],
     "output_dir": "./output",
+    "defines": {},
     "recursive_search": true
   }
 ---

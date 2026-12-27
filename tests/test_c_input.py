@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from c2puml import CParser, Config, Parser, ProjectModel
+from c2puml import Config, CParser, Parser, ProjectModel
 
 
 def parse_text(tmp_path: Path, text: str):
@@ -126,7 +126,8 @@ def test_in_memory_and_json_models_agree(tmp_path, monkeypatch):
     assert list(model.files) == ["api.h"]
     file = model.files["api.h"]
     assert file.relative_path == "public/api.h"
-    assert [f.name for f in file.functions] == ["a", "z"]
+    # Names are sorted at render time. The saved model must retain declaration order.
+    assert [f.name for f in file.functions] == ["z", "a"]
     assert file.enums["Flag_t"].tag_name == "Flag"
     assert file.structs["Unit_t"].tag_name == "Unit"
     assert file.structs["Unit_t"].fields[0].bit_width == "4"

@@ -254,6 +254,7 @@ config.json: |
     "project_name": "test_tokenizer_comprehensive",
     "source_folders": ["."],
     "output_dir": "./output",
+    "defines": {},
     "recursive_search": true
   }
 ---

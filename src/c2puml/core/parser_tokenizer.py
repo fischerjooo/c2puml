@@ -1,20 +1,20 @@
-#!/usr/bin/env python3
-"""
-Tokenizer module for C to PlantUML converter - Helper library for tokenizing C/C++ code
-"""
+"""C lexical analysis and file-scope declarators shared by every model stage."""
 
-import logging
+from __future__ import annotations
+
 import re
+from collections import defaultdict
 from dataclasses import dataclass
 from enum import Enum
-from typing import List, Optional, Tuple
 
-from ..models import Field
+from ..models import Field, Function
 from .parse_utils import (
     clean_value_string,
     collect_array_dimensions_from_tokens,
     fix_array_bracket_spacing,
+    fix_pointer_spacing,
     join_type_with_dims,
+    matching_delimiter,
     normalize_dim_value,
 )
 
@@ -131,748 +131,125 @@ class CTokenizer:
         "&": TokenType.AMPERSAND,
     }
 
-    # Two character tokens
-    TWO_CHAR_TOKENS = {
-        "->": TokenType.ARROW,
-    }
+    KEYWORDS.update({"__inline": TokenType.INLINE, "__inline__": TokenType.INLINE})
 
-    def __init__(self):
-        self.logger = logging.getLogger(__name__)
+    # Consume comments, literals and continued directives as whole tokens so
+    # their contents never leak into a later declaration.
+    _scanner = re.compile(
+        r"(?P<WHITESPACE>[ \t\f\v]+|\\\r?\n)"
+        r"|(?P<NEWLINE>\r?\n)"
+        r"|(?P<COMMENT>//(?:[^\n]*\\\n)*[^\n]*|/\*[\s\S]*?(?:\*/|\Z))"
+        r"|(?P<PREPROCESSOR>\#[ \t]*[a-zA-Z_]\w*(?:[^\n]*\\[ \t]*\n)*[^\n]*)"
+        r'|(?P<STRING>(?:u8|[LuU])?"(?:[^"\\\n]|\\[\s\S])*"?)'
+        r"|(?P<CHAR_LITERAL>(?:u8|[LuU])?'(?:[^'\\\n]|\\[\s\S])*'?)"
+        r"|(?P<IDENTIFIER>[a-zA-Z_]\w*)"
+        r"|(?P<NUMBER>0[xX][\da-fA-F]+[uUlL]*|0[bB][01]+[uUlL]*|"
+        r"(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[uUlLfF]*)"
+        r"|(?P<ARROW>->)|(?P<UNKNOWN><<|>>|==|!=|>=|<=|&&|\|\||\.\.\.|.)"
+    )
+    _ignored = frozenset(
+        {TokenType.WHITESPACE, TokenType.COMMENT, TokenType.NEWLINE, TokenType.EOF}
+    )
 
-        # Compiled regex patterns for efficiency
-        self.patterns = {
-            "identifier": re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*"),
-            "number": re.compile(
-                r"0[xX][0-9a-fA-F]+[uUlL]*|0[bB][01]+[uUlL]*|0[0-7]+[uUlL]*|"
-                r"\d+\.\d*([eE][+-]?\d+)?[fFlL]*|\d+[eE][+-]?\d+[fFlL]*|\d+[uUlLfF]*"
-            ),
-            "string": re.compile(r'"([^"\\]|\\.)*"'),
-            "char": re.compile(r"'([^'\\]|\\.)'"),
-            "comment_single": re.compile(r"//.*"),
-            "comment_multi": re.compile(r"/\*.*?\*/", re.DOTALL),
-            "preprocessor": re.compile(
-                r"#\s*(include|define|undef|ifdef|ifndef|if|endif|elif|elifdef|elifndef|else|pragma|error|warning)\b.*"
-            ),
-            "whitespace": re.compile(r"[ \t]+"),
-            "newline": re.compile(r"\n"),
-        }
-
-    def tokenize(self, content: str) -> List[Token]:
-        """Tokenize C/C++ source code content"""
+    def tokenize(self, content: str) -> list[Token]:
+        """Keep physical source positions even for multiline tokens."""
+        content = content.replace("\r\n", "\n").replace("\r", "\n")
         tokens = []
-        lines = content.splitlines()
-        total_lines = len(lines)
-        pending = None
-        fragments = []
-
-        for line_num, line in enumerate(lines, start=1):
-            offset = 0
-            if pending is not None:
-                # A line can close one comment or string and open another.
-                # Resume at the original column to keep source positions intact.
-                if pending.type == TokenType.COMMENT:
-                    end = line.find("*/")
-                    offset = len(line) if end < 0 else end + 2
-                else:
-                    end = 0
-                    while end < len(line) and line[end] != '"':
-                        end += 2 if line[end] == "\\" else 1
-                    if end >= len(line):
-                        end = -1
-                    offset = len(line) if end < 0 else end + 1
-                fragments.append(line[:offset])
-                if end >= 0:
-                    pending.value = "\n".join(fragments)
-                    pending = None
-                    fragments.clear()
-
-            if offset < len(line):
-                line_tokens = self._tokenize_line(line, line_num, offset)
-                tokens.extend(line_tokens)
-                last = line_tokens[-1]
-                if (
-                    last.type == TokenType.STRING and not last.value.endswith('"')
-                ) or (
-                    last.type == TokenType.COMMENT
-                    and last.value.startswith("/*")
-                    and not last.value.endswith("*/")
-                ):
-                    pending = last
-                    fragments.append(last.value)
-            if line_num < total_lines:
-                tokens.append(Token(TokenType.NEWLINE, "\n", line_num, len(line)))
-
-        if pending is not None:
-            pending.value = "\n".join(fragments)
-
-        # Post-process tokens to merge multi-line macros
-        tokens = self._merge_multiline_macros(tokens, lines)
-
-        tokens.append(
-            Token(TokenType.EOF, "", total_lines, len(lines[-1]) if lines else 0)
-        )
-
-        return tokens
-
-    def _tokenize_line(self, line: str, line_num: int, pos: int = 0) -> List[Token]:
-        """Tokenize a single line of code"""
-        tokens = []
-
-        while pos < len(line):
-            # Skip whitespace but track it
-            if match := self.patterns["whitespace"].match(line, pos):
-                tokens.append(Token(TokenType.WHITESPACE, match.group(), line_num, pos))
-                pos = match.end()
-                continue
-
-            # Comments
-            if match := self.patterns["comment_single"].match(line, pos):
-                tokens.append(Token(TokenType.COMMENT, match.group(), line_num, pos))
-                pos = len(line)  # Rest of line is comment
-                continue
-
-            # Multi-line comments - check for /* at start of line or after whitespace
-            if line.startswith("/*", pos):
-                # Find the end of the comment
-                comment_end = line.find("*/", pos + 2)
-                if comment_end != -1:
-                    # Comment ends on this line
-                    comment_text = line[pos : comment_end + 2]
-                    tokens.append(Token(TokenType.COMMENT, comment_text, line_num, pos))
-                    pos = comment_end + 2
-                    continue
-                else:
-                    # Comment continues to next line - create a partial comment token
-                    comment_text = line[pos:]
-                    tokens.append(Token(TokenType.COMMENT, comment_text, line_num, pos))
-                    pos = len(line)
-                    continue
-
-            # Preprocessor directives
-            if match := self.patterns["preprocessor"].match(line, pos):
-                value = "#" + match.group()[1:].lstrip()
-                if value.startswith("#include"):
-                    tokens.append(Token(TokenType.INCLUDE, value, line_num, pos))
-                elif value.startswith("#define"):
-                    tokens.append(Token(TokenType.DEFINE, value, line_num, pos))
-                else:
-                    tokens.append(Token(TokenType.PREPROCESSOR, value, line_num, pos))
-                pos = len(line)  # Rest of line is preprocessor
-                continue
-
-            # String literals
-            if (
-                line[pos] == '"'
-                or (
-                    pos > 0
-                    and line[pos - 1] in ["L", "u", "U", "R"]
-                    and line[pos] == '"'
-                )
-                or (pos > 1 and line[pos - 2 : pos] == "u8" and line[pos] == '"')
-            ):
-                # Handle string literals with possible prefixes
-                string_start = pos
-                if line[pos - 2 : pos] == "u8":
-                    string_start -= 2
-                elif line[pos - 1] in ["L", "u", "U", "R"]:
-                    string_start -= 1
-                pos += 1  # Skip opening quote
-                while pos < len(line):
-                    if line[pos] == '"':
-                        # Found closing quote
-                        string_text = line[string_start : pos + 1]
-                        tokens.append(
-                            Token(TokenType.STRING, string_text, line_num, string_start)
-                        )
-                        pos += 1
-                        break
-                    elif line[pos] == "\\":
-                        pos += 2
-                    else:
-                        pos += 1
-                else:
-                    string_text = line[string_start:]
-                    tokens.append(
-                        Token(TokenType.STRING, string_text, line_num, string_start)
-                    )
-                    pos = len(line)
-                continue
-
-            # Character literals
-            if match := self.patterns["char"].match(line, pos):
-                tokens.append(
-                    Token(TokenType.CHAR_LITERAL, match.group(), line_num, pos)
-                )
-                pos = match.end()
-                continue
-
-            # Numbers
-            if match := self.patterns["number"].match(line, pos):
-                tokens.append(Token(TokenType.NUMBER, match.group(), line_num, pos))
-                pos = match.end()
-                continue
-
-            # Single character tokens
-            if line[pos] in self.SINGLE_CHAR_TOKENS:
-                token_type = self.SINGLE_CHAR_TOKENS[line[pos]]
-                tokens.append(Token(token_type, line[pos], line_num, pos))
-                pos += 1
-                continue
-
-            # Multi-character operators (<<, >>, ->)
-            if line[pos : pos + 2] in ["<<", ">>", "->"]:
-                op = line[pos : pos + 2]
-                if op == "->":
-                    tokens.append(Token(TokenType.ARROW, op, line_num, pos))
-                else:
-                    tokens.append(
-                        Token(
-                            (
-                                TokenType.OPERATOR
-                                if hasattr(TokenType, "OPERATOR")
-                                else TokenType.UNKNOWN
-                            ),
-                            op,
-                            line_num,
-                            pos,
-                        )
-                    )
-                pos += 2
-                continue
-
-            # Identifiers and keywords
-            if match := self.patterns["identifier"].match(line, pos):
-                value = match.group()
-                token_type = self.KEYWORDS.get(value, TokenType.IDENTIFIER)
-                tokens.append(Token(token_type, value, line_num, pos))
-                pos = match.end()
-                continue
-
-            # Unknown character (always one at a time)
-            tokens.append(Token(TokenType.UNKNOWN, line[pos], line_num, pos))
-            pos += 1
-
+        line, line_start = 1, 0
+        for match in self._scanner.finditer(content):
+            value = match[0]
+            kind = TokenType[match.lastgroup]
+            if kind is TokenType.IDENTIFIER:
+                kind = self.KEYWORDS.get(value, kind)
+            elif kind is TokenType.UNKNOWN:
+                kind = self.SINGLE_CHAR_TOKENS.get(value, kind)
+            elif kind is TokenType.PREPROCESSOR:
+                value = "#" + re.sub(r"\\[ \t]*\n", "\n", value[1:].lstrip())
+                if re.match(r"#include\b", value):
+                    kind = TokenType.INCLUDE
+                elif re.match(r"#define\b", value):
+                    kind = TokenType.DEFINE
+            tokens.append(Token(kind, value, line, match.start() - line_start))
+            if "\n" in value:
+                line += value.count("\n")
+                line_start = match.start() + match[0].rindex("\n") + 1
+        tokens.append(Token(TokenType.EOF, "", line, len(content) - line_start))
         return tokens
 
     def filter_tokens(
-        self, tokens: List[Token], exclude_types: Optional[List[TokenType]] = None
-    ) -> List[Token]:
-        """Filter tokens by type"""
-        if exclude_types is None:
-            exclude_types = [
-                TokenType.WHITESPACE,
-                TokenType.COMMENT,
-                TokenType.NEWLINE,
-                TokenType.EOF,
-            ]
-
-        return [token for token in tokens if token.type not in exclude_types]
-
-    def _merge_multiline_macros(
-        self, tokens: List[Token], lines: List[str]
-    ) -> List[Token]:
-        """Merge multi-line macro tokens that span multiple lines with backslashes"""
-        merged_tokens = []
-        i = 0
-
-        while i < len(tokens):
-            token = tokens[i]
-
-            if token.type in (TokenType.DEFINE, TokenType.PREPROCESSOR) and token.value.rstrip().endswith("\\"):
-                # Found a multi-line macro, merge with subsequent lines
-                macro_content = token.value
-                current_line = token.line
-
-                # Continue merging lines until we find one that doesn't end with backslash
-                while macro_content.rstrip().endswith("\\"):
-                    # Remove the backslash and add a newline
-                    macro_content = macro_content.rstrip()[:-1] + "\n"
-                    current_line += 1
-
-                    # Find the next line content
-                    if current_line <= len(lines):
-                        next_line = lines[current_line - 1]
-                        macro_content += next_line
-                    else:
-                        break
-
-                # Create a new token with the merged content
-                merged_tokens.append(
-                    Token(token.type, macro_content, token.line, token.column)
-                )
-                # Continuation lines have already been folded into the macro.
-                while i + 1 < len(tokens) and tokens[i + 1].line <= current_line:
-                    i += 1
-            else:
-                merged_tokens.append(token)
-
-            i += 1
-
-        return merged_tokens
+        self, tokens: list[Token], exclude_types: list[TokenType] | None = None
+    ) -> list[Token]:
+        exclude = self._ignored if exclude_types is None else set(exclude_types)
+        return [t for t in tokens if t.type not in exclude]
 
 
-_RETURN_TYPE_TOKENS = frozenset({
-    TokenType.IDENTIFIER, TokenType.INT, TokenType.VOID, TokenType.CHAR,
-    TokenType.FLOAT, TokenType.DOUBLE, TokenType.LONG, TokenType.SHORT,
-    TokenType.UNSIGNED, TokenType.SIGNED, TokenType.ASTERISK, TokenType.CONST,
-    TokenType.STATIC, TokenType.EXTERN, TokenType.INLINE, TokenType.LOCAL_INLINE,
-    TokenType.STRUCT, TokenType.UNION, TokenType.ENUM,
-})
+_INLINE = {
+    word
+    for word, kind in CTokenizer.KEYWORDS.items()
+    if kind in (TokenType.INLINE, TokenType.LOCAL_INLINE)
+}
+_RECORDS = {TokenType.STRUCT, TokenType.UNION, TokenType.ENUM}
+_ATTRIBUTES = {
+    "__attribute__",
+    "__attribute",
+    "__declspec",
+    "_Alignas",
+    "alignas",
+    "_Pragma",
+    "__asm__",
+    "__asm",
+}
+_QUALIFIERS = {"const", "volatile", "restrict", "__restrict", "__restrict__", "_Atomic"}
+_MODIFIERS = _QUALIFIERS | {
+    "static",
+    "extern",
+    "inline",
+    "LOCAL_INLINE",
+    "register",
+    "auto",
+    "_Noreturn",
+}
 
 
-class StructureFinder:
-    """Helper class to find C/C++ structures in token streams"""
-
-    def __init__(self, tokens: List[Token]):
-        self.tokens = tokens
-        self.pos = 0
-        self.logger = logging.getLogger(__name__)
-
-    def _skip_whitespace(self) -> None:
-        """Advance self.pos over consecutive WHITESPACE tokens."""
-        while self.pos < len(self.tokens) and self._current_token_is(TokenType.WHITESPACE):
-            self.pos += 1
-
-    def _find_records(self, keyword, parse_record, parse_typedef):
-        """Nested members and callback parameters belong to their parent."""
-        records = []
-        self.pos = 0
-        while self.pos < len(self.tokens):
-            if self._current_token_is(keyword):
-                record = parse_record()
-            elif self._current_token_is(TokenType.TYPEDEF):
-                record = parse_typedef()
-            elif self._current_token_is(TokenType.LBRACE):
-                end = self._find_matching_brace(self.pos)
-                self.pos = (end if end is not None else self.pos) + 1
-                continue
-            elif self._current_token_is(TokenType.LPAREN):
-                depth = 1
-                self.pos += 1
-                while self.pos < len(self.tokens) and depth:
-                    kind = self._advance().type
-                    if kind == TokenType.LPAREN:
-                        depth += 1
-                    elif kind == TokenType.RPAREN:
-                        depth -= 1
-                continue
-            else:
-                self.pos += 1
-                continue
-            if record:
-                records.append(record)
-                self.pos = record[1] + 1
-        return records
-
-    def find_structs(self) -> List[Tuple[int, int, str]]:
-        return self._find_records(TokenType.STRUCT, self._parse_struct, self._parse_typedef_struct)
-
-    def find_enums(self) -> List[Tuple[int, int, str]]:
-        return self._find_records(TokenType.ENUM, self._parse_enum, self._parse_typedef_enum)
-
-    def find_functions(self) -> List[Tuple[int, int, str, str, bool, bool]]:
-        """Find all function declarations and definitions in the token stream
-
-        Returns:
-            List of tuples (start_pos, end_pos, func_name, return_type, is_declaration, is_inline)
-        """
-        functions = []
-        self.pos = 0
-
-        while self.pos < len(self.tokens):
-            if self._current_token_is(TokenType.LPAREN):
-                result = self._parse_function()
-                if result:
-                    functions.append(result)
+def declaration_tokens(tokens):
+    """Remove compiler annotations and directives before identifying C symbols."""
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        i += 1
+        if token.type in (TokenType.INCLUDE, TokenType.DEFINE, TokenType.PREPROCESSOR):
+            continue
+        if token.value == "__extension__":
+            continue
+        if i < len(tokens):
+            if token.value in _ATTRIBUTES and tokens[i].value == "(":
+                end = matching_delimiter(tokens, i)
+                if end is not None:
+                    i = end + 1
                     continue
-            self.pos += 1
+            if token.value == "[" and tokens[i].value == "[":
+                end = matching_delimiter(tokens, i - 1)
+                if end is not None:
+                    i = end + 1
+                    continue
+        yield token
 
-        return functions
 
-    def find_unions(self) -> List[Tuple[int, int, str]]:
-        return self._find_records(TokenType.UNION, self._parse_union, self._parse_typedef_union)
+def _text(tokens):
+    return " ".join(t.value for t in tokens).strip()
 
-    def _current_token_is(self, token_type: TokenType) -> bool:
-        """Check if current token is of specified type"""
-        return self.pos < len(self.tokens) and self.tokens[self.pos].type == token_type
 
-    def _peek_token(self, offset: int = 1) -> Optional[Token]:
-        """Peek at token at current position + offset"""
-        peek_pos = self.pos + offset
-        return self.tokens[peek_pos] if peek_pos < len(self.tokens) else None
-
-    def _advance(self) -> Optional[Token]:
-        """Advance to next token and return current"""
-        if self.pos < len(self.tokens):
-            token = self.tokens[self.pos]
-            self.pos += 1
-            return token
-        return None
-
-    def _find_matching_brace(self, start_pos: int) -> Optional[int]:
-        """Find matching closing brace starting from open brace position.
-
-        Delegates to shared parse_utils implementation to ensure one source of
-        truth for balanced scanning across components.
-        """
-        from .parse_utils import find_matching_brace as _find_brace
-
-        return _find_brace(self.tokens, start_pos)
-
-    def _parse_struct(self) -> Optional[Tuple[int, int, str]]:
-        """Parse struct definition starting at current position"""
-        start_pos = self.pos
-
-        # Consume 'struct' keyword
-        if not self._current_token_is(TokenType.STRUCT):
-            return None
-        self._advance()
-
-        # Check if this struct is inside a cast expression by looking backwards
-        check_pos = start_pos - 1
-        while check_pos >= 0:
-            if self.tokens[check_pos].type == TokenType.LPAREN:
-                # Found opening parenthesis before struct - this is likely a cast expression
-                return None
-            elif self.tokens[check_pos].type in [TokenType.STRUCT, TokenType.TYPEDEF]:
-                # Found another struct or typedef - this is not a cast expression
-                break
-            elif self.tokens[check_pos].type not in [TokenType.WHITESPACE, TokenType.COMMENT, TokenType.NEWLINE]:
-                # Found some other token - this is not a cast expression
-                break
-            check_pos -= 1
-
-        # Skip whitespace
-        self._skip_whitespace()
-
-        # Check if this is a cast expression: (struct type*)
-        if self._current_token_is(TokenType.LPAREN):
-            # Look ahead to see if this is a cast expression
-            check_pos = self.pos + 1
-            while check_pos < len(self.tokens):
-                if self.tokens[check_pos].type == TokenType.RPAREN:
-                    # Found closing parenthesis - this is likely a cast expression
-                    return None
-                elif self.tokens[check_pos].type == TokenType.LBRACE:
-                    # Found opening brace - this is a struct definition
-                    break
-                elif self.tokens[check_pos].type == TokenType.SEMICOLON:
-                    # Found semicolon - this is a variable declaration
-                    return None
-                check_pos += 1
-
-        # Get struct tag name (optional for anonymous structs)
-        struct_tag = ""
-        if self._current_token_is(TokenType.IDENTIFIER):
-            struct_tag = self._advance().value
-
-        # A reference, e.g. "struct S *get(void) { ... }", must not
-        # consume the following function body as a record definition.
-        self._skip_whitespace()
-        if not self._current_token_is(TokenType.LBRACE):
-            return None
-
-        # Find matching closing brace
-        brace_pos = self.pos
-        end_brace_pos = self._find_matching_brace(brace_pos)
-
-        if end_brace_pos is None:
-            return None
-
-        # Trailing declarators are objects. Typedefs have their own parser.
-        # Find semicolon (for struct definitions)
-        self.pos = end_brace_pos + 1
-        while self.pos < len(self.tokens) and not self._current_token_is(
-            TokenType.SEMICOLON
-        ):
-            self.pos += 1
-
-        end_pos = self.pos
-        return (start_pos, end_pos, struct_tag)
-
-    def _parse_typedef_struct(self) -> Optional[Tuple[int, int, str]]:
-        """Parse typedef struct definition"""
-        start_pos = self.pos
-
-        # Consume 'typedef'
-        if not self._current_token_is(TokenType.TYPEDEF):
-            return None
-        self._advance()
-
-        # Look for 'struct'
-        if not self._current_token_is(TokenType.STRUCT):
-            # Not a typedef struct, reset position
-            self.pos = start_pos + 1
-            return None
-
-        # Skip 'struct'
-        self._advance()
-
-        # Skip whitespace
-        self._skip_whitespace()
-
-        # Get struct tag name (optional)
-        if self._current_token_is(TokenType.IDENTIFIER):
-            self._advance()
-
-        # Skip whitespace
-        self._skip_whitespace()
-
-        # Check if this is a forward declaration (no braces)
-        if not self._current_token_is(TokenType.LBRACE):
-            # This is a forward declaration, skip it
-            self.pos = start_pos + 1
-            return None
-
-        # Find matching closing brace
-        end_brace_pos = self._find_matching_brace(self.pos)
-        if end_brace_pos is None:
-            self.pos = start_pos + 1
-            return None
-
-        # Look for typedef name after closing brace
-        typedef_name = ""
-        name_pos = end_brace_pos + 1
-        while name_pos < len(self.tokens):
-            if self.tokens[name_pos].type == TokenType.IDENTIFIER:
-                typedef_name = self.tokens[name_pos].value
-                break
-            elif self.tokens[name_pos].type == TokenType.SEMICOLON:
-                break
-            name_pos += 1
-
-        # Find semicolon
-        while (
-            name_pos < len(self.tokens)
-            and not self.tokens[name_pos].type == TokenType.SEMICOLON
-        ):
-            name_pos += 1
-
-        end_pos = name_pos
-        return (start_pos, end_pos, typedef_name)
-
-    def _parse_enum(self) -> Optional[Tuple[int, int, str]]:
-        """Parse enum definition starting at current position"""
-        start_pos = self.pos
-
-        # Consume 'enum' keyword
-        if not self._current_token_is(TokenType.ENUM):
-            return None
-        self._advance()
-
-        # Skip whitespace
-        self._skip_whitespace()
-
-        # Get enum tag name (optional for anonymous enums)
-        enum_tag = ""
-        if self._current_token_is(TokenType.IDENTIFIER):
-            enum_tag = self._advance().value
-
-        self._skip_whitespace()
-        if not self._current_token_is(TokenType.LBRACE):
-            return None
-
-        # Find matching closing brace
-        brace_pos = self.pos
-        end_brace_pos = self._find_matching_brace(brace_pos)
-
-        if end_brace_pos is None:
-            return None
-
-        enum_name = enum_tag
-        if start_pos and self.tokens[start_pos - 1].type == TokenType.TYPEDEF:
-            for index in range(end_brace_pos + 1, len(self.tokens)):
-                token = self.tokens[index]
-                if token.type == TokenType.IDENTIFIER:
-                    enum_name = token.value
-                    break
-                if token.type == TokenType.SEMICOLON:
-                    break
-
-        # Find semicolon
-        self.pos = end_brace_pos + 1
-        while self.pos < len(self.tokens) and not self._current_token_is(
-            TokenType.SEMICOLON
-        ):
-            self.pos += 1
-
-        end_pos = self.pos
-        return (start_pos, end_pos, enum_name)
-
-    def _parse_typedef_enum(self) -> Optional[Tuple[int, int, str]]:
-        """Parse typedef enum definition"""
-        start_pos = self.pos
-
-        # Consume 'typedef'
-        if not self._current_token_is(TokenType.TYPEDEF):
-            return None
-        self._advance()
-
-        # Look for 'enum'
-        if not self._current_token_is(TokenType.ENUM):
-            # Not a typedef enum, reset position
-            self.pos = start_pos + 1
-            return None
-
-        return self._parse_enum()
-
-    def _parse_function(self) -> Optional[Tuple[int, int, str, str, bool, bool]]:
-        """Recognize a function at a candidate opening parenthesis."""
-        name_pos = self.pos - 1
-        if name_pos < 1 or self.tokens[name_pos].type != TokenType.IDENTIFIER:
-            return None
-        if self.pos + 1 < len(self.tokens) and self.tokens[self.pos + 1].type == TokenType.ASTERISK:
-            return None  # T (*callback)(...) is an object declaration.
-        start = name_pos
-        while start and self.tokens[start - 1].type in _RETURN_TYPE_TOKENS:
-            start -= 1
-        if start == name_pos or (start and self.tokens[start - 1].type == TokenType.TYPEDEF):
-            return None
-        end = self._find_function_end(self.pos)
-        if end is None:
-            return None
-        modifiers = self.tokens[start:name_pos]
-        is_inline = any(t.type in (TokenType.INLINE, TokenType.LOCAL_INLINE) for t in modifiers)
-        self.pos = end + 1
-        return (
-            start,
-            end,
-            self.tokens[name_pos].value,
-            _text(modifiers),
-            self.tokens[end].type == TokenType.SEMICOLON,
-            is_inline,
-        )
-
-    def _find_function_end(self, start_pos: int) -> Optional[int]:
-        """Find end of function declaration or definition"""
-        pos = start_pos
-
-        # Find matching closing parenthesis
-        if pos >= len(self.tokens) or self.tokens[pos].type != TokenType.LPAREN:
-            return None
-
-        depth = 1
-        pos += 1
-
-        while pos < len(self.tokens) and depth > 0:
-            if self.tokens[pos].type == TokenType.LPAREN:
-                depth += 1
-            elif self.tokens[pos].type == TokenType.RPAREN:
-                depth -= 1
-            pos += 1
-
-        if depth > 0:
-            return None
-
-        # Look for either ; (declaration) or { (definition)
-        while pos < len(self.tokens):
-            if self.tokens[pos].type == TokenType.SEMICOLON:
-                return pos
-            elif self.tokens[pos].type == TokenType.LBRACE:
-                # Function definition - find matching brace (delegate)
-                end_brace = self._find_matching_brace(pos)
-                return end_brace if end_brace else pos
-            pos += 1
-
-        return None
-
-    def _parse_union(self) -> Optional[Tuple[int, int, str]]:
-        """Parse union definition"""
-        if not self._current_token_is(TokenType.UNION):
-            return None
-
-        start_pos = self.pos
-        self._advance()  # Consumes 'union'
-
-        # Skip whitespace
-        while self.pos < len(self.tokens) and self._current_token_is(
-            TokenType.WHITESPACE
-        ):
-            self.pos += 1
-
-        # Get union tag name (optional for anonymous unions)
-        union_tag = ""
-        if self._current_token_is(TokenType.IDENTIFIER):
-            union_tag = self._advance().value
-
-        self._skip_whitespace()
-        if not self._current_token_is(TokenType.LBRACE):
-            return None
-
-        # Find matching closing brace
-        end_pos = self._find_matching_brace(self.pos)
-        if end_pos is None:
-            return None
-
-        return (start_pos, end_pos, union_tag)
-
-    def _parse_typedef_union(self) -> Optional[Tuple[int, int, str]]:
-        """Parse typedef union definition"""
-        if not self._current_token_is(TokenType.TYPEDEF):
-            return None
-
-        start_pos = self.pos
-        self._advance()  # Consumes 'typedef'
-
-        # Skip whitespace
-        while self.pos < len(self.tokens) and self._current_token_is(
-            TokenType.WHITESPACE
-        ):
-            self.pos += 1
-
-        # Check if next token is 'union'
-        if not self._current_token_is(TokenType.UNION):
-            return None
-
-        self._advance()  # Consumes 'union'
-
-        # Skip whitespace
-        while self.pos < len(self.tokens) and self._current_token_is(
-            TokenType.WHITESPACE
-        ):
-            self.pos += 1
-
-        # Get union tag name (optional)
-        if self._current_token_is(TokenType.IDENTIFIER):
-            self._advance()
-
-        self._skip_whitespace()
-        if not self._current_token_is(TokenType.LBRACE):
-            return None
-
-        # Find matching closing brace
-        end_pos = self._find_matching_brace(self.pos)
-        if end_pos is None:
-            return None
-
-        # Look for typedef name after closing brace
-        typedef_name = ""
-        self.pos = end_pos + 1
-        while self.pos < len(self.tokens) and not self._current_token_is(
-            TokenType.SEMICOLON
-        ):
-            if self._current_token_is(TokenType.IDENTIFIER):
-                typedef_name = self._advance().value
-                break
-            self.pos += 1
-
-        return (start_pos, end_pos, typedef_name)
-
-
-def extract_token_range(tokens: List[Token], start: int, end: int) -> str:
-    """Extract raw text from token range, excluding whitespace, comments, and newlines"""
-    if start >= len(tokens) or end >= len(tokens) or start > end:
+def extract_token_range(tokens: list[Token], start: int, end: int) -> str:
+    """Extract text from an inclusive token range."""
+    if start < 0 or end >= len(tokens) or start > end:
         return ""
-    return " ".join(
-        token.value
-        for token in tokens[start : end + 1]
-        if token.type
-        not in [TokenType.WHITESPACE, TokenType.COMMENT, TokenType.NEWLINE]
+    return _text(
+        t for t in tokens[start : end + 1] if t.type not in CTokenizer._ignored
     )
 
 
 def split_top_level(tokens, delimiter):
-    """Split a token sequence outside array dimensions, calls and initializers."""
+    """Split outside array dimensions, calls and initializers."""
     start = depth = 0
     for i, token in enumerate(tokens):
         if token.value in ("(", "[", "{"):
@@ -886,147 +263,355 @@ def split_top_level(tokens, delimiter):
         yield tokens[start:]
 
 
-def _text(tokens):
-    return " ".join(t.value for t in tokens).strip()
-
-
-def _alias_signature(tokens):
-    """Keep the original callback name and conventional compact parentheses."""
+def _signature(tokens):
     return re.sub(r" *(\(|\)) *", r"\1", _text(tokens))
 
 
-def parse_declaration(
-    tokens: List[Token], *, parameter: bool = False, typedef: bool = False
-) -> List[Field]:
-    """Parse file-scope objects or record members from one declaration."""
-    fields = []
-    shared_type = []
+def _named_type(text, at):
+    return Token(TokenType.IDENTIFIER, text, at.line, at.column)
+
+
+def _collapse_type_macro(tokens):
+    """Keep FUNC(T, SECTION) or typeof(x) as one specifier, without executing it."""
+    for i, token in enumerate(tokens):
+        if token.value in _MODIFIERS and token.value != "_Atomic":
+            continue
+        if (
+            token.type == TokenType.IDENTIFIER
+            and i + 1 < len(tokens)
+            and tokens[i + 1].value == "("
+        ):
+            end = matching_delimiter(tokens, i + 1)
+            if (
+                end is not None
+                and end + 1 < len(tokens)
+                and tokens[i + 2].value != "*"
+                and tokens[end + 1].value != "("
+            ):
+                text = (
+                    token.value
+                    + "("
+                    + _text(tokens[i + 2 : end]).replace(" ,", ",")
+                    + ")"
+                )
+                return [*tokens[:i], _named_type(text, token), *tokens[end + 1 :]]
+        break
+    return tokens
+
+
+def _declarators(tokens, *, parameter=False, typedef=False):
+    """Yield (field, parameter tokens) for each declarator sharing a base type.
+
+    A parameter token list (including an empty one) marks a function. Pointers
+    to functions instead belong to objects, fields or aliases.
+    """
+    shared = []
     for part in split_top_level(tokens, ","):
         if not part:
             continue
-        decl = shared_type + part
+        decl = shared + part
         value = bit_width = None
         for i, token in enumerate(decl):
-            if token.type == TokenType.ASSIGN:
+            if token.value == "=":
                 value = clean_value_string(_text(decl[i + 1 :]))
                 decl = decl[:i]
                 break
-        for i, token in enumerate(decl):
             if token.value == ":" and not any(t.value in ("[", "(") for t in decl[:i]):
                 bit_width = _text(decl[i + 1 :])
                 decl = decl[:i]
                 break
-
-        # The first '[' begins the dimensions. Identifiers inside them
-        # describe the bounds and cannot be the field name.
+        if not shared:
+            decl = _collapse_type_macro(decl)
         end = next((i for i, t in enumerate(decl) if t.value in ("[", "(")), len(decl))
         if not end:
             continue
-        if end < len(decl) and decl[end].value == "(":
-            # Distinguish callbacks from ordinary function declarations.
-            if end + 1 >= len(decl):
-                continue
-            if decl[end + 1].type != TokenType.ASTERISK:
-                # A function type can be named directly, e.g. typedef int Fn(int).
-                if typedef and end >= 2 and decl[end - 1].type == TokenType.IDENTIFIER:
-                    shared_type = decl[:end - 1]
-                    fields.append(Field(decl[end - 1].value, _alias_signature(decl)))
-                continue
-            index = end + 2
-            # A callback may itself return a callback, e.g. (*(*factory)(int))(void).
-            while index < len(decl) and decl[index].value in ("(", "*", "const", "volatile"):
+        paren = end < len(decl) and decl[end].value == "("
+        pointer = paren and end + 1 < len(decl) and decl[end + 1].value in ("*", "(")
+        if pointer:
+            index = end + 1
+            while index < len(decl) and (
+                decl[index].value in ("(", "*") or decl[index].value in _QUALIFIERS
+            ):
                 index += 1
-            if index >= len(decl) or decl[index].type != TokenType.IDENTIFIER:
-                continue
-            name = decl[index].value
-            # For callback parameters the default formatter expects the identifier
-            # inside the type. Object and member types store it separately.
-            type_tokens = decl if parameter else decl[:index] + decl[index + 1 :]
-            field_type = (
-                _alias_signature(decl) if typedef else fix_array_bracket_spacing(_text(type_tokens))
-            )
-            shared_type = decl[:end]
+            base = decl[:end]
         else:
-            if end < 2 or decl[end - 1].type != TokenType.IDENTIFIER:
-                continue
-            base = decl[:end - 1]
-            if base[-1].type in (TokenType.STRUCT, TokenType.UNION, TokenType.ENUM):
-                continue  # Forward declaration.
-            if parameter and all(t.value in ("const", "volatile", "restrict") for t in base):
-                continue  # Unnamed, qualified typedef.
-            name = decl[end - 1].value
-            dims, _ = collect_array_dimensions_from_tokens(decl, end)
-            field_type = join_type_with_dims(_text(base), [normalize_dim_value(d) for d in dims])
-            if typedef and dims:
-                field_type = fix_array_bracket_spacing(_text(decl))
-            # Only the declaration specifiers are shared in "T *a, b".
-            shared_type = base[:next((i for i, t in enumerate(base) if t.value == "*"), len(base))]
-        if name and field_type:
-            fields.append(Field(name, field_type, value=value, bit_width=bit_width))
-    return fields
-
-
-def find_struct_fields(
-    tokens: List[Token], struct_start: int, struct_end: int
-) -> List[Tuple[str, str]]:
-    """Keep the original name/type pair interface for callers."""
-    return [(f.name, f.type) for f in find_struct_members(tokens, struct_start, struct_end)]
-
-
-def find_struct_members(tokens: List[Token], struct_start: int, struct_end: int) -> List[Field]:
-    """Extract members and their declaration metadata, preserving source order."""
-    from .parse_utils import find_matching_brace
-
-    fields = []
-    start = next((i for i in range(struct_start, struct_end) if tokens[i].value == "{"), None)
-    if start is None:
-        return fields
-    end = find_matching_brace(tokens, start)
-    if end is None:
-        return fields
-    body = [
-        t for t in tokens[start + 1:end]
-        if t.type not in (TokenType.WHITESPACE, TokenType.NEWLINE, TokenType.COMMENT)
-    ]
-    for part in split_top_level(body, ";"):
-        if len(part) < 2:
+            index, base = end - 1, decl[: end - 1]
+        if not base or index >= len(decl) or decl[index].type != TokenType.IDENTIFIER:
             continue
-        if part[0].type in (TokenType.STRUCT, TokenType.UNION) and part[1].type == TokenType.LBRACE:
-            close = find_matching_brace(part, 1)
+        if base[-1].type in _RECORDS or decl[index].value in _QUALIFIERS:
+            continue
+        if parameter and all(t.value in _MODIFIERS for t in base):
+            continue
+        name = decl[index].value
+        shared = base[
+            : next((i for i, t in enumerate(base) if t.value == "*"), len(base))
+        ]
+        params = None
+        if typedef and end < len(decl):
+            field_type = (
+                _signature(decl) if paren else fix_array_bracket_spacing(_text(decl))
+            )
+        elif index + 1 < len(decl) and decl[index + 1].value == "(":
+            close = matching_delimiter(decl, index + 1)
             if close is None:
                 continue
-            # Keep the entire nested definition intact until its parent is
-            # known. Array dimensions belong to the member, not the typedef.
-            field_type = _text(part[:close + 1])
-            tail = part[close + 1:]
-            if not tail:
-                name = f"anonymous_{part[0].value}"
-                fields.append(Field(name, field_type))
-            else:
-                # The type token is a stand-in for the nested definition.
-                tag = Token(TokenType.IDENTIFIER, part[0].value, part[0].line, part[0].column)
-                for field in parse_declaration([tag, *tail]):
-                    field.type = field_type + field.type[len(tag.value):]
-                    fields.append(field)
+            params = decl[index + 2 : close]
+            field_type = (
+                _text(decl[:index] + decl[close + 1 :]) if pointer else _text(base)
+            )
+        elif pointer:
+            type_tokens = decl if parameter else decl[:index] + decl[index + 1 :]
+            field_type = fix_array_bracket_spacing(_text(type_tokens))
         else:
+            dims, _ = collect_array_dimensions_from_tokens(decl, end)
+            field_type = join_type_with_dims(
+                _text(base), [normalize_dim_value(d) for d in dims]
+            )
+        yield Field(name, field_type, value=value, bit_width=bit_width), params
+
+
+def parse_declaration(
+    tokens: list[Token], *, parameter=False, typedef=False
+) -> list[Field]:
+    """Parse objects or members from a single declaration."""
+    return [
+        field
+        for field, params in _declarators(tokens, parameter=parameter, typedef=typedef)
+        if params is None
+    ]
+
+
+def _parameters(tokens):
+    if not tokens or (len(tokens) == 1 and tokens[0].value == "void"):
+        return []
+    parameters = []
+    for part in split_top_level(tokens, ","):
+        if not part:
+            continue
+        if part[0].value == "...":
+            parameters.append(Field("...", "..."))
+            continue
+        parsed = next(_declarators(part, parameter=True), None)
+        if parsed is None:
+            field = Field("unnamed", fix_array_bracket_spacing(_text(part)))
+        else:
+            field, signature = parsed
+            if signature is not None:
+                # A function parameter declared as T cb(args) decays to T (*cb)(args).
+                field.type += f" ( * {field.name} ) ( {_text(signature)} )"
+        field.type = fix_pointer_spacing(field.type)
+        parameters.append(field)
+    return parameters
+
+
+def _record_keyword(tokens, opening):
+    """Look immediately left of a body for a struct, union or enum specifier."""
+    i = opening - 1
+    if i >= 0 and tokens[i].type == TokenType.IDENTIFIER:
+        i -= 1
+    return i if i >= 0 and tokens[i].type in _RECORDS else None
+
+
+def _primary_typedef(tail, tag):
+    """Prefer a direct alias, or a callback name for its anonymous return record."""
+    for part in split_top_level(tail, ","):
+        if len(part) == 1 and part[0].type == TokenType.IDENTIFIER:
+            return part[0].value
+    if not tag and len(tail) > 2 and tail[0].value == "(" and tail[1].value == "*":
+        for t in tail:
+            if t.type == TokenType.IDENTIFIER and t.value not in _QUALIFIERS:
+                return t.value
+    return ""
+
+
+@dataclass
+class Record:
+    kind: TokenType
+    name: str
+    tag: str
+    start: int
+    end: int
+
+
+class StructureFinder:
+    """Index complete file-scope declarations once, skipping all function bodies."""
+
+    def __init__(self, tokens: list[Token]):
+        self.tokens = tokens
+        self.records = []
+        self.globals = []
+        self.aliases = []
+        self.functions = []
+        self._locations = []
+        self._anonymous = defaultdict(int)
+        self._scan()
+
+    def _scan(self):
+        tokens = self.tokens
+        start = i = 0
+        record = None
+        initializer = False
+        while i < len(tokens):
+            token = tokens[i]
+            if token.value in ("(", "["):
+                end = matching_delimiter(tokens, i)
+                if end is None:
+                    break
+                i = end + 1
+                continue
+            if token.value == "=":
+                initializer = True
+            if token.value == "{":
+                if (
+                    i == start + 2
+                    and tokens[start].value == "extern"
+                    and tokens[i - 1].value == '"C"'
+                ):
+                    i = start = i + 1
+                    continue
+                close = matching_delimiter(tokens, i)
+                if close is None:
+                    break
+                keyword = _record_keyword(tokens, i)
+                if keyword is not None:
+                    record = (keyword, i, close)
+                elif not initializer:
+                    self._parse(start, i, close, record)
+                    start = close + 1
+                    record = None
+                i = close + 1
+                continue
+            if token.value in (";", "}"):
+                if token.value == ";" and start != i:
+                    self._parse(start, i, i, record)
+                start, record, initializer = i + 1, None, False
+            i += 1
+
+    def _record(self, first, stop, record, typedef):
+        """Assign a model name and reuse the ordinary declarator parser for the tail."""
+        keyword, opening, close = record
+        token = self.tokens[keyword]
+        tag = self.tokens[opening - 1].value if opening == keyword + 2 else ""
+        tail = self.tokens[close + 1 : stop]
+        primary = _primary_typedef(tail, tag) if typedef else ""
+        name = primary or tag
+        if not name:
+            self._anonymous[token.type] += 1
+            count = self._anonymous[token.type]
+            suffix = "" if count == 1 else f"_{count}"
+            name = f"__anonymous_{token.value}{suffix}__"
+        self.records.append(
+            Record(token.type, name, tag if typedef else "", keyword, close)
+        )
+        if not tail:
+            return [], primary
+        specifier = (
+            self.tokens[keyword:opening]
+            if tag and not primary
+            else [_named_type(name, token)]
+        )
+        return [*self.tokens[first:keyword], *specifier, *tail], primary
+
+    def _parse(self, start, stop, end, record):
+        typedef = self.tokens[start].type == TokenType.TYPEDEF
+        first = start + int(typedef)
+        if record:
+            declaration, primary = self._record(first, stop, record, typedef)
+        else:
+            declaration, primary = self.tokens[first:stop], ""
+        for field, params in _declarators(declaration, typedef=typedef):
+            if typedef:
+                if field.name != primary:
+                    self.aliases.append(field)
+            elif params is not None:
+                modifiers = field.type.split()
+                self.functions.append(
+                    Function(
+                        field.name,
+                        field.type,
+                        _parameters(params),
+                        is_static="static" in modifiers,
+                        is_declaration=stop == end,
+                        is_inline=not _INLINE.isdisjoint(modifiers),
+                    )
+                )
+                self._locations.append((start, end))
+            elif stop == end:
+                self.globals.append(field)
+
+    def _records(self, kind):
+        return [(r.start, r.end, r.name) for r in self.records if r.kind == kind]
+
+    def find_structs(self) -> list[tuple[int, int, str]]:
+        return self._records(TokenType.STRUCT)
+
+    def find_enums(self) -> list[tuple[int, int, str]]:
+        return self._records(TokenType.ENUM)
+
+    def find_unions(self) -> list[tuple[int, int, str]]:
+        return self._records(TokenType.UNION)
+
+    def find_functions(self) -> list[tuple[int, int, str, str, bool, bool]]:
+        return [
+            (start, end, f.name, f.return_type, f.is_declaration, f.is_inline)
+            for (start, end), f in zip(self._locations, self.functions)
+        ]
+
+
+def find_struct_fields(tokens, struct_start, struct_end):
+    """Keep the original name/type pair interface for callers."""
+    return [
+        (f.name, f.type) for f in find_struct_members(tokens, struct_start, struct_end)
+    ]
+
+
+def _body(tokens, start, end):
+    opening = next(
+        (i for i in range(start, min(end, len(tokens))) if tokens[i].value == "{"), None
+    )
+    if opening is None:
+        return []
+    close = matching_delimiter(tokens, opening)
+    if close is None:
+        return []
+    return [t for t in tokens[opening + 1 : close] if t.type not in CTokenizer._ignored]
+
+
+def find_struct_members(tokens, struct_start, struct_end, *, nested=None):
+    """Keep nested definitions intact until the parent record name is known."""
+    fields = []
+    for part in split_top_level(_body(tokens, struct_start, struct_end), ";"):
+        opening = next((i for i, t in enumerate(part) if t.value == "{"), None)
+        keyword = _record_keyword(part, opening) if opening is not None else None
+        if keyword is None or any(t.value == "(" for t in part[:keyword]):
             fields.extend(parse_declaration(part))
+            continue
+        close = matching_delimiter(part, opening)
+        if close is None:
+            continue
+        token = part[keyword]
+        tail = part[close + 1 :]
+        marker = _named_type(token.value, token)
+        if not tail:
+            tail = [_named_type("anonymous_" + token.value, token)]
+        members = parse_declaration([marker, *tail])
+        if not members:
+            continue
+        # A single inline definition can declare several objects sharing the type.
+        name = (
+            _text(part[keyword : close + 1])
+            if nested is None
+            else nested(part, keyword, opening, close, members[0].name)
+        )
+        specifier = _text([*part[:keyword], _named_type(name, token)])
+        for member in members:
+            member.type = specifier + member.type[len(token.value) :]
+        fields.extend(members)
     return fields
 
 
-def find_enum_values(tokens: List[Token], enum_start: int, enum_end: int) -> List[str]:
-    """Extract enum values from enum token range"""
-    values = []
-    pos = enum_start
-    while pos <= enum_end and tokens[pos].type != TokenType.LBRACE:
-        pos += 1
-    if pos > enum_end:
-        return values
-    pos += 1  # Skip opening brace
-    end = pos
-    while end <= enum_end and tokens[end].type != TokenType.RBRACE:
-        end += 1
-    content = [
-        t for t in tokens[pos:end]
-        if t.type not in (TokenType.WHITESPACE, TokenType.COMMENT, TokenType.NEWLINE)
+def find_enum_values(tokens, enum_start, enum_end):
+    """Extract individual enumerators without splitting argument lists."""
+    return [
+        _text(t) for t in split_top_level(_body(tokens, enum_start, enum_end), ",") if t
     ]
-    return [_text(item) for item in split_top_level(content, ",") if item]

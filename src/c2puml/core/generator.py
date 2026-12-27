@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import replace
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from ..config import Config
 from ..models import FileModel, ProjectModel
-from .diagram import Diagram, Node, ProjectIndex, is_header
+from ..outputs import safe_relative_path, write_outputs
+from .diagram import POINTER, Diagram, Node, ProjectIndex, is_header
 from .parse_utils import normalize_type_and_name_for_arrays
 from .rendering import (
     SECTIONS,
@@ -19,6 +18,7 @@ from .rendering import (
     identifier,
     matches_root,
     quoted,
+    relative_path,
 )
 
 COMMENTS = {
@@ -29,105 +29,70 @@ COMMENTS = {
 }
 
 
-def validate_destinations(output, names, inputs):
-    """Check all destinations before replacing the first file."""
-    for name in names:
-        target = output / name
-        if target.resolve() in inputs:
-            raise ValueError(f"Output would overwrite an input file: {target}")
-        if target.is_dir():
-            raise ValueError(f"Output filename is a directory: {target}")
-
-
-def _parameter_type(parameter):
-    """Remove a callback declarator name when formatting the type separately."""
-    if "*" not in parameter.type:
-        return parameter.type
-    return re.sub(
-        r"(\(\s*\*)\s*" + re.escape(parameter.name) + r"(?=\s*\))",
-        r"\1",
-        parameter.type,
-        count=1,
-    )
-
-
 def _declaration(type_name, name):
-    """The parser can retain the declarator inside function pointer types."""
-    if name == "..." or re.search(
-        r"\(\s*\*\s*" + re.escape(name) + r"\s*\)", type_name
-    ):
-        return type_name
-    if "(" in type_name and "*" in type_name:
-        type_name, count = re.subn(
-            r"\(\s*\*\s*\)(?=\s*\()", lambda _: f"(*{name})", type_name, count=1
-        )
-        if count:
-            return type_name
-    return f"{type_name} {name}".strip()
+    """Return both the abstract type and the named C declaration.
+
+    Parameters can retain the callback name in their type, whereas fields
+    and globals carry it separately. The identifier precedes array bounds.
+    """
+    if name == "...":
+        return type_name, type_name
+    pointer = POINTER.search(type_name) if "*" in type_name else None
+    if pointer:
+        if pointer["name"] == name:
+            bare = type_name[: pointer.end("ptr")] + type_name[pointer.end("name") :]
+            return bare, type_name
+        if not pointer["name"]:
+            ptr = pointer["ptr"]
+            space = "" if ptr.endswith("*") else " "
+            named = f"({ptr}{space}{name}{pointer['dims'].strip()})"
+            return type_name, type_name[: pointer.start()] + named + type_name[
+                pointer.end() :
+            ]
+    return type_name, f"{type_name} {name}".strip()
 
 
-def _signature(head, params, limit):
-    result = head + ", ".join(params) + ")"
-    if not params or limit <= 0 or len(result) <= limit:
-        return result
-    # Never split an identifier or a parameter just to meet the soft limit.
+def _signature(return_type, name, params, limit):
+    def signature(parameters):
+        return _declaration(return_type, f"{name}({', '.join(parameters)})")[1]
+
+    full = signature(params)
+    if not params or limit <= 0 or len(full) <= limit:
+        return full
+    # Shorten at parameter boundaries, including for callback return types.
     kept = []
-    remaining = limit - len(head) - len("...)")
+    remaining = limit - len(signature(["..."]))
     for param in params:
         if len(param) + 2 > remaining:
             break
         kept.append(param)
         remaining -= len(param) + 2
-    return head + ", ".join(kept + ["..."]) + ")"
-
-
-def _safe_filename(name: str) -> str:
-    if (
-        not name.endswith(".puml")
-        or name == ".puml"
-        or name.startswith(".")
-        or re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
-    ):
-        raise ValueError(
-            f"Expected a single .puml filename, got {name!r}. Check render.filename."
-        )
-    return name
+    return signature(kept + ["..."])
 
 
 class Generator:
     """Format diagrams with per-instance options and reusable templates."""
 
-    max_function_signature_chars = 0
-    hide_macro_values = False
-    convert_empty_class_to_artifact = False
-
     def __init__(self, config: Config | None = None, template_dir: str | Path = "."):
-        self.options = RenderOptions.load(config.render if config else {})
+        config = config or Config()
+        self.options = RenderOptions.load(config.render)
         self.templates = Templates(self.options, Path(template_dir))
-        if config is not None:
-            self.max_function_signature_chars = config.max_function_signature_chars
-            self.hide_macro_values = config.hide_macro_values
-            self.convert_empty_class_to_artifact = (
-                config.convert_empty_class_to_artifact
-            )
+        self.max_function_signature_chars = config.max_function_signature_chars
+        self.hide_macro_values = config.hide_macro_values
+        self.convert_empty_class_to_artifact = config.convert_empty_class_to_artifact
 
     def generate(self, model_file: str, output_dir: str = "./output") -> str:
         """Write just the requested diagrams. Failed rendering leaves existing files alone."""
         outputs = self.render_project(ProjectModel.load(model_file))
-        destination = Path(output_dir)
-        validate_destinations(
-            destination, outputs, self.templates.inputs | {Path(model_file).resolve()}
+        write_outputs(
+            Path(output_dir),
+            {name: content.encode("utf-8") for name, content in outputs.items()},
+            self.templates.inputs | {Path(model_file).resolve()},
         )
-        destination.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=destination) as tmp:
-            for name, content in outputs.items():
-                (Path(tmp) / name).write_bytes(content.encode("utf-8"))
-            for name in outputs:
-                (Path(tmp) / name).replace(destination / name)
         return output_dir
 
     def render_project(self, project: ProjectModel) -> dict[str, str]:
-        index = ProjectIndex(project)
+        index = ProjectIndex(project, templated=bool(self.templates.compiled))
         roots = [
             file
             for _, file in sorted(index.files.items())
@@ -157,50 +122,50 @@ class Generator:
         self, file_model: FileModel, project_model: ProjectModel
     ) -> str:
         """Render a single root without writing to disk."""
-        return self._diagram([file_model], ProjectIndex(project_model))[1]
+        index = ProjectIndex(project_model, templated=bool(self.templates.compiled))
+        return self._diagram([index.files[file_model.name]], index)[1]
 
     def _diagram(self, roots, index):
         diagram = Diagram(index, roots, self.options)
-        if self.templates.compiled:
-            # Expose stable sequences for template loops without mutating model sets.
-            files = {
-                f.name: replace(
-                    f,
-                    includes=sorted(f.includes),
-                    placeholder_headers=sorted(f.placeholder_headers),
-                )
-                for f in diagram.files
-            }
-            diagram.files = list(files.values())
-            roots = [files[f.name] for f in roots]
-            for node in diagram.nodes:
-                if node.kind in ("source", "header"):
-                    node.data = files[node.filename]
-        project = self.options.scope == "project"
-        stem = identifier(index.name) if project else Path(roots[0].name).stem
-        context = dict(
-            project_name=index.name,
-            stem=stem,
-            root=None if project else roots[0],
-            roots=roots,
-            files=diagram.files,
-            nodes=diagram.nodes,
-            edges=diagram.edges,
-        )
+        root = None if self.options.scope == "project" else roots[0]
+        stem = identifier(index.name) if root is None else Path(root.name).stem
+        path = relative_path(root) if root else ""
+        context = {
+            "project_name": index.name,
+            "stem": stem,
+            "relative_path": path,
+            "source_dir": path[: path.rfind("/") + 1],
+            "root": root,
+            "roots": roots,
+            "files": diagram.files,
+            "nodes": diagram.nodes,
+            "edges": diagram.edges,
+        }
         render = self.templates.render
-        name = _safe_filename(render("filename", context, f"{stem}.puml"))
+        name = render("filename", context, f"{stem}.puml")
+        try:
+            name = safe_relative_path(name, ".puml")
+        except ValueError as exc:
+            raise ValueError(f"render.filename for {stem}: {exc}") from exc
         # Let PlantUML infer a complex filename. An explicit dotted name loses
         # its final extension, which can overwrite the image for another source.
         title = Path(name).stem
         context["diagram_name"] = (
             title if re.fullmatch(r"[a-zA-Z0-9_-]+", title) else ""
         )
+        for node in diagram.nodes:
+            default = self._node(node, index, context)
+            node.puml = render(
+                "format.node", context, default, node=node, sections=node.sections
+            )
+        if "node" in self.options.format:
+            diagram.hide_empty_nodes()
+
         lines = [f"@startuml {context['diagram_name']}".rstrip(), ""]
         header = render("header", context)
         if header:
             lines.extend([header.rstrip("\n"), ""])
         for node in diagram.nodes:
-            node.puml = self._node(node, index, context)
             lines.extend([node.puml, ""])
         lines.append("")
         for kind in self.options.relationships:
@@ -240,12 +205,18 @@ class Generator:
             fields = []
             for item in node.data.fields:
                 type_name = " ".join(item.type.split())
-                default = "+ " + _declaration(type_name, item.name)
+                type_name, declaration = _declaration(type_name, item.name)
+                default = "+ " + declaration
                 if item.bit_width is not None:
                     default += f" : {item.bit_width}"
                 fields.append(
                     self.templates.render(
-                        "format.field", context, default, node=node, item=item
+                        "format.field",
+                        context,
+                        default,
+                        node=node,
+                        item=item,
+                        type_name=type_name,
                     )
                 )
             node.sections["fields"] = fields
@@ -296,7 +267,7 @@ class Generator:
         file = node.data
         header = is_header(file)
         for section in self.options.sections:
-            public, private = [], []
+            items = []
             for item in getattr(file, section):
                 if section == "functions":
                     if (header and not (item.is_declaration or item.is_inline)) or (
@@ -309,33 +280,41 @@ class Generator:
                 elif section == "globals":
                     exported = header or (
                         item.name in index.globals
-                        and not item.type.startswith("static ")
+                        and not re.search(r"\bstatic\b", item.type)
                     )
                 else:
                     exported = header
-                if self.options.visibility != "all" and exported != (
+                if self.options.visibility == "all" or exported == (
                     self.options.visibility == "public"
                 ):
-                    continue
-                (public if exported else private).append(item)
+                    items.append(("+" if exported else "-", item))
+
+            if self.options.member_order == "name":
+                items.sort(
+                    key=lambda pair: pair[1] if section == "macros" else pair[1].name
+                )
+            if self.options.group_by_visibility:
+                items.sort(key=lambda pair: pair[0])  # Stable, public first.
+
             members = []
-            for group, visibility in ((public, "+"), (private, "-")):
-                formatted = []
-                for item in sorted(
-                    group, key=lambda x: x if isinstance(x, str) else x.name
-                ):
-                    line = self._member(section, item, node, visibility, context)
-                    if line:
-                        formatted.append(line)
-                if formatted and members:
-                    members.append("\n")
-                members.extend(formatted)
+            previous = None
+            for visibility, item in items:
+                line = self._member(section, item, node, visibility, context)
+                if line.strip():
+                    if (
+                        self.options.group_by_visibility
+                        and members
+                        and visibility != previous
+                    ):
+                        members.append("\n")
+                    members.append(line)
+                    previous = visibility
             if members:
                 node.sections[section] = members
 
     def _member(self, section, item, node, visibility, context):
         render = self.templates.render
-        details = dict(item=item, node=node, visibility=visibility)
+        details = {"item": item, "node": node, "visibility": visibility}
         prefix = visibility + " "
         if section == "macros":
             macro = item.strip()
@@ -347,34 +326,36 @@ class Generator:
             )
         if section == "globals":
             type_name, name = normalize_type_and_name_for_arrays(item.type, item.name)
+            type_name, declaration = _declaration(type_name, name)
             return render(
                 "format.global",
                 context,
-                prefix + _declaration(type_name, name),
+                prefix + declaration,
+                type_name=type_name,
                 **details,
             )
 
-        params = [
-            render(
+        params = []
+        for parameter in item.parameters:
+            bare, declaration = _declaration(parameter.type, parameter.name)
+            param = render(
                 "format.parameter",
                 context,
-                _declaration(p.type, p.name),
+                declaration,
                 node=node,
-                item=p,
+                item=parameter,
                 function=item,
-                type_name=_parameter_type(p),
+                type_name=bare,
             )
-            for p in item.parameters
-        ]
-        params = [param for param in params if param.strip()]
+            if param.strip():
+                params.append(param)
         return_type = re.sub(
             r"\b(?:extern|LOCAL_INLINE)\s+", "", item.return_type
         ).strip()
-        head = f"{prefix}{return_type} {item.name}("
         limit = self.max_function_signature_chars
         if limit > 0:
-            limit = max(1, limit - len(self.options.indent))
-        default = _signature(head, params, limit)
+            limit = max(1, limit - len(self.options.indent) - len(prefix))
+        default = prefix + _signature(return_type, item.name, params, limit)
         return render(
             "format.function",
             context,

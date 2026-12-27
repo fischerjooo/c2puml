@@ -268,9 +268,9 @@ assertions:
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_MYBUFFER', type: '..>' }
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_MYCOMPLEX', type: '..>' }
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_NAMEDSTRUCT_T', type: '..>' }
-        - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_POINT_T', type: '..>' }
+        - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_POINT_T_2', type: '..>' }
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_COLOR_T', type: '..>' }
-        - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_STATUS_T', type: '..>' }
+        - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_STATUS_T_2', type: '..>' }
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_MYCALLBACK', type: '..>' }
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_MYCOMPLEXARRAY', type: '..>' }
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_MYCOMPLEXPTR', type: '..>' }
@@ -279,7 +279,11 @@ assertions:
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_MYSTRING', type: '..>' }
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_NAMEDUNION_T', type: '..>' }
         - { source: 'HEADER_TYPEDEF_TEST', target: 'TYPEDEF_NUMBER_T', type: '..>' }
+        - { source: 'HEADER_SAMPLE', target: 'TYPEDEF_POINT_T', type: '..>' }
+        - { source: 'HEADER_CONFIG', target: 'TYPEDEF_STATUS_T', type: '..>' }
         classes_exist:
+        - { name: 'TYPEDEF_POINT_T', stereotype: 'struct' }
+        - { name: 'TYPEDEF_STATUS_T', stereotype: 'typedef' }
         - { name: 'TYPEDEF_TEST', stereotype: 'source' }
         - { name: 'HEADER_TYPEDEF_TEST', stereotype: 'header' }
         - { name: 'HEADER_CONFIG', stereotype: 'header' }
@@ -287,9 +291,9 @@ assertions:
         - { name: 'TYPEDEF_MYBUFFER', stereotype: 'struct' }
         - { name: 'TYPEDEF_MYCOMPLEX', stereotype: 'struct' }
         - { name: 'TYPEDEF_NAMEDSTRUCT_T', stereotype: 'struct' }
-        - { name: 'TYPEDEF_POINT_T', stereotype: 'struct' }
+        - { name: 'TYPEDEF_POINT_T_2', stereotype: 'struct' }
         - { name: 'TYPEDEF_COLOR_T', stereotype: 'enumeration' }
-        - { name: 'TYPEDEF_STATUS_T', stereotype: 'enumeration' }
+        - { name: 'TYPEDEF_STATUS_T_2', stereotype: 'enumeration' }
         - { name: 'TYPEDEF_MYCALLBACK', stereotype: 'function pointer' }
         - { name: 'TYPEDEF_MYCOMPLEXARRAY', stereotype: 'typedef' }
         - { name: 'TYPEDEF_MYCOMPLEXPTR', stereotype: 'typedef' }

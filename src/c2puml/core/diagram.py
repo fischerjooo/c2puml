@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from ..models import FileModel, ProjectModel
 from .rendering import ARROWS, KINDS, RenderOptions, identifier
+
+# A callback declarator, including qualifiers, arrays and pointers to arrays.
+POINTER = re.compile(
+    r"\(\s*(?P<ptr>\*(?:\s*(?:\*|(?:const|volatile|restrict|_Atomic|__restrict__?)\b))*)"
+    r"(?:\s*(?P<name>[A-Za-z_]\w*))?\s*(?P<dims>(?:\[[^\]]*\]\s*)*)\)(?=\s*[\[(])"
+)
 
 
 @dataclass
@@ -47,7 +53,7 @@ def basename(path: str) -> str:
 class ProjectIndex:
     """Resolve filenames and header visibility once for the whole generation run."""
 
-    def __init__(self, project: ProjectModel):
+    def __init__(self, project: ProjectModel, *, templated=False):
         self.name = project.project_name
         self.files = {}
         self.functions = set()
@@ -55,12 +61,32 @@ class ProjectIndex:
         for file in project.files.values():
             if file.name in self.files:
                 raise ValueError(f"Ambiguous filename in model: {file.name}")
+            if templated:
+                # Sort unordered sets once per project without mutating the model.
+                file = replace(
+                    file,
+                    includes=sorted(file.includes),
+                    placeholder_headers=sorted(file.placeholder_headers),
+                )
             self.files[file.name] = file
             if is_header(file):
                 self.functions.update(
                     f.name for f in file.functions if f.is_declaration
                 )
                 self.globals.update(g.name for g in file.globals)
+
+    @staticmethod
+    def _links(file):
+        if file.include_relations or file.include_relations_resolved:
+            for link in file.include_relations:
+                yield (
+                    basename(link.source_file),
+                    basename(link.included_file),
+                    link.depth,
+                )
+        else:
+            for name in file.includes:
+                yield file.name, basename(name), 1
 
     def dependencies(self, roots):
         """Union each root's filtered closure, giving visible headers precedence."""
@@ -69,28 +95,23 @@ class ProjectIndex:
         placeholders = set()
         relations = {}
         for root in roots:
-            if root.include_relations or root.include_relations_resolved:
-                links = [
-                    (basename(r.source_file), basename(r.included_file), r.depth)
-                    for r in root.include_relations
-                ]
-            else:
-                links = [
-                    (root.name, basename(name), 1) for name in sorted(root.includes)
-                ]
-            for source, target, depth in links:
+            for source, target, depth in self._links(root):
                 if target not in self.files:
                     continue
-                if target in root.placeholder_headers:
-                    placeholders.add(target)
-                else:
-                    visible.add(target)
+                group = placeholders if target in root.placeholder_headers else visible
+                group.add(target)
                 pair = (source, target)
                 relations[pair] = min(depth, relations.get(pair, depth))
         files = [
             self.files[key]
             if key in visible
-            else FileModel(self.files[key].file_path, name=key)
+            else FileModel(
+                self.files[key].file_path,
+                name=key,
+                relative_path=self.files[key].relative_path,
+                includes=[],
+                placeholder_headers=[],
+            )
             for key in sorted(visible | placeholders)
         ]
         # A C implementation may be textually included in another C file.
@@ -99,17 +120,9 @@ class ProjectIndex:
         for file in files:
             if is_header(file) or file.name in root_names:
                 continue
-            if file.include_relations_resolved or file.include_relations:
-                dependencies = (
-                    basename(r.included_file)
-                    for r in file.include_relations
-                    if r.source_file == file.name
-                )
-            else:
-                dependencies = map(basename, file.includes)
-            for target in dependencies:
-                if target in visible:
-                    relations.setdefault((file.name, target), 1)
+            for source, target, depth in self._links(file):
+                if source == file.name and target in visible:
+                    relations.setdefault((source, target), depth)
         return files, placeholders - visible, relations
 
 
@@ -132,6 +145,17 @@ class Diagram:
             self.nodes.sort(key=lambda node: options.kinds.index(node.kind))
         self._edges()
 
+    def hide_empty_nodes(self):
+        """A blank node hook also removes its edges from the layout context."""
+        hidden = {node.id for node in self.nodes if not node.puml.strip()}
+        if hidden:
+            self.nodes[:] = [node for node in self.nodes if node.id not in hidden]
+            self.edges[:] = [
+                edge
+                for edge in self.edges
+                if edge.source not in hidden and edge.target not in hidden
+            ]
+
     def _unique(self, value: str) -> str:
         base = identifier(value.upper())
         alias = base
@@ -147,12 +171,13 @@ class Diagram:
             if kind not in self.options.kinds:
                 continue
             for file in self.files:
-                if is_header(file) != (kind == "header"):
+                header = kind == "header"
+                if is_header(file) != header:
                     continue
                 name = Path(file.name).stem
-                alias = self._unique(("HEADER_" if is_header(file) else "") + name)
+                alias = self._unique(("HEADER_" if header else "") + name)
                 self._file_ids[file.name] = alias
-                color = "#LightGreen" if is_header(file) else "#LightBlue"
+                color = "#LightGreen" if header else "#LightBlue"
                 self.nodes.append(
                     Node(
                         alias,
@@ -170,7 +195,8 @@ class Diagram:
             callbacks = {
                 name
                 for name, a in file.aliases.items()
-                if re.search(r"\(\s*\*\s*(?:\(\s*\*\s*)?\w*\s*\)\s*\(", a.original_type)
+                if (ptr := POINTER.search(a.original_type))
+                and a.original_type[ptr.end() :].lstrip().startswith("(")
             }
             for kind, collection in (
                 ("struct", file.structs),

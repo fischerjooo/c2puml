@@ -52,8 +52,10 @@ assertions:
           - 'MAIN --> HEADER_A : <<include>>'
           - 'MAIN --> HEADER_B : <<include>>'
           - 'HEADER_A --> HEADER_C : <<include>>'
-        not_contains:
-          - '+ #define'
+          - '+ #define A_H'
+        not_contains_lines:
+          - '+ #define B_H'
+          - '+ #define C_H'
   files:
     output_dir_exists: ./output
     files_exist:

@@ -58,7 +58,7 @@ assertions:
       process_nested:
         return_type: void
         parameters:
-        - nested_struct_t*
+        - nested_struct_t *
     element_counts:
       structs: 3
       functions: 1

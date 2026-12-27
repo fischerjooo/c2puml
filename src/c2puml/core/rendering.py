@@ -14,6 +14,7 @@ KINDS = ("source", "header", "struct", "enum", "alias", "union")
 SECTIONS = {"macros": "Macros", "globals": "Global Variables", "functions": "Functions"}
 ARROWS = {"include": "-->", "declares": "..>", "uses": "..>", "contains": "*--"}
 FORMATS = (
+    "node",
     "function",
     "parameter",
     "global",
@@ -26,11 +27,13 @@ FORMATS = (
 )
 
 
+def relative_path(file: FileModel) -> str:
+    return (file.relative_path or file.name).replace("\\", "/")
+
+
 def matches_root(file: FileModel, patterns: list[str]) -> bool:
-    return any(
-        fnmatchcase(file.name, p) or fnmatchcase(file.relative_path, p)
-        for p in patterns
-    )
+    path = relative_path(file)
+    return any(fnmatchcase(file.name, p) or fnmatchcase(path, p) for p in patterns)
 
 
 def identifier(value: str) -> str:
@@ -52,6 +55,8 @@ class RenderOptions:
     sections: list[str] = field(default_factory=lambda: list(SECTIONS))
     relationships: list[str] = field(default_factory=lambda: list(ARROWS))
     visibility: str = "all"
+    member_order: str = "name"
+    group_by_visibility: bool = True
     indent: str = "    "
     colors: dict[str, str] = field(default_factory=dict)
     labels: dict[str, str] = field(default_factory=dict)
@@ -79,6 +84,7 @@ class RenderOptions:
         for key, choices in (
             ("scope", ("file", "project")),
             ("visibility", ("all", "public", "private")),
+            ("member_order", ("name", "source")),
         ):
             if getattr(options, key) not in choices:
                 raise ValueError(f"render.{key} must be one of {', '.join(choices)}")
@@ -132,19 +138,26 @@ class Templates:
             return
 
         from jinja2 import FileSystemLoader, StrictUndefined, TemplateError
+        from jinja2.loaders import split_template_path
         from jinja2.sandbox import ImmutableSandboxedEnvironment
 
         inputs = self.inputs
+        path = (directory / options.template).resolve()
 
         class TrackingLoader(FileSystemLoader):
             def get_source(self, environment, template):
+                # Jinja rejects ".." but follows symlinks in the template directory.
+                target = path.parent.joinpath(*split_template_path(template)).resolve()
+                if not target.is_relative_to(path.parent):
+                    raise TemplateError(
+                        f"Include outside template directory: {template}"
+                    )
                 source, filename, fresh = super().get_source(environment, template)
-                inputs.add(Path(filename).resolve())
+                inputs.add(target)
                 return source, filename, fresh
 
         self.template_error = TemplateError
         self.template_name = options.template or "inline"
-        path = (directory / options.template).resolve()
         env = ImmutableSandboxedEnvironment(
             undefined=StrictUndefined,
             keep_trailing_newline=True,

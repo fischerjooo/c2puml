@@ -64,6 +64,7 @@ source_files:
     {
       "project_name": "ConfigTest",
       "source_folders": ["."],
+      "render": {"roots": ["*.c", "*.h"]},
       "output_dir": "output",
       "recursive_search": true,
       "include_depth_limit": 3,

@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 
 from ..config import Config, load_config_from_path
 from ..models import FileModel, IncludeRelation, ProjectModel
-from .rendering import RenderOptions, matches_root
+from .rendering import RenderOptions, matches_root, relative_path
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +26,6 @@ _MACRO = re.compile(r"(\s*#\s*define\s+)([A-Za-z_]\w*)")
 
 def _matches(patterns, name: str, path: str = "") -> bool:
     return any(p.search(name) or (path and p.search(path)) for p in patterns)
-
-
-def _path(file: FileModel) -> str:
-    return (file.relative_path or file.name).replace("\\", "/")
 
 
 class _Rule:
@@ -90,7 +86,7 @@ def _filter_list(items, rule: _Rule, filename: str) -> list:
             else:
                 item.name = new_name
         result.append(item)
-    return sorted(result, key=None if macros else lambda item: item.name)
+    return result
 
 
 def _rewrite_types(
@@ -219,7 +215,7 @@ def _rename_files(model: ProjectModel, targets: set[str], rule: _Rule) -> None:
     filenames = set()
     for key, file in model.files.items():
         new_key = key
-        path = PurePosixPath(_path(file))
+        path = PurePosixPath(relative_path(file))
         new_path = path
         if key in targets:
             new_name = rule.apply(file.name)
@@ -269,7 +265,7 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
     targets = {
         key
         for key, file in model.files.items()
-        if not patterns or _matches(patterns, file.name, _path(file))
+        if not patterns or _matches(patterns, file.name, relative_path(file))
     }
     categories = {
         name
@@ -325,7 +321,7 @@ def _resolve_includes(model: ProjectModel, config: Config) -> None:
             continue
         root.include_relations_resolved = True
         settings = config.file_specific.get(
-            _path(root), config.file_specific.get(root.name, {})
+            relative_path(root), config.file_specific.get(root.name, {})
         )
         limit = settings.get("include_depth", config.include_depth)
         patterns = list(map(re.compile, settings.get("include_filter", [])))
@@ -392,14 +388,13 @@ class Transformer:
             model.files = {
                 key: file
                 for key, file in model.files.items()
-                if settings._should_include_file(_path(file))
+                if settings._should_include_file(relative_path(file))
             }
-        for key, stage in sorted(settings.to_dict().items()):
-            if key.startswith("transformations") and stage:
-                logger.info("Applying transformation stage: %s", key)
-                try:
-                    _apply_stage(model, stage)
-                except ValueError as exc:
-                    raise ValueError(f"{key}: {exc}") from exc
+        for key, stage in settings.stages():
+            logger.info("Applying transformation stage: %s", key)
+            try:
+                _apply_stage(model, stage)
+            except ValueError as exc:
+                raise ValueError(f"{key}: {exc}") from exc
         _resolve_includes(model, settings)
         return model

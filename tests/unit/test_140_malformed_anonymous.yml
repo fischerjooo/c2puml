@@ -1,6 +1,6 @@
 test:
   name: Malformed Anonymous Structure Handling
-  description: Test for current behavior of malformed anonymous structure field types - this test documents the current state and can be updated when the handling is improved
+  description: Ensure incomplete records still have parent-qualified types.
   category: unit
   id: '140'
 ---
@@ -118,7 +118,8 @@ assertions:
         - complex_naming_test_t_first_struct_deep_struct_a1
         - complex_naming_test_t_first_struct_deep_struct_a2
         unions_exist:
-        - mixed_union
+        - multiple_malformed_t_data_union
+        - test_union_t_data_union
         functions_exist:
         - process_struct
         - process_union
@@ -137,21 +138,21 @@ assertions:
         - name: normal_field
           type: int
         - name: nested_a2
-          type: "struct { ... } nested_a2"  # Current behavior - malformed type
+          type: test_struct_t_nested_a2
       test_union_t:
         - name: base_field
           type: int
         - name: data_union
-          type: "union { ... } data_union"  # Current behavior - malformed type
+          type: test_union_t_data_union
       multiple_malformed_t:
         - name: counter
           type: int
         - name: nested_a2
-          type: "struct { ... } nested_a2"  # Current behavior - malformed type
+          type: multiple_malformed_t_nested_a2
         - name: level3_field
-          type: "struct { ... } level3_field"  # Current behavior - malformed type
+          type: multiple_malformed_t_level3_field
         - name: data_union
-          type: "union { ... } data_union"  # Current behavior - malformed type
+          type: multiple_malformed_t_data_union
       complex_naming_test_t_first_struct:
         - name: nested_a1
           type: int
@@ -160,7 +161,7 @@ assertions:
         - name: deep_struct_a2
           type: complex_naming_test_t_first_struct_deep_struct_a2
         - name: nested_a2
-          type: "struct { ... } nested_a2"  # Current behavior - malformed type
+          type: complex_naming_test_t_first_struct_nested_a2
   puml:
     syntax_valid: true
     file_count: 1

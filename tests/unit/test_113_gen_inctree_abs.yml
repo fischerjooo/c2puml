@@ -15,6 +15,9 @@ source_files:
         "main.c": {
           "file_path": "/absolute/path/main.c",
           "name": "main.c",
+          "include_relations": [
+            {"source_file": "main.c", "included_file": "utils.h", "depth": 1}
+          ],
           "includes": ["utils.h"],
           "macros": [],
           "enums": {},
@@ -50,14 +53,7 @@ source_files:
           ],
           "globals": []
         }
-      },
-      "include_relations": [
-        {
-          "source_file": "main.c",
-          "included_file": "utils.h",
-          "depth": 1
-        }
-      ]
+      }
     }
 
 ---
@@ -78,12 +74,12 @@ assertions:
   puml:
     syntax_valid: true
     files:
-      main.c.puml:
+      main.puml:
         contains_lines:
-          - "main.c"
-          - "utils.h"
+          - 'class "main" as MAIN <<source>>'
+          - 'class "utils" as HEADER_UTILS <<header>>'
           - "main("
           - "utility_function"
         regex_matches:
-          - pattern: 'main\.c.*utils\.h'
+          - pattern: 'MAIN --> HEADER_UTILS : <<include>>'
             description: 'Include relationship from main.c to utils.h should be present'

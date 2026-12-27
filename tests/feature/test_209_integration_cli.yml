@@ -54,6 +54,7 @@ config.json: |
   {
     "project_name": "integration_cli_project",
     "source_folders": ["."],
+    "render": {"roots": ["*.c", "*.h"]},
     "output_dir": "./output",
     "recursive_search": true,
     "include_depth": 2

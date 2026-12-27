@@ -1,6 +1,7 @@
 # Testing c2puml
 
-From the repository root, activate a Python 3.9+ virtual environment and run the complete suite.
+From the repository root, install the package in a Python 3.9+ virtual
+environment and run the complete suite.
 
 ```sh
 python -m pip install -e . pytest
@@ -8,21 +9,44 @@ python scripts/check_tests_mapping.py
 python -m pytest -q
 ```
 
-For repeat runs, use `bash scripts/run_all_tests.sh -q` or `scripts\run_all_tests.bat -q` on Windows. Both scripts check YAML mappings first, run pytest against this checkout and forward any pytest arguments.
+The mapping check compares the YAML files on disk with the cases collected
+by pytest. Each fixture must run once. For repeat runs,
+`bash scripts/run_all_tests.sh -q` or `scripts\run_all_tests.bat -q` on
+Windows performs both steps and forwards additional arguments to pytest.
 
 ## Focus a run
 
 ```sh
 python -m pytest tests/test_rendering.py
 python -m pytest tests/test_c_input.py -k callback
-python -m pytest tests/unit tests/feature
+python -m pytest tests/unit tests/feature -k 111_gen_exact
+python -m pytest tests/integration tests/example
 ```
 
-Pytest discovers standalone tests in `tests/test_*.py` and CLI scenarios in `unit`, `feature`, `integration` and `example`. The rendering tests compare both controller profiles with the complete PlantUML text in [golden](golden/), including whitespace and ordering.
+Standalone tests live in `tests/test_*.py`. Use `tmp_path` for files. The
+rendering tests compare both controller profiles with the complete PlantUML
+text in [golden](golden/), including whitespace and ordering.
 
-## Add a regression test
+## Add a CLI case
 
-- For a focused parser, configuration, transformation or rendering case, add a pytest function and use `tmp_path` for files. Standalone tests need no YAML.
-- For a CLI scenario, follow [test_101_gen_basic.py](unit/test_101_gen_basic.py) and [its fixture](unit/test_101_gen_basic.yml). Separate metadata, source files, configuration and assertions with `---`. The framework creates a fresh working directory for each run.
-- Reference each YAML scenario from one Python test module using its filename without `test_` or the extension. For example, `self.run_test("101_gen_basic_trunc")` selects `test_101_gen_basic_trunc.yml` in the same directory.
-- When changing diagram formatting intentionally, review the exact differences in the golden files before updating them.
+Add a `test_*.yml` or `test_*.yaml` file in `unit`, `feature` or `integration`.
+The [category runner](unit/test_scenarios.py) collects it automatically.
+Use [basic generation](unit/test_101_gen_basic.yml) for a minimal example.
+
+- Separate sections with `---`. The runner creates `source_files` under a
+  temporary `src/`, writes `config.json` beside it and directs output to a
+  private `output/`. The [example](example/test_901_basic_example.yml) uses
+  the checked-in project with the same output isolation.
+- Omit `test.steps` for a full run. To exercise a partial pipeline, specify
+  consecutive stages from `[parse, transform, generate]`. For a run starting
+  at `transform` or `generate`, supply `model.json` in `source_files`.
+- Include `assertions.execution.exit_code`. Test expected failures with
+  [a nonzero exit code and diagnostic](feature/test_204_errors_invalid_config.yml).
+- `assertions.model` checks the transformed model when the transform stage
+  runs. Use `model.files` and `puml.files` for checks scoped to a filename.
+  File paths in `assertions.files` are relative to the temporary workspace.
+  See [the validators](framework/validators.py) for supported checks.
+
+With the development dependencies installed, run
+`bash scripts/run_tests_with_coverage.sh reports` to combine coverage
+from pytest and the CLI subprocesses.

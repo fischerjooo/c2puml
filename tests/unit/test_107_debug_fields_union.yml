@@ -44,7 +44,7 @@ assertions:
     - global_union
     union_details:
       test_union_t_nested_union:
-        values: []
+        fields: [nested_float, nested_double]
     element_counts:
       unions: 2
       functions: 1

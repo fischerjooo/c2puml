@@ -128,10 +128,10 @@ bad
 @pytest.mark.parametrize(
     "line",
     [
-        "#if MODE & 1\n#endif",
+        "#if MODE &\n#endif",
         "#if defined()\n#endif",
         "#if TEST(1)\n#endif",
-        "#if V + 1\n#endif",
+        "#if V + )\n#endif",
         "#if 0",
         "#else",
         "#if 1\n#else\n#elif 1\n#endif",
@@ -143,3 +143,88 @@ def test_bad_active_directives_report_location(tmp_path, line):
     (tmp_path / "fault.c").write_text(line, encoding="utf-8")
     with pytest.raises(ConditionalError, match=r"fault\.c: line [1-9]"):
         Parser().parse_model([str(tmp_path)], config=Config(defines={}))
+
+
+def test_object_macros_are_substituted_before_arithmetic():
+    source = """\
+#define SUM 1 + 2
+#define GROUPED (SUM)
+#define ENABLE (1U << INDEX)
+#define EMPTY
+#if SUM * 3 == 7 && GROUPED * 3 == 9 && (FLAGS & ENABLE) EMPTY && !MISSING
+enabled
+#elif (FLAGS ^ ENABLE) == ENABLE
+disabled
+#else
+other
+#endif
+"""
+    assert selected(source, {"INDEX": 4, "FLAGS": "0x12u"})[-1] == "enabled"
+    assert selected(source, {"INDEX": 4, "FLAGS": 0})[-1] == "disabled"
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "1 + 2 * 3 == 7 && (1 << 2 + 1) == 8",
+        "(5 | 6 ^ 3 & 1) == 7 && (~0U >> 63) == 1",
+        "(-7 / 3 == -2) && (-7 % 3 == -1) && (7 % -3 == 1)",
+        "9223372036854775807LL / 3 == 3074457345618258602LL",
+        "0xFFFFFFFFFFFFFFFFULL + 1 == 0 && -1 > 0U",
+        "-1 >> 1U == -1 && (-1U >> 63) == 1",
+        "1 || 1 / 0",
+        "!(0 && 2 % 0)",
+        "(0 ? 1 / 0 : 1 ? 7 : (1 << 1000)) == 7",
+        "(1 ? -1 : 1U / 0) > 0",
+        "0 || 1 ? 0 ? 0 : 1 : 0",
+    ],
+)
+def test_integer_conditions_follow_c_rules(condition):
+    assert selected(f"#if {condition}\nyes\n#else\nno\n#endif", {}) == ["yes"]
+
+
+@pytest.mark.parametrize(
+    "condition,message",
+    [
+        ("1 / 0", "division by zero"),
+        ("1 % 0", "remainder by zero"),
+        ("1 << 64", "shift count"),
+        ("1 >> -1", "shift count"),
+        ("1 << 1000000000", "shift count"),
+        ("0x10000000000000000ULL", "exceeds 64 bits"),
+        ("08", "invalid integer"),
+        ("1 ? 1", "expected ':'"),
+        ("0 && (1 + )", "expected integer"),
+        ("MISSING(5)", "function-like macro"),
+        ("(" * 300 + "1" + ")" * 300, "nesting"),
+    ],
+)
+def test_invalid_build_expressions_identify_directive(condition, message):
+    with pytest.raises(ConditionalError, match=f"line 2: #if .*{message}"):
+        selected(f"\n#if {condition}\nyes\n#endif", {})
+
+
+def test_empty_macro_expansion_is_bounded():
+    macros = {"A0": ""}
+    for i in range(1, 26):
+        macros[f"A{i}"] = f"A{i - 1} A{i - 1}"
+    with pytest.raises(ConditionalError, match="expanded condition exceeds"):
+        selected("#if A25 1\nyes\n#endif", macros)
+
+
+def test_without_build_profile_preserve_alternatives_inside_header_guards():
+    source = """\
+#ifndef PROJECT_H
+#define PROJECT_H
+#if FEATURE
+first
+#else
+second
+#endif
+#endif
+#if 0
+hidden
+#endif
+"""
+    assert selected(source, None) == ["#define PROJECT_H", "first", "second"]
+    assert selected(source, {}) == ["#define PROJECT_H", "second"]
