@@ -1,0 +1,213 @@
+"""Public API, CLI overrides, and the shared output boundary."""
+
+import json
+import os
+from importlib.metadata import version
+from pathlib import Path
+
+import pytest
+
+from c2puml import Config, FileModel, ModelVerifier, Project, ProjectModel, __version__
+from c2puml.main import main
+from c2puml.outputs import safe_relative_path, validate_destinations, write_outputs
+
+
+def test_cli_and_python_versions_match_the_distribution(capsys):
+    assert __version__ == version("c2puml")
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == f"c2puml {__version__}\n"
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    (tmp_path / "source").mkdir()
+    (tmp_path / "source/valve.c").write_text(
+        "#if (VERSION & 4) && TRACE\nvoid trace(void) {}\n#else\nvoid run(void) {}\n#endif\n"
+    )
+    config = tmp_path / "config"
+    config.mkdir()
+    path = config / "layout.yaml"
+    path.write_text(
+        "source_folders: [../source]\n"
+        "output_dir: ../out\n"
+        "defines: {VERSION: 5}\n"
+        "render:\n"
+        "  variables: {label: release}\n"
+        "  header: 'title {{ variables.label }}'\n"
+        "  filename: 'modules/{{ stem }}.puml'\n"
+        "profiles:\n"
+        "  trace: {defines: {TRACE: true}}\n"
+        "  api: {render: {sections: [functions]}}\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    return path
+
+
+def test_reusable_python_project_and_stages(folder):
+    project = Project.load(folder, profile="trace", variables={"label": "diagnostics"})
+    result = project.run()
+    assert result.model.files["valve.c"].functions[0].name == "trace"
+    assert "title diagnostics" in result.diagrams["modules/valve.puml"]
+    assert project.run("check").diagrams == result.diagrams
+    assert not Path("out").exists()
+    for stage in ("parse", "transform", "generate"):
+        last = project.run(stage, write=True)
+    assert last.model == result.model
+    assert last.diagrams == result.diagrams
+    assert (
+        Path("out/modules/valve.puml").read_bytes()
+        == result.diagrams["modules/valve.puml"].encode()
+    )
+    assert Project.load(folder).run().model.files["valve.c"].functions[0].name == "run"
+
+
+def test_overrides_and_profile_discovery(folder, capsys):
+    assert main(["--list-profiles", str(folder)]) == 0
+    assert capsys.readouterr().out == "api\ntrace\n"
+    flags = ["-c", str(folder), "-DTRACE", "--var", "label=signal=A"]
+    assert main([*flags, "--stdout"]) == 0
+    preview = capsys.readouterr().out
+    assert "title signal=A" in preview and "trace()" in preview
+    assert not Path("out").exists()
+    assert main([*flags, "--diagrams-only"]) == 0
+    assert Path("out/modules/valve.puml").read_text() == preview
+    assert not list(Path("out").rglob("*.json"))
+    capsys.readouterr()
+    assert main([*flags, "-DVERSION=0", "--print-config"]) == 0
+    config = json.loads(capsys.readouterr().out)
+    assert config["defines"] == {"VERSION": "0", "TRACE": 1}
+    assert config["render"]["variables"] == {"label": "signal=A"}
+
+
+@pytest.mark.parametrize(
+    "args", [["-D", "=oops"], ["--define", "1bad"], ["--var", "missing"]]
+)
+def test_bad_override_fails_before_writing(folder, args):
+    assert main([str(folder), *args]) == 1
+    assert not Path("out").exists()
+
+
+def test_single_character_typedef_is_visible_in_a_header_graph(tmp_path):
+    (tmp_path / "api.h").write_text(
+        '#include "types.h"\ntypedef struct { T value; } Data;'
+    )
+    (tmp_path / "types.h").write_text("typedef unsigned int T;")
+    result = Project(
+        Config(source_folders=[str(tmp_path)], render={"roots": ["api.h"]})
+    ).run()
+    assert "TYPEDEF_DATA ..> TYPEDEF_T" in result.diagrams["api.puml"]
+    assert ModelVerifier().verify_model(result.model) == (True, [])
+
+
+def test_verifier_reports_unknown_edges_and_unbalanced_types():
+    from c2puml import Field, IncludeRelation
+
+    file = FileModel(
+        "app.c",
+        globals=[Field("name", "char *", '"["'), Field("bad", "int [4")],
+        include_relations=[IncludeRelation("app.c", "missing.h", 1)],
+    )
+    valid, issues = ModelVerifier().verify_model(
+        ProjectModel("demo", ".", {"app.c": file})
+    )
+    assert not valid and len(issues) == 2
+    assert "missing.h" in issues[0] and "bad" in issues[1]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "AUX.puml",
+        "aux.h.puml",
+        "CON/ok.puml",
+        "a//b.puml",
+        "../x.puml",
+        "/x.puml",
+        "folder./x.puml",
+        "C:/bad.puml",
+        "a\\escape.puml",
+        "a/../b.puml",
+    ],
+)
+def test_paths_are_portable(name):
+    with pytest.raises(ValueError, match="filename"):
+        safe_relative_path(name, ".puml")
+
+
+def test_output_conflicts_and_unrelated_files(tmp_path):
+    for names in (["x", "x/y"], ["x/y", "X"], ["a", "A"]):
+        with pytest.raises(ValueError):
+            validate_destinations(tmp_path, names, set())
+    path = tmp_path / "keep.puml"
+    path.write_bytes(b"same")
+    os.utime(path, (123456, 123456))
+    write_outputs(tmp_path, {"keep.puml": b"same"}, set())
+    assert path.stat().st_mtime == 123456
+
+
+def test_failed_replacement_rolls_back_old_and_new_files(tmp_path, monkeypatch):
+    first = tmp_path / "main.puml"
+    first.write_bytes(b"old")
+    original_replace = os.replace
+
+    def fail_on_last_file(source, dest):
+        if dest.name == "z.puml":
+            raise PermissionError("locked")
+        original_replace(source, dest)
+
+    monkeypatch.setattr(os, "replace", fail_on_last_file)
+    with pytest.raises(PermissionError, match="locked"):
+        write_outputs(
+            tmp_path,
+            {"main.puml": b"new", "new.puml": b"new", "z.puml": b"last"},
+            set(),
+        )
+    assert list(tmp_path.iterdir()) == [first]
+    assert first.read_bytes() == b"old"
+
+
+def test_check_rejects_file_in_output_path(folder, capsys):
+    Path("blocked").write_text("mine")
+    assert main(["check", "-c", str(folder), "-o", "blocked/subdir"]) == 1
+    assert "blocked" in capsys.readouterr().out
+    assert Path("blocked").read_text() == "mine"
+
+
+@pytest.mark.parametrize("source", ["source", Path("source")])
+def test_one_source_path_is_not_iterated(folder, source):
+    project = Project.load(sources=source, defines={"TRACE": True, "VERSION": 5})
+    assert list(project.run().diagrams) == ["valve.puml"]
+    assert project.config.source_folders == [str(Path("source").resolve())]
+
+
+def test_init_rejects_incompatible_mode_before_writing(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        main(["init", "--diagrams-only"])
+    assert exc.value.code == 2
+    assert not list(tmp_path.iterdir())
+
+
+def test_overrides_cannot_change_existing_profile_files(folder):
+    before = folder.read_bytes()
+    project = Project.load(
+        folder, profile="trace", template=folder.with_name("custom.j2")
+    )
+    project.config.render["variables"]["label"] = "local"
+    project.config.defines["VERSION"] = 0
+    assert folder.read_bytes() == before
+    untouched = Project.load(folder).config
+    assert untouched.defines == {"VERSION": 5}
+    assert untouched.render["variables"] == {"label": "release"}
+
+
+def test_project_rejects_ambiguous_stages(folder):
+    project = Project.load(folder)
+    with pytest.raises(ValueError, match="Unknown stage"):
+        project.run("go")
+    with pytest.raises(ValueError, match="read-only"):
+        project.run("check", write=True)
+    with pytest.raises(ValueError, match="diagrams_only"):
+        project.run("parse", diagrams_only=True)

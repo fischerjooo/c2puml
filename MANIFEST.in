@@ -1,0 +1,9 @@
+include main.py requirements-dev.txt
+recursive-include scripts *.py *.bat *.sh
+include docs/*.md tests/README.md
+recursive-include examples/controller *.yaml *.c *.h *.j2 *.svg
+recursive-include tests *.py *.yml *.yaml
+recursive-include tests/example/source *.c *.h
+include tests/example/config.json
+include tests/golden/*.puml
+prune examples/controller/output

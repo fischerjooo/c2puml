@@ -1,187 +1,175 @@
-<h1 align="center">c2puml - C to PlantUML Converter</h1>
-<p align="center">
-  <img src="docs/c2puml.jpg" alt="C 2 Puml" width="128"/>
-</p>
-A Python tool for converting C/C++ source code to PlantUML diagrams. Analyzes C/C++ projects and generates comprehensive PlantUML class diagrams showing structs, enums, unions, functions, global variables, macros, typedefs, and include relationships.
+# c2puml
 
-## Status
-[![00. Test](https://github.com/fischerjooo/c2puml/actions/workflows/00-test.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/00-test.yml)
-[![02. PlantUML to PNG](https://github.com/fischerjooo/c2puml/actions/workflows/02-puml-to-png.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/02-puml-to-png.yml)
-[![01. Test and Coverage](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml)
-[![03. Deploy Website](https://github.com/fischerjooo/c2puml/actions/workflows/03-deploy-website.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/03-deploy-website.yml)
+[![Tests](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml)
 
-## Reports
+Turn C source files and headers into PlantUML text. Generate a diagram for
+each implementation file, document a header API, or show dependencies across
+a project. Keep the same C sources and change the layout with a profile.
 
-- [📊 Combined Coverage Report](https://fischerjooo.github.io/c2puml/artifacts/coverage/htmlcov/index.html) - Comprehensive coverage report with summary and detailed per-file analysis
-- [📝 Test Summary](https://fischerjooo.github.io/c2puml/artifacts/test_reports/test_summary.html) - Test execution summary and statistics
-- [📊 Example Diagrams](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html) - Quick view of all generated PlantUML diagrams and PNG images
-- [📋 Example Source Code](https://github.com/fischerjooo/c2puml/tree/main/tests/example) - Browse the example C/C++ source files used for testing and demonstration
+## Install
 
-## Documentation
+Use Python 3.9 or newer. To try the 2026 API before its PyPI release,
+install the checkout with `python -m pip install .`. For a published version,
+run `python -m pip install --upgrade c2puml`. Check with `c2puml --version`.
+The examples below require the 2026 series.
 
-- [📖 Specification](https://github.com/fischerjooo/c2puml/blob/main/docs/specification.md) - Complete technical specification and architecture documentation
-- [🎨 PlantUML Template](https://github.com/fischerjooo/c2puml/blob/main/docs/puml_template.md) - PlantUML formatting template and diagram structure rules
-- [⚙️ Configuration Guide](https://github.com/fischerjooo/c2puml/blob/main/docs/configuration.md) - Detailed config.json reference and examples
+Pip installs the Tree-sitter runtime and C grammar. On platforms with binary
+wheels you can parse C without a compiler. To turn a `.puml` file into an
+image, run PlantUML locally, for example
+`plantuml -tsvg diagrams/*.puml`.
 
-## Releases
+## From Python
 
-- [📦 Download ZIP](https://github.com/fischerjooo/c2puml/archive/refs/heads/release.zip) - Download the latest release as ZIP archive
-- [📦 Download TAR.GZ](https://github.com/fischerjooo/c2puml/archive/refs/heads/release.tar.gz) - Download the latest release as TAR.GZ archive
+```python
+from c2puml import convert
 
-## Features
-
-- **C/C++ Parsing**: Comprehensive tokenization-based parsing with preprocessor handling and conditional compilation support
-- **Project Analysis**: Analyzes entire C/C++ projects with recursive directory scanning and configurable include depth processing
-- **PlantUML Generation**: Creates organized PlantUML diagrams with proper UML notation and relationship visualization
-- **Configuration System**: Flexible filtering and transformation capabilities with file-specific settings
-- **Enhanced UML Stereotypes**: Uses specific stereotypes for different typedef types (<<enumeration>>, <<struct>>, <<union>>, <<typedef>>)
-- **Smart Visibility Detection**: Automatically determines public/private visibility based on header file declarations
-
-## Installation
-
-### Option 1: Install as Python Package (Recommended)
-
-```bash
-git clone https://github.com/fischerjooo/c2puml.git
-cd c2puml
-python3 -m pip install -e .
+diagram = convert("int start(unsigned int rpm);", filename="motor.h")
+assert "+ int start(unsigned int rpm)" in diagram
+print(diagram)
 ```
 
-### Option 2: Use Standalone Script (No Installation Required)
+A header shows declarations and a source file shows implementations.
+For several files, use a project. This example reads and writes no files.
 
-If you prefer not to install the package, you can use the standalone script directly:
+```python
+from c2puml import Project
 
-```bash
-git clone https://github.com/fischerjooo/c2puml.git
-cd c2puml
-# No installation needed - just run the script directly
-python3 main.py --config tests/example/config.json
+project = Project.load(defines={"LOGGING": 1})
+result = project.render_sources({
+    "motor.h": "void start(void);",
+    "motor.c": '#include "motor.h"\\nvoid start(void) {}',
+})
+print(result.diagrams["motor.puml"])
 ```
 
-**Prerequisites for standalone usage:**
-- Python 3.7 or later
-- The complete c2puml source code (including the `src/` directory)
+To read a directory, call `Project.load(sources="src").run()`. Pass
+`write=True` to `run` to save the model and diagrams. Reuse a `Project`
+when rendering many inputs with the same inline templates. For just the
+raw declarations and type references, use the parser directly.
 
-## Quick Start
+```python
+from c2puml import Parser
 
-### Basic Usage
-
-#### Using Installed Package
-
-```bash
-# Full workflow: Parse → Transform → Generate diagrams
-c2puml --config tests/example/config.json
-
-# Using current directory configuration (merges all .json files)
-c2puml
-
-# Individual steps
-c2puml --config tests/example/config.json parse      # Step 1: Parse only
-c2puml --config tests/example/config.json transform  # Step 2: Transform only
-c2puml --config tests/example/config.json generate   # Step 3: Generate only
-
-# With verbose output for debugging
-c2puml --config tests/example/config.json --verbose
-
-# Alternative module syntax
-python3 -m c2puml.main --config tests/example/config.json
+model = Parser().parse_sources({"motor.h": "void start(void);"})
+assert model.files["motor.h"].functions[0].name == "start"
 ```
 
-#### Using Standalone Script (No Installation)
+The [Python guide](https://github.com/fischerjooo/c2puml/blob/main/docs/specification.md)
+covers working with individual stages and handling errors.
 
-```bash
-# Full workflow: Parse → Transform → Generate diagrams
-python3 main.py --config tests/example/config.json
+## From the command line
 
-# Using current directory configuration (merges all .json files)
-python3 main.py
+To make a header the root of a diagram, point `--root` at the file.
+Without a project configuration, c2puml searches its directory for includes.
 
-# Individual steps
-python3 main.py --config tests/example/config.json parse      # Step 1: Parse only
-python3 main.py --config tests/example/config.json transform  # Step 2: Transform only
-python3 main.py --config tests/example/config.json generate   # Step 3: Generate only
-
-# With verbose output for debugging
-python3 main.py --config tests/example/config.json --verbose
+```sh
+c2puml --root include/motor.h --stdout
 ```
 
-**Note**: Both methods provide identical functionality. Choose the one that best fits your workflow.
+For a project with several source directories, choose a header by name or
+quote a pattern to generate one diagram per matching file.
 
-
-### Generate PNG Images
-
-```bash
-# Linux/macOS
-./picgen.sh
-
-# Windows
-picgen.bat
+```sh
+c2puml -s src -s include --root motor.h --stdout
+c2puml -s src -s include --root '*.h' -o diagrams --diagrams-only
 ```
 
-The scripts automatically:
-- Download PlantUML.jar if needed
-- Install Graphviz (required for PNG generation)
-- Test the setup before conversion
-- Convert all .puml files to PNG images
+In Python, use `Project.load(sources=["src", "include"], roots="motor.h").run()`.
+Omit the root selection for one diagram per `.c` file. By default each
+diagram includes direct dependencies. Leave off `--diagrams-only` when
+writing diagrams to save both JSON models for later use. For a standalone
+file from a pipe, use `c2puml --stdin motor.h < include/motor.h`.
 
-**Note**: The script automatically handles Graphviz installation and testing to resolve the "Dot executable does not exist" error.
+On large source trees, c2puml automatically uses up to four workers.
+It checks file count and size so small projects and tiny files can stay
+in one process. Use `-j 1` to force serial parsing or `-j 8` to request
+up to eight workers. See
+[large projects](https://github.com/fischerjooo/c2puml/blob/main/docs/configuration.md#large-projects)
+for ways to limit work when generating a single diagram.
 
-## Configuration
+For a repeatable build, start in the project directory.
 
-Create a `config.json` to customize analysis and output. Minimal example:
-
-```json
-{
-  "project_name": "my_project",
-  "source_folders": ["./src"],
-  "output_dir": "./output"
-}
-```
-
-Run with a config file:
-
-```bash
-c2puml --config config.json
-# or (merges all .json files in the current directory)
+```sh
+c2puml init -s src -o diagrams
+c2puml --list-profiles
+c2puml --print-config
+c2puml check
 c2puml
 ```
 
-For full examples (file-specific include filters, include depth, formatting, and the transformation system), see the Configuration Guide: [docs/configuration.md](docs/configuration.md).
+`init` creates a new `c2puml.yaml` and refuses to overwrite an existing one.
+`check` renders in memory and checks the output paths. To give your team
+control of the exact signature format, try this configuration.
 
-## Generated Output
+```yaml
+source_folders: [src]
+render:
+  roots: ["*.h"]
+  filename: "api/{{ source_dir }}{{ stem }}.puml"
+  member_order: source
+  group_by_visibility: false
+  sections: [functions]
+  labels: {functions: Operations}
+  format:
+    parameter: "{{ item.name }}: {{ type_name }}"
+    function: "{{ visibility }} {{ item.name }}({{ parameters }}) : {{ return_type }}"
+```
 
-The tool creates PlantUML diagrams showing:
-- Source files with functions, structs, enums, unions
-- Header files with declarations
-- Include relationships between files
-- Typedef relationships with enhanced UML stereotypes
-- Color-coded elements (source, headers, typedefs)
-- Dynamic visibility detection (public/private based on header presence)
+A header declaration `void start(int speed);` becomes
+`+ start(speed: int) : void`. Use `c2puml generate` to try layout changes on
+a saved model. Rerun the whole pipeline when sources or build flags change.
 
-## Troubleshooting
+## Two views of one controller
 
-### Common Issues
+These diagrams come from the same
+[three files](https://github.com/fischerjooo/c2puml/tree/main/examples/controller/src).
+The [API profile](https://github.com/fischerjooo/c2puml/blob/main/examples/controller/c2puml.yaml)
+removes the `Pump_` prefix and formats the public operations.
+The [architecture template](https://github.com/fischerjooo/c2puml/blob/main/examples/controller/architecture.puml.j2)
+lists non-static functions on each component and connects includes.
 
-**"Command 'c2puml' not found"**
-- **Solution**: Install the package with `pip install -e .`
-- **Alternative**: Use the standalone script: `python3 main.py --config config.json`
+| Public API | Component dependencies |
+| --- | --- |
+| ![Pump operations, state and mode](https://raw.githubusercontent.com/fischerjooo/c2puml/main/examples/controller/pump-api.svg) | ![Components and functions using pump.h](https://raw.githubusercontent.com/fischerjooo/c2puml/main/examples/controller/system.svg) |
 
-**"Module 'c2puml' not found"**
-- **Solution**: Ensure you're in the project root directory and the `src/` folder exists
-- **Alternative**: Use the standalone script which handles path setup automatically
+From the repository root or the unpacked source distribution, run
 
-**"Permission denied" errors**
-- **Solution**: Use the standalone script which doesn't require installation: `python3 main.py`
+```sh
+c2puml -c examples/controller/c2puml.yaml --profile api --stdout
+c2puml -c examples/controller/c2puml.yaml --profile architecture --var group=Controls
+```
 
-**"Dot executable does not exist" (PlantUML PNG generation)**
-- **Solution**: Install Graphviz or use the provided scripts: `./scripts/picgen.sh` or `scripts/picgen.bat`
+- [Configuration and profiles](https://github.com/fischerjooo/c2puml/blob/main/docs/configuration.md) covers paths, selection rules, renaming and build conditions.
+- [Templates and formatting](https://github.com/fischerjooo/c2puml/blob/main/docs/puml_template.md) describes the variables available to each hook and the full diagram template.
+- [Example gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html) includes rendered diagrams and their PlantUML sources.
 
-### Getting Help
+## Scope and compatibility
 
-- **Quick Test**: Try the standalone script first: `python3 main.py --config tests/example/config.json`
-- **Development**: Use the debug script: `python scripts/debug.py`
-- **Examples**: Run the example workflow: `./scripts/run_example.sh` or `scripts/run_example.bat`
+The [C parser](https://github.com/fischerjooo/c2puml/blob/main/docs/specification.md#c-parser)
+walks the syntax tree of each file to extract declarations and static
+dependencies. It distinguishes functions returning pointers from pointers
+to functions and follows nested records. Function bodies add no local
+variables or runtime call edges to the diagram.
 
-## License
+Use `defines` to select preprocessor branches and `file_filters` to choose
+between files with the same basename. Full C++, general macro expansion and
+compiler include paths are outside the parser’s scope. For generated APIs,
+pass preprocessed C to `CParser.parse_source()` or `convert()`.
 
-MIT License
+Upgrading from 2025 requires Python 3.9 or later. YAML source and output
+paths resolve from the entry file. Legacy JSON and configuration directories
+keep working-directory paths. Regenerate saved models to retain declaration
+order. Use `defines: {}` for explicit branch selection without initial macros.
+
+## Development
+
+```sh
+python -m pip install -e . -r requirements-dev.txt
+python -m ruff check src tests scripts
+python -m pytest -q
+python scripts/benchmark.py
+```
+
+See the [test guide](https://github.com/fischerjooo/c2puml/blob/main/tests/README.md)
+and [GitHub Actions guide](https://github.com/fischerjooo/c2puml/blob/main/.github/workflows/README.md)
+for package verification, coverage, gallery generation and manual releases.

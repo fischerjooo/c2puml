@@ -1,0 +1,46 @@
+# Python build, local environments and test caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+.env
+.env.*
+.tox/
+.nox/
+.coverage
+.coverage.*
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+htmlcov/
+
+# Local CLI runs and reports
+/artifacts/
+/reports/
+/gallery/
+/site/
+output/
+/model.json
+/model_transformed.json
+*.puml
+!tests/golden/*.puml
+plantuml.jar
+*.o
+*.log
+
+# Local editor and temporary files
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+
+# Legacy test workspaces
+/tests/*/test-*/

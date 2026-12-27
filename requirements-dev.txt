@@ -1,0 +1,9 @@
+# Install together with the package using pip install -e . -r requirements-dev.txt
+pytest>=7
+pytest-html>=4
+coverage>=7
+ruff==0.17.8
+build>=1
+twine>=5
+mypy==2.5.0; python_version >= "3.12"
+types-PyYAML; python_version >= "3.12"

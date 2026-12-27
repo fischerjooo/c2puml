@@ -1,0 +1,135 @@
+"""Translation-unit recovery, declaration scope and large repeat groups."""
+
+from c2puml import CParser, convert
+
+
+def test_bad_prototype_does_not_hide_the_rest_of_a_header():
+    source = "int before; void broken(, union ,); int after(void);"
+    model = CParser().parse_source(source, "bad.h")
+    assert [g.name for g in model.globals] == ["before"]
+    assert model.functions[-1].name == "after"
+    assert "after()" in convert(source, filename="bad.h")
+
+
+def test_qualified_parameter_types_cannot_be_grouped_names():
+    source = """
+        int visit(int (const External), int (External const),
+                  int (const External[4]), int (/* grouped */ count));
+    """
+    (fn,) = CParser().parse_source(source).functions
+    assert [(p.name, p.type) for p in fn.parameters] == [
+        ("unnamed", "int ( const External )"),
+        ("unnamed", "int ( External const )"),
+        ("unnamed", "int ( const External[4])"),
+        ("count", "int"),
+    ]
+
+
+def test_old_style_definition_resolves_declarations_in_signature_order():
+    source = """
+        int consume(data, start, end, notify)
+            void (*notify)(int status);
+            unsigned start, end;
+            const char *data;
+        {
+            int local = data[start] + data[end];
+            notify(local);
+            return local;
+        }
+        int next;
+    """
+    model = CParser().parse_source(source)
+    (fn,) = model.functions
+    assert [(p.name, p.type) for p in fn.parameters] == [
+        ("data", "const char *"),
+        ("start", "unsigned"),
+        ("end", "unsigned"),
+        ("notify", "void ( * notify ) ( int status )"),
+    ]
+    assert [g.name for g in model.globals] == ["next"]
+    assert "consume(const char * data, unsigned start, unsigned end" in convert(source)
+
+
+def test_deep_linkage_scopes_keep_order_without_recursion():
+    source = 'extern "C" {' * 650 + "int inside;" + "}" * 650
+    model = CParser().parse_source("int before;" + source + "int after;")
+    assert [g.name for g in model.globals] == ["before", "inside", "after"]
+
+
+def test_anonymous_suffixes_skip_reserved_tags_across_large_groups():
+    source = "".join(f"enum {{ E{i} }};\n" for i in range(1200))
+    model = CParser().parse_source(source + "enum __anonymous_enum_3__ { RESERVED };")
+    assert len(model.enums) == 1201
+    assert model.enums["__anonymous_enum_3__"].values[0].name == "RESERVED"
+    assert model.enums["__anonymous_enum_4__"].values[0].name == "E2"
+    assert model.enums["__anonymous_enum_1201__"].values[0].name == "E1199"
+
+
+def test_reparsed_typedef_statement_uses_original_macro_offsets():
+    source = """
+        typedef int T;
+        VAR(int, CODE) a;
+        T (*first)(_Atomic(char));
+        T (*second)(_Atomic(long));
+        VAR(int, CODE) b;
+    """
+    model = CParser().parse_source(source)
+    assert [(item.name, item.type) for item in model.globals] == [
+        ("a", "VAR(int, CODE)"),
+        ("first", "T ( * ) ( _Atomic(char) )"),
+        ("second", "T ( * ) ( _Atomic(long) )"),
+        ("b", "VAR(int, CODE)"),
+    ]
+
+
+def test_repeated_signatures_never_share_fields_or_cross_typedef_changes():
+    model = CParser().parse_source("""
+        void read(int ((value)));
+        void write(int ((value)));
+        typedef long value;
+        void typed(int ((value)));
+        void sign(int (*cb)(char));
+        void verify(int (*cb)(char));
+    """)
+    read, write, typed, sign, verify = model.functions
+    assert read.parameters == write.parameters and read.parameters[0].name == "value"
+    read.parameters[0].name = "changed"
+    assert write.parameters[0].name == "value"
+    assert typed.parameters[0].name == "unnamed"
+    assert sign.parameters == verify.parameters
+    assert sign.parameters[0] is not verify.parameters[0]
+
+
+def test_similar_parameters_keep_extension_spellings_and_record_owners():
+    parser = CParser()
+    plain = parser.parse_source("""
+        void f(struct { int data; } *ctx);
+        void g(struct { int data; } *ctx);
+    """)
+    assert set(plain.structs) == {"f_ctx", "g_ctx"}
+    extended = parser.parse_source("""
+        void f(VAR(int, FAST) x);
+        void g(VAR(int, SLOW) x);
+    """)
+    assert [f.parameters[0].type for f in extended.functions] == [
+        "VAR(int, FAST)",
+        "VAR(int, SLOW)",
+    ]
+
+
+def test_repeated_definition_signatures_do_not_mask_old_style_declarations():
+    source = """
+        int prototype(/* arg */ value);
+        int legacy(/* arg */ value) unsigned value; {return value;}
+        int wide(/* arg */ value) long value; {return value;}
+        int get(unsigned value) {return value;}
+        int next(unsigned value) {return value + 1;}
+    """
+    prototype, legacy, wide, get, following = CParser().parse_source(source).functions
+    assert prototype.parameters[0].name == "unnamed"
+    assert prototype.parameters[0].type == "value"
+    assert legacy.parameters[0].name == wide.parameters[0].name == "value"
+    assert legacy.parameters[0].type == "unsigned"
+    assert wide.parameters[0].type == "long"
+    assert get.parameters == following.parameters
+    assert get.parameters[0] is not following.parameters[0]

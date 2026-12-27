@@ -1,0 +1,51 @@
+project_name: Pump controller
+source_folders: [src]
+output_dir: output/detail
+render:
+  header: |
+    title {{ project_name | puml_quote }} / {{ relative_path | puml_quote }}
+    hide circle
+    skinparam shadowing false
+    skinparam roundcorner 12
+    skinparam classAttributeIconSize 0
+    skinparam defaultFontColor #17324D
+    skinparam classBorderColor #49647B
+    skinparam arrowColor #49647B
+    skinparam ranksep 24
+  colors:
+    source: "#E4EFFF"
+    header: "#D6F5E9"
+    struct: "#E4EFFF"
+    enum: "#FFF1D8"
+
+profiles:
+  api:
+    output_dir: output/api
+    transformations:
+      keep:
+        functions: ['^Pump_']
+      rename:
+        functions: {'^Pump_': ''}
+    render:
+      roots: ["*.h"]
+      filename: "{{ stem }}-api.puml"
+      sections: [functions]
+      labels: {functions: Public operations}
+      indent: "  "
+      relationships: [declares, uses]
+      format:
+        parameter: "{{ item.name }}: {{ item.type }}"
+        function: "{{ visibility }} {{ item.name }}({{ parameters }}) : {{ return_type }}"
+        field: "+ {{ item.name }} : {{ item.type }}"
+        relationship: "{{ edge.source }} {{ edge.arrow }} {{ edge.target }} : {{ edge.kind }}"
+
+  architecture:
+    output_dir: output/architecture
+    render:
+      scope: project
+      template: architecture.puml.j2
+      filename: system.puml
+      kinds: [source, header]
+      relationships: [include]
+      variables:
+        group: Firmware

@@ -1,23 +1,22 @@
-"""
-c2puml - Convert C/C++ code to PlantUML diagrams
+"""Public Python interface for converting C declarations to PlantUML."""
 
-A Python tool that analyzes C/C++ source code and generates PlantUML class diagrams
-with advanced filtering and transformation capabilities.
-"""
+import sys
 
-__version__ = "2025.9.14.2"
-__author__ = "C2PUML Team"
-
-# Import from main for CLI entry point
+from . import core
+from .config import Config, ConfigError
+from .core import (
+    CParser,
+    Generator,
+    ModelVerifier,
+    Parser,
+    PreprocessorManager,
+    Transformer,
+)
 from .main import main
-
-# Import configuration
-from .config import Config
-
-# Import data models
 from .models import (
     Alias,
     Enum,
+    EnumValue,
     Field,
     FileModel,
     Function,
@@ -26,35 +25,21 @@ from .models import (
     Struct,
     Union,
 )
+from .project import Project, Result, convert
 
-# Import core processing modules
-from .core.parser import CParser, Parser
-from .core.transformer import Transformer
-from .core.generator import Generator
-from .core.preprocessor import PreprocessorManager
-from .core.verifier import ModelVerifier
+__version__ = "2026.0.0"
+__author__ = "C2PUML Team"
 
-# Create module aliases for backward compatibility with existing imports
-from . import core
-# Make c2puml.parser available (points to core.parser)
-import sys
-parser = core.parser
-sys.modules[__name__ + '.parser'] = parser
-# Make c2puml.generator available (points to core.generator) 
-generator = core.generator
-sys.modules[__name__ + '.generator'] = generator
-# Make c2puml.transformer available (points to core.transformer)
-transformer = core.transformer  
-sys.modules[__name__ + '.transformer'] = transformer
-# Make c2puml.parser_tokenizer available (points to core.parser_tokenizer)
-parser_tokenizer = core.parser_tokenizer
-sys.modules[__name__ + '.parser_tokenizer'] = parser_tokenizer
-# Make c2puml.verifier available (points to core.verifier)
-verifier = core.verifier
-sys.modules[__name__ + '.verifier'] = verifier
+# Preserve imports such as "from c2puml.parser import Parser".
+for _module in ("parser", "generator", "transformer", "parser_tokenizer", "verifier"):
+    globals()[_module] = sys.modules[f"{__name__}.{_module}"] = getattr(core, _module)
 
 __all__ = [
     "main",
+    "convert",
+    "ConfigError",
+    "Project",
+    "Result",
     "Config",
     "Parser",
     "CParser",
@@ -66,9 +51,10 @@ __all__ = [
     "FileModel",
     "Struct",
     "Enum",
+    "EnumValue",
     "Union",
-    "Function",
     "Field",
+    "Function",
     "IncludeRelation",
     "Alias",
 ]
