@@ -9,7 +9,7 @@ delegate to a single source of truth, reducing duplication and divergence.
 from __future__ import annotations
 
 import re
-from typing import List, Optional
+from typing import Optional
 
 
 def clean_type_string(type_str: str) -> str:
@@ -113,7 +113,7 @@ def join_type_with_dims(base_type: str, dims: list[str]) -> str:
 
 def normalize_dim_value(dim: str) -> str:
     """Normalize numeric dimension tokens like 5U/6UL to plain digits; keep expressions as-is."""
-    m = re.match(r"\s*(\d+)", dim)
+    m = re.fullmatch(r"\s*(\d+)\s*[uUlL]*\s*", dim)
     return m.group(1) if m else dim
 
 

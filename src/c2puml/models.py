@@ -15,6 +15,7 @@ class Field:
     name: str
     type: str
     value: Optional[str] = None
+    bit_width: Optional[str] = None
 
     def __repr__(self):
         if self.value is not None:
@@ -173,6 +174,77 @@ class Alias:
             raise ValueError("Original type must be a non-empty string")
 
 
+def _object(value, path):
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} must be an object")
+    return value
+
+
+def _items(values, model, path):
+    """Decode a model array and report the exact entry that failed."""
+    if not isinstance(values, (list, tuple, set)):
+        raise ValueError(f"{path} must be an array")
+    result = []
+    for index, value in enumerate(values):
+        location = f"{path}[{index}]"
+        if isinstance(value, model):
+            result.append(value)
+            continue
+        if model is str:
+            raise ValueError(f"{location} must be a string")
+        if model is EnumValue and isinstance(value, str):
+            value = {"name": value}
+        fields = _object(value, location)
+        if model is Function:
+            parameters = _items(
+                fields.get("parameters", []), Field, f"{location}.parameters"
+            )
+            fields = dict(fields, parameters=parameters)
+        try:
+            result.append(model(**fields))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{location}: {exc}") from exc
+    return result
+
+
+def _named_types(values, model, path):
+    result = {}
+    for name, value in _object(values, path).items():
+        location = f"{path}[{name!r}]"
+        if isinstance(value, model):
+            result[name] = value
+            continue
+        if model is Alias and isinstance(value, str):
+            value = {"original_type": value}
+        entry = _object(value, location)
+        fields = {"name": entry.get("name", name)}
+        if model is Alias:
+            fields["original_type"] = entry.get("original_type", "")
+        else:
+            fields["tag_name"] = entry.get("tag_name", "")
+            if not isinstance(fields["tag_name"], str):
+                raise ValueError(f"{location}.tag_name must be a string")
+        if model is Enum:
+            fields["values"] = _items(
+                entry.get("values", []), EnumValue, f"{location}.values"
+            )
+        else:
+            fields["uses"] = _items(entry.get("uses", []), str, f"{location}.uses")
+        if model in (Struct, Union):
+            fields["fields"] = _items(
+                entry.get("fields", []), Field, f"{location}.fields"
+            )
+        if model is Struct:
+            fields["methods"] = _items(
+                entry.get("methods", []), Function, f"{location}.methods"
+            )
+        try:
+            result[name] = model(**fields)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{location}: {exc}") from exc
+    return result
+
+
 @dataclass
 class FileModel:
     """Represents a parsed C/C++ file"""
@@ -191,6 +263,9 @@ class FileModel:
     include_relations: List[IncludeRelation] = field(default_factory=list)
     anonymous_relationships: Dict[str, List[str]] = field(default_factory=dict)  # parent -> [child1, child2, ...]
     placeholder_headers: Set[str] = field(default_factory=set)  # Headers shown as empty (placeholders) in diagrams
+    include_relations_resolved: bool = False
+    relative_path: str = ""
+
     def __post_init__(self):
         """Extract filename from file_path if not provided"""
         if not self.name:
@@ -208,7 +283,7 @@ class FileModel:
         data["placeholder_headers"] = sorted(list(self.placeholder_headers))
         # Convert include_relations to list of dicts and sort for consistency
         data["include_relations"] = sorted(
-            [asdict(rel) for rel in self.include_relations],
+            data["include_relations"],
             key=lambda x: (x["source_file"], x["included_file"]),
         )
         # Sort all dictionary fields for consistent ordering
@@ -219,12 +294,9 @@ class FileModel:
         data["macros"] = sorted(data["macros"])
         # Sort anonymous relationships for consistent ordering
         data["anonymous_relationships"] = {k: sorted(v) for k, v in sorted(data["anonymous_relationships"].items())}
-        # Sort functions and globals by name (they are already objects, not dicts)
-        data["functions"] = sorted(self.functions, key=lambda x: x.name)
-        data["globals"] = sorted(self.globals, key=lambda x: x.name)
-        # Convert functions and globals to dicts after sorting
-        data["functions"] = [asdict(f) for f in data["functions"]]
-        data["globals"] = [asdict(g) for g in data["globals"]]
+        # asdict() already converted the nested functions, parameters and globals.
+        for key in ("functions", "globals"):
+            data[key].sort(key=lambda item: item["name"])
 
         # Sort "uses" arrays in structs, unions, and aliases for consistent ordering
         for struct_data in data["structs"].values():
@@ -242,113 +314,38 @@ class FileModel:
 
     @classmethod
     def from_dict(cls, data: dict) -> "FileModel":
-        """Create from dictionary"""
-        # Convert list back to set
-        includes = set(data.get("includes", []))
-
-        # Convert globals back to Field objects
-        globals_data = data.get("globals", [])
-        globals = [Field(**g) if isinstance(g, dict) else g for g in globals_data]
-
-        # Convert functions back to Function objects
-        functions_data = data.get("functions", [])
-        functions = [
-            Function(**f) if isinstance(f, dict) else f for f in functions_data
-        ]
-
-        # Convert structs back to Struct objects
-        structs_data = data.get("structs", {})
-        structs = {}
-        for name, struct_data in structs_data.items():
-            if isinstance(struct_data, dict):
-                fields = [
-                    Field(**field) if isinstance(field, dict) else field
-                    for field in struct_data.get("fields", [])
-                ]
-                methods = [
-                    Function(**method) if isinstance(method, dict) else method
-                    for method in struct_data.get("methods", [])
-                ]
-                structs[name] = Struct(
-                    name=struct_data.get("name", name),
-                    fields=fields,
-                    methods=methods,
-                    tag_name=struct_data.get("tag_name", ""),
-                    uses=struct_data.get("uses", []),
-                )
-            else:
-                structs[name] = struct_data
-
-        # Convert enums back to Enum objects
-        enums_data = data.get("enums", {})
-        enums = {}
-        for name, enum_data in enums_data.items():
-            if isinstance(enum_data, dict):
-                values = [
-                    EnumValue(**val) if isinstance(val, dict) else EnumValue(val)
-                    for val in enum_data.get("values", [])
-                ]
-                enums[name] = Enum(name=enum_data.get("name", name), values=values)
-            else:
-                enums[name] = enum_data
-
-        # Tag names are now stored in struct/enum/union objects
-
-        # Convert include_relations back to IncludeRelation objects
-        include_relations_data = data.get("include_relations", [])
-        include_relations = [
-            IncludeRelation(**rel) if isinstance(rel, dict) else rel
-            for rel in include_relations_data
-        ]
-
-        # Convert unions back to Union objects
-        unions_data = data.get("unions", {})
-        unions = {}
-        for name, union_data in unions_data.items():
-            if isinstance(union_data, dict):
-                fields = [
-                    Field(**field) if isinstance(field, dict) else field
-                    for field in union_data.get("fields", [])
-                ]
-                unions[name] = Union(
-                    name=union_data.get("name", name),
-                    fields=fields,
-                    tag_name=union_data.get("tag_name", ""),
-                    uses=union_data.get("uses", []),
-                )
-            else:
-                unions[name] = union_data
-
-        # Convert aliases back to Alias objects
-        aliases_data = data.get("aliases", {})
-        aliases = {}
-        for name, alias_data in aliases_data.items():
-            if isinstance(alias_data, dict):
-                aliases[name] = Alias(
-                    name=alias_data.get("name", name),
-                    original_type=alias_data.get("original_type", ""),
-                    uses=alias_data.get("uses", []),
-                )
-            else:
-                # Handle legacy format where aliases was Dict[str, str]
-                aliases[name] = Alias(name=name, original_type=alias_data, uses=[])
-
-        # Create new data dict with converted objects
-        new_data = data.copy()
-        new_data["includes"] = includes
-        new_data["globals"] = globals
-        new_data["functions"] = functions
-        new_data["structs"] = structs
-        new_data["enums"] = enums
-        new_data["unions"] = unions
-        new_data["aliases"] = aliases
-        new_data["include_relations"] = include_relations
-        # Load placeholder headers (if present)
-        new_data["placeholder_headers"] = set(data.get("placeholder_headers", []))
-
-        return cls(**new_data)
-
-
+        """Decode a file, accepting legacy macro maps and short type names."""
+        result = _object(data, "file").copy()
+        for key in ("file_path", "name", "relative_path"):
+            if not isinstance(data.get(key, ""), str):
+                raise ValueError(f"{key} must be a string")
+        if not data.get("file_path"):
+            raise ValueError("file_path must be a non-empty string")
+        for key in ("includes", "placeholder_headers"):
+            result[key] = set(_items(data.get(key, []), str, key))
+        macros = data.get("macros", [])
+        if isinstance(macros, dict):
+            macros = list(macros)
+        result["macros"] = _items(macros, str, "macros")
+        for key, model in (
+            ("globals", Field),
+            ("functions", Function),
+            ("include_relations", IncludeRelation),
+        ):
+            result[key] = _items(data.get(key, []), model, key)
+        for key, model in (
+            ("structs", Struct),
+            ("enums", Enum),
+            ("unions", Union),
+            ("aliases", Alias),
+        ):
+            result[key] = _named_types(data.get(key, {}), model, key)
+        key = "anonymous_relationships"
+        result[key] = {
+            name: _items(children, str, f"{key}[{name!r}]")
+            for name, children in _object(data.get(key, {}), key).items()
+        }
+        return cls(**result)
 
 
 @dataclass
@@ -386,10 +383,13 @@ class ProjectModel:
     @classmethod
     def from_dict(cls, data: dict) -> "ProjectModel":
         """Create from dictionary"""
-        files = {
-            path: FileModel.from_dict(file_data)
-            for path, file_data in data.get("files", {}).items()
-        }
+        _object(data, "model")
+        files = {}
+        for path, file_data in _object(data.get("files", {}), "files").items():
+            try:
+                files[path] = FileModel.from_dict(file_data)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"files[{path!r}].{exc}") from exc
 
         return cls(
             project_name=data.get("project_name", "Unknown"),
@@ -429,7 +429,7 @@ class ProjectModel:
                         struct_field.type, available_types
                     )
                     filtered_uses.extend(field_uses)
-                struct.uses = list(set(filtered_uses))
+                struct.uses = sorted(set(filtered_uses))
 
             # Update union uses
             for union in file_model.unions.values():
@@ -439,7 +439,7 @@ class ProjectModel:
                         union_field.type, available_types
                     )
                     filtered_uses.extend(field_uses)
-                union.uses = list(set(filtered_uses))
+                union.uses = sorted(set(filtered_uses))
 
             # Update alias uses
             for alias in file_model.aliases.values():
@@ -507,4 +507,4 @@ class ProjectModel:
                     if part in available_types:
                         types.append(part)
 
-        return list(set(types))  # Remove duplicates
+        return sorted(set(types))

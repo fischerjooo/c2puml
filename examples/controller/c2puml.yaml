@@ -1,0 +1,42 @@
+project_name: Pump controller
+source_folders: [src]
+output_dir: output/detail
+render:
+  header: |
+    title {{ project_name }} / {{ stem }}
+    hide circle
+  colors:
+    source: "#E2F2FF"
+    header: "#E1F7EE"
+
+profiles:
+  api:
+    output_dir: output/api
+    transformations:
+      keep:
+        functions: ['^Pump_']
+      rename:
+        functions: {'^Pump_': ''}
+    render:
+      roots: ["*.h"]
+      filename: "{{ stem }}-api.puml"
+      sections: [functions]
+      labels: {functions: Public operations}
+      indent: "  "
+      relationships: [uses]
+      format:
+        parameter: "{{ item.name }}: {{ item.type }}"
+        function: "{{ visibility }} {{ item.name }}({{ parameters }}) : {{ return_type }}"
+        field: "+ {{ item.name }} : {{ item.type }}"
+        relationship: "{{ edge.source }} --> {{ edge.target }} : uses"
+
+  architecture:
+    output_dir: output/architecture
+    render:
+      scope: project
+      template: architecture.puml.j2
+      filename: system.puml
+      kinds: [source, header]
+      relationships: [include]
+      variables:
+        group: Firmware

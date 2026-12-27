@@ -10,7 +10,8 @@ import os
 import yaml
 import tempfile
 import json
-from typing import Dict, Tuple, Optional
+from pathlib import Path
+from typing import Dict, Tuple
 
 
 class TestDataLoader:
@@ -22,8 +23,8 @@ class TestDataLoader:
     """
     
     def __init__(self):
-        """Initialize the test data loader"""
-        pass
+        """Keep generated files private to this loader and out of the source tree."""
+        self.workspace = tempfile.TemporaryDirectory(prefix="c2puml-")
     
     def load_test_data(self, test_id: str) -> Dict:
         """
@@ -45,7 +46,7 @@ class TestDataLoader:
         for category in test_categories:
             yaml_file = f"tests/{category}/test_{test_id}.yml"
             if os.path.exists(yaml_file):
-                with open(yaml_file, 'r') as f:
+                with open(yaml_file, encoding='utf-8') as f:
                     # Load all YAML documents
                     documents = list(yaml.safe_load_all(f))
                 
@@ -61,10 +62,10 @@ class TestDataLoader:
         try:
             test_num = int(test_id)
             category = self._get_test_category(test_id)
-            yaml_file = f"tests/{category}/test-{test_id:03d}.yml"
+            yaml_file = f"tests/{category}/test-{test_num:03d}.yml"
             
             if os.path.exists(yaml_file):
-                with open(yaml_file, 'r') as f:
+                with open(yaml_file, encoding='utf-8') as f:
                     # Load all YAML documents
                     documents = list(yaml.safe_load_all(f))
                 
@@ -131,43 +132,13 @@ class TestDataLoader:
         Returns:
             Tuple of (source_dir_path, config_file_path)
         """
-        # Find the test category from YAML metadata first; fallback to numeric mapping
-        yaml_category = None
-        try:
-            meta = test_data.get("test", {}) or {}
-            yaml_category = str(meta.get("category", "")).strip().lower() or None
-        except Exception:
-            yaml_category = None
+        # Validators infer the fixture ID from this directory name, so put
+        # the random suffix one level above it. Repeat runs get fresh outputs.
+        if os.path.basename(test_id) != test_id:
+            raise ValueError(f"Expected a fixture ID, got {test_id!r}")
+        run_dir = tempfile.mkdtemp(dir=self.workspace.name)
+        test_dir = os.path.join(run_dir, f"test-{test_id}")
 
-        resolved_category = None
-        if yaml_category in {"unit", "feature", "integration", "example"}:
-            resolved_category = yaml_category
-        else:
-            # Fallback using numeric ID mapping when possible
-            try:
-                resolved_category = self._get_test_category(test_id)
-            except Exception:
-                resolved_category = None
-
-        if not resolved_category:
-            # As a last resort, choose the first available test category directory
-            for cat in ["unit", "feature", "integration", "example"]:
-                if os.path.exists(f"tests/{cat}"):
-                    resolved_category = cat
-                    break
-
-        if not resolved_category:
-            raise ValueError(f"Could not resolve test category for test ID: {test_id}")
-
-        # Create test-specific folder under the resolved category
-        test_dir = os.path.join(f"tests/{resolved_category}", f"test-{test_id}")
-        
-        # Test folder should already be cleaned up by setUp() method
-        # Just ensure it exists
-        
-        # Create test-specific folder structure
-        os.makedirs(test_dir, exist_ok=True)
-        
         # Create input and output subfolders
         input_dir = os.path.join(test_dir, "input")
         output_dir = os.path.join(test_dir, "output")
@@ -288,7 +259,9 @@ class TestDataLoader:
             if filename == "config.json":
                 continue  # Skip config.json as it's handled separately
             
-            file_path = os.path.join(source_dir, filename)
+            file_path = (Path(source_dir) / filename).resolve()
+            if not file_path.is_relative_to(Path(source_dir).resolve()):
+                raise ValueError(f"Fixture file must stay under src: {filename!r}")
             
             # Ensure directory exists for nested files
             os.makedirs(os.path.dirname(file_path), exist_ok=True)

@@ -1,190 +1,211 @@
-# Configuration Guide
+# Configuration and CLI
 
-This guide explains how to configure c2puml via `config.json`. It covers every parameter with defaults, types, behavior, and examples, with extra detail for transformer configuration.
+For a first diagram, run `c2puml -s src -o diagrams` in the project directory.
+For repeatable runs, create a configuration and preview it before writing output.
 
-## Quick Start
-
-Minimal example:
-```json
-{
-  "project_name": "my_project",
-  "source_folders": ["./src"],
-  "output_dir": "./output"
-}
+```sh
+c2puml init -s src -o diagrams
+c2puml --print-config
+c2puml check --profile api
+c2puml --profile api
 ```
 
-Run:
-```bash
-c2puml --config config.json
+`init` creates `c2puml.yaml` with a default view and an `api` profile. Add
+`--template layout.puml.j2` to create and link an editable layout. Both paths
+must be new. Use `-c project.json` to create JSON instead.
+
+## Choose a command
+
+| Command | Inputs and results |
+| --- | --- |
+| `c2puml` | Parse C, apply transformations and write both JSON models and the diagrams. |
+| `c2puml check` | Run the pipeline in memory and list the planned diagrams. Report all missing source directories and fail if no diagrams match. |
+| `c2puml parse` | Write the raw model, by default `model.json`. |
+| `c2puml transform` | Read the raw model and write `model_transformed.json`. |
+| `c2puml generate` | Render the most recently modified model in the output directory. The transformed model wins a tie. |
+
+Use `--print-config` to inspect merged settings as JSON before the template
+file exists. Use `--stdout` on a full run or `generate` to preview exactly one
+diagram without writing files. Set `render.roots` to one file or use
+`render.scope: project` to combine roots. Add `-v` for detailed logs.
+
+When iterating on a layout, reuse the saved model with `generate`. After
+changing transformations, include settings or diagram roots, run `transform`
+and then `generate`. After changing sources, file filters or build definitions,
+run the full pipeline. Keep the same profile and output directory across stages.
+
+## Configuration files and paths
+
+Pass a file or directory with `-c`. Without it, the CLI looks in the working
+directory for `c2puml.yaml`, `c2puml.yml`, `c2puml.json` and `config.json`, in
+that order. A positional path such as `c2puml project.yaml check` also works.
+
+| Relative path | Resolved from |
+| --- | --- |
+| `-s`, `-o`, `--template` and `-c` | Working directory, including during `init` |
+| `source_folders` and `output_dir` in a YAML entry file | Directory containing the entry file |
+| `source_folders` and `output_dir` in JSON or a directory of fragments | Working directory |
+| `render.template` | Directory containing the entry file, or the selected fragment directory |
+| Each `extends` entry | Directory containing the file that declares it |
+
+The entry file determines how inherited source, output and template paths
+resolve. Repeating `-s` replaces `source_folders` with all the specified
+directories. `-o` overrides `output_dir` (default `./output`). `--template`
+overrides both `render.template` and `render.inline` for that run.
+
+Set `model_output_path` and `model_transformed_output_path` to two distinct
+`.json` filenames inside `output_dir`. Use filenames without directory
+components. Give each profile its own output directory to keep its models
+and diagrams together.
+
+## Share settings and select a profile
+
+Save shared settings in `base.yaml` alongside the project configuration.
+
+```yaml
+source_folders: [src, include]
+output_dir: diagrams/detail
+include_depth: 2
+render:
+  sections: [macros, globals, functions]
 ```
 
-## Examples
+In `c2puml.yaml`, inherit the base and add a view for header declarations.
 
-### Full configuration example
-```json
-{
-  "project_name": "Example",
-  "source_folders": ["tests/example/source"],
-  "output_dir": "./output",
-  "model_output_path": "model.json",
-  "recursive_search": true,
-  "include_depth": 2,
-  "include_filter_local_only": false,
-  "always_show_includes": true,
-  "convert_empty_class_to_artifact": false,
-  "max_function_signature_chars": 0,
-  "hide_macro_values": false,
-  "file_filters": {
-    "include": [".*\\.(c|h)$"],
-    "exclude": [".*test.*"]
-  },
-  "file_specific": {
-    "main.c": {
-      "include_filter": ["^stdio\\.h$", "^stdlib\\.h$", "^string\\.h$"],
-      "include_depth": 3
-    }
-  },
-  "transformations_01_rename": {
-    "file_selection": [".*main\\.c$"],
-    "rename": {
-      "typedef": {"^old_config_t$": "config_t"},
-      "functions": {"^calculate$": "compute"},
-      "files": {"^old_impl\\.c$": "new_impl\\.c"}
-    }
-  },
-  "transformations_02_cleanup": {
-    "file_selection": [],
-    "remove": {
-      "typedef": ["^obsolete_.*"],
-      "functions": ["^debug_.*"],
-      "macros": ["^DEBUG_.*"],
-      "includes": ["^old_header\\.h$"]
-    }
-  }
-}
+```yaml
+extends: base.yaml
+project_name: Pump controller
+profiles:
+  api:
+    output_dir: diagrams/api
+    include_depth: 0
+    render:
+      roots: ["*.h"]
+      sections: [functions]
+      visibility: public
 ```
 
-### File-specific include filtering and depth override
-```json
-{
-  "file_specific": {
-    "network.c": {
-      "include_filter": ["^sys/socket\\.h$", "^netinet/", "^arpa/"],
-      "include_depth": 2
-    }
-  }
-}
+Run `c2puml check` for the base view or `c2puml check --profile api` for the
+header view. The [controller example](../examples/controller/c2puml.yaml)
+includes an API view and a project-wide architecture view.
+
+The loader merges mappings recursively. Later lists and scalar values replace
+earlier values. Duplicate keys within one mapping and circular inheritance
+produce errors. Settings apply in this order.
+
+1. Load each `extends` parent in list order, then the current file. A single
+   filename also works.
+2. For `-c DIRECTORY`, merge the directory's JSON and YAML files in filename
+   order, for example `10-base.yaml` then `20-team.json`.
+3. Apply the one profile selected by `--profile`, then CLI overrides.
+
+## Select files and includes
+
+```yaml
+source_folders: [src]
+recursive_search: true
+file_filters:
+  include: ['\.(c|h)$']
+  exclude: ['^generated/', '_test\.c$']
+render:
+  roots: ['app/*.c']
+include_depth: 1
+file_specific:
+  app/main.c:
+    include_depth: 2
+    include_filter: ['^drivers/', '^main\.h$']
+always_show_includes: true
 ```
 
-## Core Parameters
+- `file_filters` controls which files enter the model. Patterns are Python
+  regular expressions searched against the basename and the path relative to
+  each source folder, using `/` separators. An empty include list admits all
+  candidates. Exclusions win. Each selected file needs a unique basename.
+  Set `recursive_search: false` to skip subdirectories.
+- `render.roots` uses case-sensitive **glob** patterns on those names and
+  paths after renaming. The default `["*.c"]` makes one diagram per C source.
+  Keep headers in the model so the diagrams can show their contents.
+- `include_depth` defaults to `1` for direct includes. Set it to `0` for just
+  the root. `file_specific` uses an exact relative path first, then a basename.
+  Its `include_filter` regular expressions match the included filename or
+  include path throughout that root's traversal.
+- `include_filter_local_only: true` adds the root's matching `.h` name to the
+  allowed patterns. `always_show_includes: true` keeps filtered headers that
+  exist in the model as placeholders without expanding them. Set
+  `convert_empty_class_to_artifact: true` to draw placeholders as artifacts.
 
-- **project_name** (string, default: "Unknown_Project")
-  - Human-readable project name used in metadata.
+## Ordered transformations
 
-- **source_folders** (string[], required)
-  - One or more folders to scan for C/C++ files.
-  - Relative paths are resolved from the working directory; absolute paths supported.
+The `transformations` stage runs first, followed by `transformations_*` keys
+in alphabetical order. Zero-pad numbers so `02` sorts before `10`. Each stage
+sees the previous stage's results.
 
-- **output_dir** (string, default: "./output")
-  - Directory where `model.json`, `model_transformed.json`, and `.puml` files are written.
+```yaml
+transformations_01_select:
+  file_selection: ['^api/']
+  keep:
+    functions: ['^Pump_']
+  remove:
+    functions: ['_debug$']
+    macros: ['^INTERNAL_']
+  rename:
+    functions: {'^Pump_(.*)$': 'public_\1'}
+    typedef: {'^pump_id_t$': 'PumpId'}
 
-- **model_output_path** (string, default: "model.json")
-  - Filename for the parser’s model output inside `output_dir`.
-
-- **recursive_search** (boolean, default: true)
-  - Recursively discover files in `source_folders`.
-
-- **include_depth** (integer, default: 1)
-  - Controls include relationship processing depth. Applied by the transformer; results stored as `include_relations` on root `.c` files and consumed by the generator.
-  - 1: only direct includes. 2+: transitive includes and header-to-header arrows.
-
-- **include_filter_local_only** (boolean, default: false)
-  - When true, automatically adds a filter to prefer the local header matching each root C file name (e.g., `main.c` → `^main\\.h$`).
-
-- **always_show_includes** (boolean, default: false)
-  - When filtering excludes a header, still render it as an empty placeholder class and draw the include arrow. Its content and further includes are not processed.
-
-- **convert_empty_class_to_artifact** (boolean, default: false)
-  - PlantUML generation option: convert empty classes to artifacts for cleaner diagrams.
-
-### Formatting Options (Generator)
-
-- **max_function_signature_chars** (integer, default: 0)
-  - 0 or less disables truncation. If > 0, long function signatures are truncated with `...` for readability.
-
-- **hide_macro_values** (boolean, default: false)
-  - Controls simple macro value display.
-  - Function-like macros always hide definitions and show only the signature (`#define MIN(a, b)`).
-
-## File and Element Filtering
-
-- **file_filters** (object, default: `{}`)
-  - `include`: string[] of regex patterns to include file paths.
-  - `exclude`: string[] of regex patterns to exclude file paths.
-  - Applied by the transformer to filter entire files in the model.
-
-- **file_specific** (object, default: `{}`)
-  - Per-root C-file settings by basename (e.g., `"main.c"`).
-  - Keys:
-    - `include_filter` (string[]): regex patterns controlling which headers are considered for this root.
-    - `include_depth` (integer): overrides global `include_depth` for this root.
-
-Behavior:
-- Transformer processes include relations per root C file using a breadth-first, depth-limited traversal.
-- If `always_show_includes` is true, filtered-out headers appear as placeholders and are not expanded further.
-
-## Transformer Configuration (Step 2)
-
-The transformer supports a multi-stage, containerized configuration. Containers are discovered by keys that start with `transformations` and are applied in alphabetical order. Use numeric prefixes to make the order explicit.
-
-### Container structure
-
-```json
-{
-  "transformations_01_rename": {
-    "file_selection": [".*main\\.c$"],
-    "rename": { /* ... */ }
-  },
-  "transformations_02_cleanup": {
-    "file_selection": [],
-    "remove": { /* ... */ }
-  }
-}
+transformations_02_label:
+  file_selection: ['^api/']
+  rename:
+    functions: {'^public_': ''}
 ```
 
-- **file_selection** (string[] of regex) – optional
-  - Patterns are matched against file paths in the model. Empty or omitted applies to all files.
-  - If an invalid type is provided (e.g., object), the transformer will ignore it and apply to all files.
+In `api/pump.h`, `Pump_start` becomes `public_start` and then `start`.
+`Pump_start_debug` is removed before renaming. An omitted or empty
+`file_selection` targets every file.
 
-- **rename** (object)
-  - Keys and behaviors (regex-based; deduplicates by final name):
-    - `typedef`: `{ pattern: replacement }`
-      - Also updates all type references (functions, globals, struct fields, union fields) to the new typedef name.
-    - `functions`: `{ pattern: replacement }`
-    - `macros`: `{ pattern: replacement }` (renames macro identifiers while preserving parameters and values)
-    - `globals`: `{ pattern: replacement }`
-    - `includes`: `{ pattern: replacement }` (propagates to `include_relations`)
-    - `files`: `{ pattern: replacement }` (renames file paths; propagates to `includes` and `include_relations` across the model)
-    - `structs`, `enums`, `unions`: `{ pattern: replacement }`
+- `keep` and `remove` test the original name within that stage. An omitted
+  category keeps everything. An empty `keep` list drops that entire category.
+  Removal wins over retention.
+- `rename` uses the first regex substitution that changes a name. Use single
+  quotes in YAML for backreferences like `'\1'`. In JSON, write `"\\1"`.
+  A rename that merges distinct declarations in the same file and category
+  fails. A function prototype and its definition can share a name.
+- Categories are `functions`, `globals`, `macros`, `includes`, `typedef`,
+  `structs`, `unions` and `enums`. Macro rules match the identifier.
+  `rename.files` changes logical names and include references while preserving
+  the original source files. Use `file_filters` to exclude files.
 
-- **remove** (object)
-  - Keys and behaviors (regex arrays):
-    - `typedef`: `[pattern, ...]` (removes typedefs; transformer cleans up any references to removed typedefs by replacing occurrences in types with `void` and normalizing spacing)
-    - `functions`, `macros`, `globals`: `[pattern, ...]`
-    - `includes`: `[pattern, ...]` (also removes matching `include_relations`)
-    - `structs`, `enums`, `unions`: `[pattern, ...]`
+## Build profiles
 
-- **add** (object)
-  - Reserved for future use (no-ops in the current implementation).
+Choose branches at parse time with a `defines` mapping. In this example,
+`#if TRACE` selects the diagnostic branch only in the `trace` profile.
 
-### Include-depth processing in the transformer
+```yaml
+source_folders: [src]
+defines: {VERSION: 3, TRACE: false}
+profiles:
+  trace:
+    output_dir: output/trace
+    defines: {TRACE: true}
+```
 
-- Global `include_depth` is honored; per-file overrides via `file_specific["<root.c>"]`. Include relations are recomputed and stored as a flat list on the root C file.
-- `include_filter_local_only`: augments per-file include filters to prefer the matching local header (e.g., `^main\\.h$`).
-- `always_show_includes`: when true, headers excluded by filters are still rendered as placeholders with arrows, without content expansion.
+Omitting `defines` uses the legacy preprocessor. Use `defines: {}` to enable
+explicit branch selection without initial macros. Values can be integers,
+strings or booleans. `false` defines a macro with value `0`, so `#ifdef TRACE`
+still succeeds. To test presence, leave the name out of the base settings and
+define it only in the profile that needs it.
 
- 
+Each file starts with a fresh copy of the configured macros. Active `#define`
+and `#undef` directives take effect in source order. Included headers do not
+supply definitions to other files. Conditions support integer literals,
+object-like macros, `defined`, parentheses, comparisons, unary signs, `!`,
+`&&` and `||`. Unknown identifiers evaluate to zero. Function-like macro
+calls, binary arithmetic and bitwise operators are unsupported in evaluated
+conditions. An active `#error` or invalid condition reports its location.
 
-## See also
-- [Specification](specification.md)
-- [PlantUML Template](puml_template.md)
+## Format the output
+
+Set `hide_macro_values: true` to hide object-like macro values. A positive
+`max_function_signature_chars` shortens long default signatures at parameter
+boundaries. The default `0` keeps all parameters. See
+[Templates and formatting](puml_template.md) for section order, labels,
+visibility, per-member formats, filenames and complete custom layouts.

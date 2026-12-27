@@ -7,9 +7,7 @@ should inherit from, providing common setup, teardown, and component initializat
 """
 
 import os
-import sys
 import unittest
-import tempfile
 import json
 import shutil
 from typing import Dict, Any, List
@@ -48,6 +46,7 @@ class UnifiedTestCase(unittest.TestCase):
         # Initialize framework components
         self.executor = TestExecutor()
         self.data_loader = TestDataLoader()
+        self.addCleanup(self.data_loader.workspace.cleanup)
         self.validators_processor = ValidatorsProcessor()
         
         # Initialize validators
@@ -57,11 +56,8 @@ class UnifiedTestCase(unittest.TestCase):
         self.file_validator = FileValidator()
         self.cli_validator = CLIValidator()
         
-        # Clean up any existing test folders to ensure clean slate
-        self._cleanup_existing_test_folders()
-        
-        # Create temporary directories
-        self.temp_dir = tempfile.mkdtemp()
+        # Each case owns its fixtures, even for simultaneous runs of the same test.
+        self.temp_dir = self.data_loader.workspace.name
         self.output_dir = os.path.join(self.temp_dir, "output")
         os.makedirs(self.output_dir, exist_ok=True)
         
@@ -69,11 +65,6 @@ class UnifiedTestCase(unittest.TestCase):
         self.test_name = self.__class__.__name__
         self.test_method = self._testMethodName
     
-    def tearDown(self):
-        """Clean up after each test"""
-        # Note: temp_dir is NOT automatically cleaned to preserve output for debugging
-        pass
-
     def _get_steps_from_metadata(self, test_data: Dict[str, Any]) -> List[str]:
         meta = test_data.get("test", {}) or {}
         steps = meta.get("steps")
@@ -141,6 +132,11 @@ class UnifiedTestCase(unittest.TestCase):
         else:
             raise ValueError(f"Unsupported steps sequence: {steps}")
         
+        # Report CLI errors before looking for files that may never have been written.
+        self.cli_validator.assert_cli_success(
+            cli_result, message=f"CLI exited with {cli_result.exit_code}: {cli_result.stdout}"
+        )
+
         # Collect outputs based on last step
         last = steps[-1]
         model_file = None
@@ -179,9 +175,6 @@ class UnifiedTestCase(unittest.TestCase):
         # Load test data to get assertions
         test_id = os.path.basename(result.test_dir).replace('test-', '')
         test_data = self.data_loader.load_test_data(test_id)
-        meta = test_data.get("test", {}) or {}
-        steps = meta.get("steps") or ["parse", "transform", "generate"]
-        last = steps[-1] if steps else "generate"
         
         # Load content for validation
         model_data: Dict[str, Any] = {}
@@ -193,7 +186,7 @@ class UnifiedTestCase(unittest.TestCase):
         elif result.model_file and os.path.exists(result.model_file):
             candidate_model = result.model_file
         if candidate_model:
-            with open(candidate_model, 'r') as f:
+            with open(candidate_model, encoding='utf-8') as f:
                 model_data = json.load(f)
         
         # Expose paths for validators to normalize relative file assertions
@@ -204,32 +197,10 @@ class UnifiedTestCase(unittest.TestCase):
         puml_files: Dict[str, str] = {}
         for puml_file_path in result.puml_files:
             filename = os.path.basename(puml_file_path)
-            with open(puml_file_path, 'r') as f:
+            with open(puml_file_path, encoding='utf-8') as f:
                 puml_files[filename] = f.read()
         
         # Process assertions from YAML
         self.validators_processor.process_assertions(
             test_data["assertions"], model_data, puml_files, result.cli_result, self
         )
-
-    def _cleanup_existing_test_folders(self):
-        """Clean up old test-* folders (disabled under parallel execution to avoid races)."""
-        # When running with pytest-xdist (parallel), do not clean shared folders to avoid races
-        if os.environ.get('PYTEST_XDIST_WORKER'):
-            return
-        # Optional sequential cleanup: remove only empty leftover test-* folders
-        test_categories = ['unit', 'feature', 'integration', 'example']
-        for category in test_categories:
-            category_path = os.path.join(os.path.dirname(__file__), '..', category)
-            if os.path.exists(category_path):
-                for item in os.listdir(category_path):
-                    item_path = os.path.join(category_path, item)
-                    if os.path.isdir(item_path) and item.startswith('test-'):
-                        try:
-                            # Remove folder if it looks like a stale leftover (contains only input/output dirs)
-                            contents = set(os.listdir(item_path))
-                            if contents.issubset({'input', 'output'}) or not contents:
-                                import shutil
-                                shutil.rmtree(item_path)
-                        except Exception as e:
-                            print(f"Warning: Could not clean up {item_path}: {e}")

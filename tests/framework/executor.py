@@ -218,26 +218,9 @@ class TestExecutor:
         Returns:
             Complete command list
         """
-        # Prefer running under coverage to collect subprocess coverage data during tests
-        try:
-            enable_cov = bool(os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("C2PUML_FORCE_COVERAGE"))
-            if enable_cov:
-                # Convert to: python -m coverage run -p main.py <args>
-                main_script_path = self.main_script_command[1]
-                return [
-                    sys.executable,
-                    "-m",
-                    "coverage",
-                    "run",
-                    "--branch",
-                    "-p",
-                    main_script_path,
-                    *args,
-                ]
-        except Exception:
-            pass
-
-        # Fallbacks: run without coverage
+        if os.environ.get("C2PUML_FORCE_COVERAGE") == "1":
+            return [sys.executable, "-m", "coverage", "run", "--branch", "-p",
+                    self.main_script_command[1], *args]
         return self.main_script_command + args
 
     def _execute_command(
@@ -282,12 +265,8 @@ class TestExecutor:
             try:
                 # Prepare environment
                 process_env = os.environ.copy()
-                # Write coverage data to project root to allow combining reports
-                try:
-                    if "coverage" in " ".join(cmd):
-                        process_env["COVERAGE_FILE"] = os.path.join(self.workspace_root, ".coverage")
-                except Exception:
-                    pass
+                if process_env.get("C2PUML_FORCE_COVERAGE") == "1":
+                    process_env.setdefault("COVERAGE_FILE", os.path.join(self.workspace_root, ".coverage"))
                 if env:
                     process_env.update(env)
 

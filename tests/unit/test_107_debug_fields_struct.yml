@@ -46,24 +46,22 @@ assertions:
     structs_exist:
     - complex_struct_t
     - complex_struct_t_metadata
-    - __anonymous_struct__
-    - __anonymous_struct___coordinates
+    - complex_struct_t_metadata_coordinates
     unions_exist:
     - complex_struct_t_data_variant
-    - data_variant
     functions_exist:
     - init_complex_struct
     globals_exist:
     - global_complex
     struct_details:
-      __anonymous_struct___coordinates:
+      complex_struct_t_metadata_coordinates:
         fields:
         - x
         - y
         - z
     element_counts:
-      structs: 4
-      unions: 2
+      structs: 3
+      unions: 1
       functions: 1
       globals: 1
       aliases: 0
@@ -77,19 +75,19 @@ assertions:
     - void init_complex_struct(complex_struct_t * cs)
     - + int base_id
     - + complex_struct_t_metadata metadata
-    - + data_variant data_variant
+    - + complex_struct_t_data_variant data_variant
     - + char[256] buffer
     - + char[64] name
     - + float value
-    - + __anonymous_struct___coordinates coordinates
+    - + complex_struct_t_metadata_coordinates coordinates
     - + int x
     - + int y
     - + int z
     - + long long_value
     - + double double_value
     - complex_struct_t global_complex
-    class_count: 7
-    relationship_count: 6
+    class_count: 5
+    relationship_count: 4
   files:
     output_dir_exists: ./output
     files_exist:

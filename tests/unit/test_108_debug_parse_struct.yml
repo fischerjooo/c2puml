@@ -44,6 +44,8 @@ assertions:
     - nested_struct.c
     structs_exist:
     - nested_struct_t
+    - nested_struct_t_inner_data
+    - nested_struct_t_inner_data_position
     functions_exist:
     - process_nested
     struct_details:
@@ -58,7 +60,7 @@ assertions:
         parameters:
         - nested_struct_t*
     element_counts:
-      structs: 4
+      structs: 3
       functions: 1
       aliases: 0
   puml:
@@ -71,8 +73,10 @@ assertions:
         - process_nested
         contains_lines:
         - void process_nested(nested_struct_t * ns)
-        class_count: 5
-        relationship_count: 4
+        - + nested_struct_t_inner_data inner_data
+        - + nested_struct_t_inner_data_position position
+        class_count: 4
+        relationship_count: 3
   files:
     output_dir_exists: ./output
     files_exist:

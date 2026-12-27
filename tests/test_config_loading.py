@@ -1,0 +1,216 @@
+"""Regression coverage for configuration loading independent of the CLI."""
+
+import json
+
+import pytest
+
+from c2puml.config import Config, load_config_from_path
+
+
+def test_directory_merges_nested_settings_and_replaces_lists_in_name_order(tmp_path):
+    (tmp_path / "20-release.yaml").write_text(
+        "file_filters: {exclude: [generated]}\n"
+        "file_specific: {main.c: {include_depth: 0}}\n"
+        "render: {variables: {team: Release}}\n"
+        "source_folders: [release]\n"
+    )
+    (tmp_path / "10-defaults.json").write_text(
+        json.dumps(
+            {
+                "source_folders": ["src", "test"],
+                "file_filters": {"include": ["api"], "exclude": ["internal"]},
+                "file_specific": {
+                    "main.c": {"include_depth": 2, "include_filter": ["api"]}
+                },
+                "render": {"variables": {"team": "Internal", "revision": 3}},
+            }
+        )
+    )
+    (tmp_path / "notes.md").write_text("ignored")
+    config = Config.load(tmp_path)
+    assert config.source_folders == ["release"]
+    assert config.file_filters == {"include": ["api"], "exclude": ["generated"]}
+    assert config.file_specific["main.c"] == {
+        "include_depth": 0,
+        "include_filter": ["api"],
+    }
+    assert config.render["variables"] == {"team": "Release", "revision": 3}
+
+
+def test_extends_paths_relative_to_each_file_and_profile_applied_last(
+    tmp_path, monkeypatch
+):
+    folder = tmp_path / "components"
+    folder.mkdir()
+    (tmp_path / "base.json").write_text(
+        json.dumps(
+            {
+                "project_roots": ["firmware"],
+                "render": {"variables": {"channel": "debug"}},
+                "profiles": {
+                    "public": {
+                        "include_depth": 1,
+                        "transformations_01_select": {"keep": {"functions": ["^api_"]}},
+                    }
+                },
+            }
+        )
+    )
+    (folder / "local.yml").write_text("extends: ../base.json\ninclude_depth: 2\n")
+    (tmp_path / "theme.yaml").write_text("include_depth: 3\n")
+    path = tmp_path / "project.yaml"
+    path.write_text(
+        "extends: [components/local.yml, theme.yaml]\n"
+        "profiles:\n"
+        "  public:\n"
+        "    render: {variables: {channel: release}}\n"
+    )
+    monkeypatch.chdir(folder)
+    base = load_config_from_path(path)
+    assert base == {
+        "source_folders": ["firmware"],
+        "include_depth": 3,
+        "render": {"variables": {"channel": "debug"}},
+    }
+    public = Config.load(path, profile="public")
+    assert public.include_depth == 1
+    assert public.render["variables"] == {"channel": "release"}
+    assert public.to_dict()["transformations_01_select"]["keep"] == {
+        "functions": ["^api_"]
+    }
+    with pytest.raises(ValueError, match="Unknown profile.*publik.*public"):
+        Config.load(path, profile="publik")
+
+
+def test_extends_cycle_reports_chain(tmp_path):
+    (tmp_path / "a.yaml").write_text("extends: b.json\n")
+    (tmp_path / "b.json").write_text('{"extends":"a.yaml"}')
+    with pytest.raises(ValueError, match="a.yaml -> b.json -> a.yaml"):
+        load_config_from_path(tmp_path / "a.yaml")
+
+
+@pytest.mark.parametrize("suffix", ["json", "yaml"])
+def test_duplicate_keys_rejected_including_nested_settings(tmp_path, suffix):
+    path = tmp_path / f"bad.{suffix}"
+    path.write_text('{"file_filters": {"exclude": [], "exclude": ["api"]}}')
+    with pytest.raises(ValueError, match=f"bad.{suffix}.*Duplicate key.*exclude"):
+        load_config_from_path(path)
+
+
+@pytest.mark.parametrize("suffix", ["json", "yml"])
+def test_resolved_settings_round_trip_without_mutating_inputs(tmp_path, suffix):
+    data = {
+        "source_folders": ["."],
+        "max_function_signature_chars": 31,
+        "transformations_02_api": {
+            "file_selection": {"selected_files": ["api"]},
+            "rename": {"functions": {r"^sys_(.*)": r"driver_\1"}},
+        },
+        "render": {"template": "team.j2", "variables": {"title": "Geräte"}},
+    }
+    config = Config(data)
+    settings = config.to_dict()
+    assert settings["transformations_02_api"]["file_selection"] == ["api"]
+    assert data["transformations_02_api"]["file_selection"] == {
+        "selected_files": ["api"]
+    }
+    settings["render"]["variables"]["title"] = "changed"
+    assert config.render["variables"]["title"] == "Geräte"
+    path = tmp_path / f"saved.{suffix}"
+    config.save(path)
+    assert Config.load(path) == config
+    assert Config(data, max_function_signature_chars=30) != config
+
+
+@pytest.mark.parametrize(
+    ("data", "key"),
+    [
+        ({"source_folders": []}, "At least one source folder"),
+        ({"source_folders": ["  "]}, r"source_folders\[0\]"),
+        ({"source_folders": "src"}, "source_folders"),
+        ({"include_dept": 2}, "include_dept.*include_depth"),
+        ({"recursive_search": "false"}, "recursive_search"),
+        ({"include_depth": True}, "include_depth"),
+        ({"include_depth": -1}, "include_depth"),
+        ({"render": []}, "render"),
+        ({"file_filters": {"include": ["("]}}, r"file_filters.include\[0\]"),
+        ({"file_filters": {"exclude": ["foo", "["]}}, r"file_filters.exclude\[1\]"),
+        (
+            {"file_specific": {"main.c": {"include_filter": "("}}},
+            "main.c.include_filter",
+        ),
+        ({"transformations": {"file_selection": {"typo": []}}}, "file_selection"),
+        ({"transformations": {"remove": {"function": []}}}, "function.*functions"),
+        (
+            {"transformations_20": {"keep": {"macros": ["("]}}},
+            "transformations_20.keep.macros",
+        ),
+        (
+            {"transformations": {"rename": {"functions": {"foo": r"\1"}}}},
+            "rename.functions",
+        ),
+    ],
+)
+def test_config_errors_identify_file_and_key(tmp_path, data, key):
+    path = tmp_path / "broken.json"
+    path.write_text(json.dumps({"source_folders": ["src"], **data}))
+    with pytest.raises(ValueError, match=f"broken.json.*{key}"):
+        Config.load(path)
+
+
+def test_legacy_filter_aliases_are_applied_to_paths_and_basenames(caplog):
+    config = Config(
+        project_roots=["src"],
+        include_depth_limit=0,
+        filters={"remove_files": ["^generated/", r"^local\.c$"]},
+        file_filters={"include": ["*.c", r"^api\.h$", "("]},
+    )
+    assert config.source_folders == ["src"]
+    assert config.include_depth == 0
+    assert "file_filters.include[2]" in caplog.text
+    assert config._should_include_file("lib/api.h")
+    assert config._should_include_file("lib/api.c")
+    assert not config._should_include_file("lib/local.c")
+    assert not config._should_include_file("generated/main.c")
+    assert not config._should_include_file("lib/internal.h")
+
+
+def test_override_does_not_change_other_files_with_shared_yaml_settings(tmp_path):
+    path = tmp_path / "c2puml.yaml"
+    path.write_text(
+        "file_specific:\n"
+        "  a.c: &defaults {include_depth: 2}\n"
+        "  b.c: *defaults\n"
+        "profiles:\n"
+        "  small: {file_specific: {a.c: {include_depth: 0}}}\n"
+    )
+    settings = load_config_from_path(path, profile="small")
+    assert settings["file_specific"] == {
+        "a.c": {"include_depth": 0},
+        "b.c": {"include_depth": 2},
+    }
+
+
+def test_defines_preserve_macro_names_and_distinguish_empty_from_unset(tmp_path):
+    assert Config().defines is None
+    assert Config(defines={}).to_dict()["defines"] == {}
+    path = tmp_path / "c2puml.yaml"
+    path.write_text(
+        "source_folders: [src]\n"
+        "defines: {ON: 1, OFF: 0, DEBUG: false, _VERSION: '2U'}\n"
+        "profiles: {trace: {defines: {DEBUG: true}}}\n"
+    )
+    assert Config.load(path, profile="trace").defines == {
+        "ON": 1,
+        "OFF": 0,
+        "DEBUG": True,
+        "_VERSION": "2U",
+    }
+
+
+@pytest.mark.parametrize(
+    "invalid", [[], {"2ND": 1}, {"WITH-SPACE": 0}, {"X": 1.2}, {"X": None}]
+)
+def test_bad_preprocessor_settings(invalid):
+    with pytest.raises(ValueError, match="defines"):
+        Config(defines=invalid)

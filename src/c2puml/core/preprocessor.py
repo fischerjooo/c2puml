@@ -1,16 +1,128 @@
-#!/usr/bin/env python3
 """
 Preprocessor module for C to PlantUML converter.
 Handles #if, #elif, #else, #endif directives and conditional compilation.
 """
 
+from __future__ import annotations
+
 import logging
+import operator
 import re
 from dataclasses import dataclass
 from enum import Enum
-from typing import Dict, List, Optional, Set, Tuple
 
 from .parser_tokenizer import Token, TokenType
+
+
+class ConditionalError(ValueError):
+    """Malformed or unsupported directive during explicit branch selection."""
+
+
+_NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+_EXPRESSION = re.compile(
+    r"defined\b(?:\s*\(\s*([A-Za-z_]\w*)\s*\)|\s+([A-Za-z_]\w*))"
+    r"|[A-Za-z_]\w*|(?:0[xX][a-fA-F0-9]+|0[bB][01]+|[0-9]+)(?:[uU][lL]{0,2}|[lL]{1,2}[uU]?)?"
+    r"|&&|\|\||==|!=|>=|<=|\+\+|--|\S"
+)
+_BINARY = {
+    "||": (1, lambda a, b: bool(a or b)),
+    "&&": (2, lambda a, b: bool(a and b)),
+    "==": (3, operator.eq),
+    "!=": (3, operator.ne),
+    "<": (4, operator.lt),
+    "<=": (4, operator.le),
+    ">": (4, operator.gt),
+    ">=": (4, operator.ge),
+}
+
+
+def _expand(expression, macros, ancestors=()):
+    """Expand object-like macros as tokens, leaving C operator precedence intact."""
+    for match in _EXPRESSION.finditer(expression):
+        word = match[0]
+        if match[1] or match[2]:
+            yield int((match[1] or match[2]) in macros)
+        elif word == "defined":
+            raise ConditionalError("expected an identifier after defined")
+        elif _NAME.fullmatch(word):
+            if word in ancestors or len(ancestors) >= 64:
+                raise ConditionalError(f"recursive or too deeply nested macro {word}")
+            if macros.get(word) is None:
+                # Unknown names and uninvoked function-like macros evaluate to zero.
+                yield 0
+            elif not macros[word].strip():
+                raise ConditionalError(f"empty macro {word}, use defined({word})")
+            else:
+                yield from _expand(macros[word], macros, (*ancestors, word))
+        elif word[0].isdigit():
+            digits = word.rstrip("uUlL")
+            base = 8 if digits.startswith("0") and digits.isdecimal() else 0
+            try:
+                yield int(digits, base)
+            except ValueError as exc:
+                raise ConditionalError(f"invalid integer {word!r}") from exc
+        else:
+            yield word
+
+
+def _evaluate(expression: str, macros: dict) -> bool:
+    """Parse only integers, comparisons, grouping, unary signs and logical operators."""
+    tokens = _expand(expression, macros)
+    current = next(tokens, None)
+    # Branching macro definitions can grow exponentially without a recursive cycle.
+    remaining = 65536
+
+    def advance():
+        nonlocal current, remaining
+        if not remaining:
+            raise ConditionalError("expanded condition exceeds 65536 tokens")
+        remaining -= 1
+        previous = current
+        current = next(tokens, None)
+        return previous
+
+    def parse(min_precedence=1):
+        token = advance()
+        if token == "(":
+            value = parse()
+            if advance() != ")":
+                raise ConditionalError("expected closing parenthesis")
+        elif token in ("!", "+", "-"):
+            operand = parse(5)
+            value = {"!": int(not operand), "+": operand, "-": -operand}[token]
+        elif isinstance(token, int):
+            value = token
+        else:
+            raise ConditionalError(f"expected integer, got {token!r}")
+
+        while current in _BINARY:
+            precedence, operation = _BINARY[current]
+            if precedence < min_precedence:
+                break
+            advance()
+            value = int(operation(value, parse(precedence + 1)))
+        return value
+
+    value = parse()
+    if current is not None:
+        raise ConditionalError(f"unsupported operator or extra token {current!r}")
+    return bool(value)
+
+
+def _condition(directive: str, body: str, macros: dict) -> bool:
+    if directive.endswith("def"):
+        if not _NAME.fullmatch(body):
+            raise ConditionalError("expected a single macro name")
+        return (body in macros) != directive.endswith("ndef")
+    return _evaluate(body, macros)
+
+
+@dataclass
+class _Branch:
+    line: int
+    parent_active: bool
+    taken: bool
+    saw_else: bool = False
 
 
 class PreprocessorDirective(Enum):
@@ -35,8 +147,8 @@ class PreprocessorBlock:
     start_token: int
     end_token: int
     is_active: bool
-    children: List["PreprocessorBlock"]
-    parent: Optional["PreprocessorBlock"] = None
+    children: list[PreprocessorBlock]
+    parent: PreprocessorBlock | None = None
 
 
 class PreprocessorEvaluator:
@@ -44,10 +156,10 @@ class PreprocessorEvaluator:
 
     def __init__(self):
         self.logger = logging.getLogger(__name__)
-        self.defined_macros: Set[str] = set()
-        self.macro_values: Dict[str, str] = {}
-        self.blocks: List[PreprocessorBlock] = []
-        self.current_block_stack: List[PreprocessorBlock] = []
+        self.defined_macros: set[str] = set()
+        self.macro_values: dict[str, str] = {}
+        self.blocks: list[PreprocessorBlock] = []
+        self.current_block_stack: list[PreprocessorBlock] = []
 
     def add_define(self, name: str, value: str = ""):
         """Add a defined macro."""
@@ -236,7 +348,7 @@ class PreprocessorEvaluator:
         # Otherwise, return the operand as-is
         return operand
 
-    def parse_preprocessor_blocks(self, tokens: List[Token]) -> List[PreprocessorBlock]:
+    def parse_preprocessor_blocks(self, tokens: list[Token]) -> list[PreprocessorBlock]:
         """Parse preprocessor blocks from tokens."""
         blocks = []
         stack = []
@@ -352,7 +464,7 @@ class PreprocessorEvaluator:
         else:
             return ""
 
-    def _parse_define(self, value: str) -> Tuple[str, str]:
+    def _parse_define(self, value: str) -> tuple[str, str]:
         """Parse #define directive."""
         value = value.strip()
         match = re.search(r"#define\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*(.+)", value)
@@ -372,7 +484,7 @@ class PreprocessorEvaluator:
         self,
         directive: PreprocessorDirective,
         condition: str,
-        stack: List[PreprocessorBlock],
+        stack: list[PreprocessorBlock],
     ) -> bool:
         """Determine if a block should be active based on its directive and condition."""
         # Check if parent blocks are active
@@ -408,7 +520,7 @@ class PreprocessorEvaluator:
         else:
             return False
 
-    def filter_tokens(self, tokens: List[Token]) -> List[Token]:
+    def filter_tokens(self, tokens: list[Token]) -> list[Token]:
         """Filter tokens based on preprocessor blocks, keeping only active content."""
         blocks = self.parse_preprocessor_blocks(tokens)
         filtered_tokens = []
@@ -433,7 +545,7 @@ class PreprocessorEvaluator:
         return filtered_tokens
 
     def _is_token_in_active_block(
-        self, token_index: int, blocks: List[PreprocessorBlock]
+        self, token_index: int, blocks: list[PreprocessorBlock]
     ) -> bool:
         """Check if a token is inside an active preprocessor block."""
         # Check all blocks recursively
@@ -463,13 +575,86 @@ class PreprocessorManager:
         self.evaluator = PreprocessorEvaluator()
         self.logger = logging.getLogger(__name__)
 
+    @staticmethod
+    def process_conditional(
+        tokens: list[Token], defines: dict[str, str | int | bool]
+    ) -> list[Token]:
+        """Resolve branches in source order using a fresh macro table for each file."""
+        macros = {
+            name: str(int(value)) if isinstance(value, bool) else str(value)
+            for name, value in defines.items()
+        }
+        active = True
+        stack = []
+        output = []
+        definitions = {}
+        for token in tokens:
+            if token.type not in (TokenType.PREPROCESSOR, TokenType.DEFINE):
+                if active:
+                    output.append(token)
+                continue
+
+            text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", token.value, flags=re.DOTALL)
+            command = re.match(r"#\s*(\w+)(.*)", text, re.DOTALL)
+            if not command:
+                continue
+            directive, body = command[1], command[2].strip()
+            try:
+                if directive in ("if", "ifdef", "ifndef"):
+                    selected = active and _condition(directive, body, macros)
+                    stack.append(_Branch(token.line, active, selected))
+                    active = selected
+                elif directive in ("elif", "elifdef", "elifndef", "else", "endif"):
+                    if not stack:
+                        raise ConditionalError("missing opening #if")
+                    if directive in ("else", "endif") and body:
+                        raise ConditionalError("unexpected text after directive")
+                    branch = stack[-1]
+                    if directive == "endif":
+                        active = stack.pop().parent_active
+                        continue
+                    if branch.saw_else:
+                        raise ConditionalError("branch after #else")
+                    branch.saw_else = directive == "else"
+                    active = (
+                        branch.parent_active
+                        and not branch.taken
+                        and (branch.saw_else or _condition(directive, body, macros))
+                    )
+                    branch.taken |= active
+                elif active and directive in ("define", "undef"):
+                    identifier = _NAME.match(body)
+                    if not identifier:
+                        raise ConditionalError("missing macro name")
+                    name = identifier[0]
+                    rest = body[identifier.end() :]
+                    if name in definitions:
+                        output[definitions.pop(name)] = None
+                    if directive == "undef":
+                        if rest.strip():
+                            raise ConditionalError("expected a single macro name")
+                        macros.pop(name, None)
+                    else:
+                        macros[name] = None if rest.startswith("(") else rest.strip()
+                        definitions[name] = len(output)
+                        output.append(token)
+                elif active and directive == "error":
+                    raise ConditionalError(body or "active error directive")
+            except (ConditionalError, RecursionError) as exc:
+                raise ConditionalError(
+                    f"line {token.line}: {token.value}: {exc}"
+                ) from exc
+
+        if stack:
+            raise ConditionalError(f"line {stack[-1].line}: missing #endif")
+        return [token for token in output if token is not None]
+
     def process_file(
-        self, tokens: List[Token], defines: Optional[Dict[str, str]] = None
-    ) -> List[Token]:
+        self, tokens: list[Token], defines: dict[str, str | int | bool] | None = None
+    ) -> list[Token]:
         """Process a file's tokens through the preprocessor."""
-        if defines:
-            for name, value in defines.items():
-                self.evaluator.add_define(name, value)
+        if defines is not None:
+            return self.process_conditional(tokens, defines)
 
         # Filter tokens based on preprocessor directives
         filtered_tokens = self.evaluator.filter_tokens(tokens)
@@ -479,7 +664,7 @@ class PreprocessorManager:
         )
         return filtered_tokens
 
-    def add_defines_from_content(self, tokens: List[Token]):
+    def add_defines_from_content(self, tokens: list[Token]):
         """Extract #define directives from tokens and add them to the evaluator."""
         for token in tokens:
             if token.type == TokenType.PREPROCESSOR and token.value.startswith(

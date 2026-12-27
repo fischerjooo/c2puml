@@ -78,7 +78,6 @@ class ModelVerifier:
                 # Duplicates under same parent
                 seen = set()
                 for child in children:
-                    key = (parent, child)
                     if child in seen:
                         self.issues.append(
                             f"Duplicate extracted anonymous entity '{child}' for parent '{parent}' in {file_path}"

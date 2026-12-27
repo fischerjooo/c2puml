@@ -188,3 +188,8 @@ tests/*/output/
 # Generic: ignore any files or directories starting with tmp (at any depth)
 tmp*
 **/tmp*
+
+# Local diagrams and Python tools
+output/
+.ruff_cache/
+!tests/golden/*.puml
