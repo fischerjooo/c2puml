@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from glob import escape
 from pathlib import Path
 
-from .config import Config, ConfigError, load_config_from_path
+from .config import Config, ConfigError, Jobs, load_config_from_path
 from .core import CParser, Generator, Parser, Transformer
 from .core.parser import DuplicateFilenameError, finalize_model
 from .core.transformer import resolve_includes
@@ -75,7 +75,7 @@ class Project:
         profile: str | None = None,
         sources: str | Path | Sequence[str | Path] = (),
         roots: str | Path | Sequence[str | Path] | None = None,
-        jobs: int | None = None,
+        jobs: Jobs | None = None,
         output: str | Path | None = None,
         template: str | Path | None = None,
         defines: Mapping[str, str | int | bool] | None = None,
@@ -85,7 +85,8 @@ class Project:
 
         Pass a filename, source-relative glob or sequence as roots. Other
         source files remain available for resolving includes and type links.
-        Set jobs to the maximum number of workers for parsing files on disk.
+        For on-disk parsing, jobs="auto" chooses the worker count. Set jobs=1
+        to run serially or pass a positive integer to limit parallel workers.
         """
         inputs: set[Path] = set()
         data: dict

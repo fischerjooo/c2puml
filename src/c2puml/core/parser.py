@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,7 @@ from ..utils import read_source
 from .declarations import extract_declarations
 from .preprocessor import ConditionalError, PreprocessorManager
 from .verifier import ModelVerifier
+from .workers import Source, parse_files
 
 if TYPE_CHECKING:
     from ..config import Config
@@ -47,7 +49,9 @@ def finalize_model(model: ProjectModel) -> ProjectModel:
             "aliases",
             "anonymous_relationships",
         ):
-            setattr(file, key, dict(sorted(getattr(file, key).items())))
+            records = getattr(file, key)
+            if len(records) > 1:
+                setattr(file, key, dict(sorted(records.items())))
         for children in file.anonymous_relationships.values():
             children.sort()
     ModelVerifier().verify_model(model)
@@ -89,7 +93,7 @@ class CParser:
     ) -> Iterator[FileModel]:
         """Read each selected path once and preserve discovery order across workers."""
 
-        def sources() -> Iterator[tuple[str, str]]:
+        def sources() -> Iterator[Source]:
             seen: set[str] = set()
             for root in roots:
                 for path, relative in self._find_c_files(root, recursive):
@@ -102,48 +106,27 @@ class CParser:
                     yield path, relative
 
         defines = config.defines if config else None
-        jobs = config.jobs if config else 1
-        workers = min(jobs, os.cpu_count() or 1) if jobs > 1 else 1
-        if workers == 1:
-            for source in sources():
-                yield self._parse_input(source, defines)
-            return
-
-        # ProcessPoolExecutor.map queues its whole iterable on older Python.
-        # Bound both queued paths and completed models waiting for earlier files.
-        from concurrent.futures import ProcessPoolExecutor
-        from itertools import islice, repeat
-
-        if os.name == "nt":
-            workers = min(workers, 61)  # ProcessPoolExecutor's Windows limit.
-        paths = sources()
-        batch = list(islice(paths, workers * 64))
-        workers = min(workers, len(batch))
-        if workers < 2:
-            for source in batch:
-                yield self._parse_input(source, defines)
-            return
-        with ProcessPoolExecutor(max_workers=workers) as pool:
-            while batch:
-                chunk = max(1, len(batch) // (workers * 4))
-                yield from pool.map(
-                    self._parse_input, batch, repeat(defines), chunksize=chunk
-                )
-                batch = list(islice(paths, workers * 64))
+        jobs = config.jobs if config else "auto"
+        # Custom parsers may own non-picklable state or depend on local side effects.
+        if jobs == "auto" and type(self) is not CParser:
+            jobs = 1
+        yield from parse_files(
+            partial(self._parse_input, defines=defines), sources(), jobs
+        )
 
     def _parse_input(
-        self, source: tuple[str, str], defines: dict[str, str | int | bool] | None
+        self, source: Source, defines: dict[str, str | int | bool] | None
     ) -> FileModel:
         path, relative = source
         try:
-            return self.parse_file(Path(path), relative, defines=defines)
+            return self.parse_file(path, relative, defines=defines)
         except ConditionalError:
             raise
         except (OSError, ValueError) as exc:
             raise RuntimeError(f"Failed to parse {path}: {exc}") from exc
 
     @staticmethod
-    def _find_c_files(root: Path, recursive: bool) -> Iterator[tuple[str, str]]:
+    def _find_c_files(root: Path, recursive: bool) -> Iterator[Source]:
         """Stream sorted paths without a second stat or a global path sort."""
         pending = [(str(root), "", True)]
         while pending:
@@ -169,11 +152,11 @@ class CParser:
                         pending.append((entry.path, prefix + name, False))
 
     def parse_file(
-        self, file_path: Path, relative_path: str, defines=None
+        self, file_path: str | Path, relative_path: str, defines=None
     ) -> FileModel:
         """Read a translation unit using the same parser as in-memory inputs."""
-        path = file_path if isinstance(file_path, Path) else Path(file_path)
-        model = self.parse_source(read_source(path), str(path), defines=defines)
+        path = os.fspath(file_path)
+        model = self.parse_source(read_source(path), path, defines=defines)
         model.relative_path = relative_path
         return model
 

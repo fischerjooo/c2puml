@@ -70,8 +70,10 @@ diagram includes direct dependencies. Leave off `--diagrams-only` when
 writing diagrams to save both JSON models for later use. For a standalone
 file from a pipe, use `c2puml --stdin motor.h < include/motor.h`.
 
-For large source trees, try `-j 4` to parse files in parallel. The default
-uses one worker to avoid startup costs on small projects. See
+On large source trees, c2puml automatically uses up to four workers.
+It checks file count and size so small projects and tiny files can stay
+in one process. Use `-j 1` to force serial parsing or `-j 8` to request
+up to eight workers. See
 [large projects](https://github.com/fischerjooo/c2puml/blob/main/docs/configuration.md#large-projects)
 for ways to limit work when generating a single diagram.
 

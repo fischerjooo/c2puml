@@ -45,11 +45,16 @@ The project keeps other files available for resolving includes. Use
 
 ## Large projects
 
-Use `-j 4` or `--jobs 4` to parse up to four files concurrently. The
-equivalent YAML setting is `jobs: 4`. A CLI value overrides the profile.
-The default is one worker. Additional processes help most when multiple
-files contain many declarations. For small inputs, starting workers and
-transferring their results can cost more than parsing them sequentially.
+The default `jobs: auto` chooses between serial parsing and up to four
+worker processes. It counts files after filtering and samples sizes in
+groups of up to 512 paths. A group needs at least 64 files and an estimated
+192 KiB of input to start workers. Each sampled file contributes at most
+8 KiB to the estimate. One very large file cannot be split across workers.
+If the first group contains only tiny files, later groups still get checked.
+
+Use `-j 1` for serial parsing or `-j 4` to request up to four workers
+regardless of input size. Use `--jobs auto` to override a fixed limit in
+a profile. Pass `--verbose` to see when the parser starts a pool.
 
 ```sh
 c2puml -s src -s include -j 4 --root motor.h -o diagrams
@@ -65,9 +70,12 @@ Keep the same configuration to reuse any custom include filters or depth.
   can still supply types and includes.
 - Use `--diagrams-only` if you do not need the JSON models. Use `--stdout`
   to print a single diagram without writing any files.
-- Worker counts must be positive integers. The parser limits workers to the
-  available CPUs, processes files in batches, and assembles results in a
-  consistent order. More workers can increase peak memory usage.
+- Worker counts are limited by the available CPUs. The parser submits
+  bounded batches and assembles results in discovery order. More workers
+  can increase peak memory usage.
+- If the operating system prevents worker startup or the pool breaks,
+  parsing resumes serially at the first outstanding file. Source errors
+  still report the failing path.
 
 ## Pipe one file
 

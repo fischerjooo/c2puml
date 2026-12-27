@@ -24,7 +24,11 @@ _COMMENT = _BLOCK_COMMENT + b"|" + _LINE_COMMENT
 _TRIVIA = rb"\s*(?:(?:" + _COMMENT + rb")\s*)*"
 _OPAQUE = _COMMENT + f"|{STRING}?|{CHARACTER}?".encode("ascii")
 _SPLICES = re.compile(_OPAQUE + rb"|(?P<splice>\\\n)", re.S)
-_BLOCKS = re.compile(_OPAQUE + rb"|(?P<body>\)" + _TRIVIA + rb"\{)|[{}]", re.S)
+# Skip ordinary code without trying every comment and literal rule per byte.
+_BLOCKS = re.compile(
+    rb"""(?=[/"'){}])(?:""" + _OPAQUE + rb"|(?P<body>\)" + _TRIVIA + rb"\{)|[{}])",
+    re.S,
+)
 
 
 def _compact(source: bytes) -> tuple[bytes, list[tuple[int, int]]]:
@@ -94,9 +98,9 @@ _KEYWORDS = {
 }
 _ATTRIBUTE = rb"__attribute(?:__)?|__declspec"
 _TYPE = rb"_Atomic|typeof|__typeof__"
-_WORD = rb"\b(?P<keyword>" + b"|".join(_KEYWORDS) + rb")\b"
+_WORD = rb"(?P<keyword>" + b"|".join(_KEYWORDS) + rb")\b"
 _CALL = (
-    rb"\b(?:(?P<attribute>"
+    rb"(?:(?P<attribute>"
     + _ATTRIBUTE
     + rb")|(?P<type>"
     + _TYPE
@@ -104,7 +108,7 @@ _CALL = (
     + _TRIVIA
     + rb"\("
 )
-_CANDIDATE = re.compile(_WORD + b"|" + _CALL)
+_CANDIDATE = re.compile(rb"\b(?:" + _WORD + b"|" + _CALL + rb")")
 # A type macro before a declarator can contain commas or nested macro calls.
 # Comments and literals are opaque, including any parentheses inside them.
 _EXTENSION = re.compile(_OPAQUE + b"|" + _CANDIDATE.pattern + rb"|[()]", re.S)

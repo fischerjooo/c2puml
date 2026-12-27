@@ -9,7 +9,7 @@ import os
 import sys
 from pathlib import Path
 
-from .config import read_config
+from .config import Jobs, read_config
 from .core.rendering import RenderOptions
 from .project import STAGES, Project, convert
 
@@ -28,6 +28,18 @@ hide circle
 {% endfor %}
 @enduml
 """
+
+
+def parse_jobs(value: str) -> Jobs:
+    """Convert command-line worker counts without coercing YAML values."""
+    if value == "auto":
+        return "auto"
+    try:
+        return int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            "expected 'auto' or a positive integer"
+        ) from None
 
 
 def _arguments(argv):
@@ -59,7 +71,13 @@ def _arguments(argv):
         help="Choose diagram roots, e.g. --root api.h or --root '*.h' (repeatable)",
     )
     add("-o", "--output", "--output-dir", help="Override output directory")
-    add("-j", "--jobs", type=int, help="Maximum parallel file parsers (default 1)")
+    add(
+        "-j",
+        "--jobs",
+        type=parse_jobs,
+        metavar="N|auto",
+        help="Choose parser workers automatically (default) or set a limit (1 for serial)",
+    )
     add("--profile", help="Apply a named configuration profile")
     add(
         "-D",
@@ -161,13 +179,14 @@ def _init(args):
             }
         },
     }
-    if args.jobs is not None:
-        if args.jobs < 1:
-            raise ValueError("jobs must be a positive integer")
-        settings["jobs"] = args.jobs
-    if args.root:
-        project = Project.load(sources=args.source or ["."], roots=args.root)
-        settings["render"]["roots"] = project.config.render["roots"]
+    if args.root or args.jobs is not None:
+        project = Project.load(
+            sources=args.source or ["."], roots=args.root, jobs=args.jobs
+        )
+        if args.jobs is not None:
+            settings["jobs"] = project.config.jobs
+        if args.root:
+            settings["render"]["roots"] = project.config.render["roots"]
     template = Path(args.template) if args.template else None
     if template:
         settings["render"]["template"] = _relative(template, path.parent)

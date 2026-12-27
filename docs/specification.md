@@ -74,12 +74,16 @@ multiprocessing, put the call to `run()` inside the main guard of a script.
 from c2puml import Project
 
 if __name__ == "__main__":
-    project = Project.load(sources=["src", "include"], roots="motor.h", jobs=4)
+    project = Project.load(sources=["src", "include"], roots="motor.h", jobs="auto")
     print(project.run().single())
 ```
 
-`jobs` defaults to 1 and applies to files read from disk. The in-memory
-`render_sources()` API stays in the calling process. Explicit roots apply
+`jobs` defaults to `"auto"` and applies to files read from disk. Large
+projects can use up to four workers automatically. Pass `jobs=1` for serial
+parsing or a higher positive integer to set the worker limit directly.
+Automatic mode stays serial in interactive sessions, nested workers and
+multithreaded hosts. The in-memory `render_sources()` API always stays in
+the calling process. Explicit roots apply
 after renaming. Passing `roots=["api/*.h", "driver.h"]` requires each
 pattern to match. Selecting a new root for `run("generate")` rebuilds the
 include graph from the saved model without reapplying transformations.

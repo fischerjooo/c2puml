@@ -345,15 +345,18 @@ class Declarations:
         # only context-free spellings, and never share mutable model fields.
         key = None
         if (
-            node.type == "declaration"
-            and not self.spellings
+            not self.spellings
             and not params.has_error
             and params.end_byte - params.start_byte <= 1024
         ):
             text = params.text
             if text and b"{" not in text:
                 key = text
-                if key in self.signatures:
+                # Old-style definitions bind names outside the parameter list.
+                if key in self.signatures and (
+                    node.type == "declaration"
+                    or not any(n.type == "identifier" for n in params.named_children)
+                ):
                     return [Field(name, kind) for name, kind in self.signatures[key]]
         args = []
         for item in params.named_children:

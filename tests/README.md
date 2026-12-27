@@ -71,6 +71,8 @@ python scripts/benchmark.py
 python scripts/benchmark.py --shared --functions 100
 python scripts/benchmark.py --files 2500 --functions 1
 python scripts/benchmark.py --files 1 --functions 1 --statements 50000
+python scripts/benchmark.py --files 150 --functions 250 --jobs 1
+python scripts/benchmark.py --files 150 --functions 250 --jobs auto
 python scripts/benchmark.py --files 150 --functions 250 --jobs 4
 ```
 
@@ -82,8 +84,10 @@ image rendering. Compare revisions using the same interpreter and workload.
 Each C file has a matching header unless `--shared` is set. Use
 `--statements` to add control flow inside each function. For parallel runs
 the parser measurement includes worker startup and result transfer.
-`tests/test_large_sources.py` checks declaration preservation and ordering
-across workloads without relying on machine-dependent speed thresholds.
+Compare `--jobs 1` with the default `--jobs auto` on the same input.
+`tests/test_large_sources.py` and `tests/test_parallel.py` check declaration
+preservation, worker selection, output ordering and recovery from a failed
+pool without relying on machine-dependent timing thresholds.
 
 The Linux packaging job runs tests from the unpacked source distribution
 against the installed wheel. It enforces 90% combined line and branch

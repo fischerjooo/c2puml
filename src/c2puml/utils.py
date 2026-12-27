@@ -1,5 +1,7 @@
 """Decode source files once, independently of the host locale."""
 
+from __future__ import annotations
+
 from codecs import BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF32_BE, BOM_UTF32_LE
 from pathlib import Path
 
@@ -17,8 +19,11 @@ def _decode(data: bytes) -> tuple[str, str]:
     return "latin-1", data.decode("latin-1")
 
 
-def read_source(file_path: Path) -> str:
-    return _decode(file_path.read_bytes())[1]
+def read_source(file_path: str | Path) -> str:
+    with open(file_path, "rb") as stream:
+        data = stream.read()
+    # ASCII has no byte order mark and needs no encoding detection.
+    return data.decode("ascii") if data.isascii() else _decode(data)[1]
 
 
 def detect_file_encoding(file_path: Path) -> str:

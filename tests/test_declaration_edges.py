@@ -115,3 +115,21 @@ def test_similar_parameters_keep_extension_spellings_and_record_owners():
         "VAR(int, FAST)",
         "VAR(int, SLOW)",
     ]
+
+
+def test_repeated_definition_signatures_do_not_mask_old_style_declarations():
+    source = """
+        int prototype(/* arg */ value);
+        int legacy(/* arg */ value) unsigned value; {return value;}
+        int wide(/* arg */ value) long value; {return value;}
+        int get(unsigned value) {return value;}
+        int next(unsigned value) {return value + 1;}
+    """
+    prototype, legacy, wide, get, following = CParser().parse_source(source).functions
+    assert prototype.parameters[0].name == "unnamed"
+    assert prototype.parameters[0].type == "value"
+    assert legacy.parameters[0].name == wide.parameters[0].name == "value"
+    assert legacy.parameters[0].type == "unsigned"
+    assert wide.parameters[0].type == "long"
+    assert get.parameters == following.parameters
+    assert get.parameters[0] is not following.parameters[0]

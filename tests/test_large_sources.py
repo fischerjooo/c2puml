@@ -142,7 +142,7 @@ def test_parallel_parsing_keeps_order_build_profiles_and_header_roots(tmp_path):
             f"#if FEATURE\nint fn{i}(void);\n#endif\n", encoding="utf-8"
         )
     args = dict(sources=tmp_path, defines={"FEATURE": True}, roots="part2.h")
-    one = Project.load(**args).run()
+    one = Project.load(**args, jobs=1).run()
     many = Project.load(**args, jobs=2).run()
     assert one.model.to_bytes() == many.model.to_bytes()
     assert one.diagrams == many.diagrams
