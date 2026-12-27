@@ -1,6 +1,6 @@
 # c2puml
 
-[![Tests](https://github.com/fischerjooo/c2puml/actions/workflows/00-test.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/00-test.yml)
+[![Tests](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml)
 
 Generate PlantUML from C sources and headers. Use one profile for an API review,
 another for implementation details, and a shared template for the architecture
@@ -46,7 +46,7 @@ render:
   sections: [functions, globals]
   labels: {functions: Operations}
   format:
-    parameter: "{{ item.name }}: {{ item.type }}"
+    parameter: "{{ item.name }}: {{ type_name }}"
     function: "{{ visibility }} {{ item.name }}({{ parameters }}) : {{ return_type }}"
 ```
 
@@ -58,6 +58,7 @@ after changing source filters, transformations or build definitions.
 
 - [Configuration and profiles](docs/configuration.md) covers paths, selection rules, renaming, preprocessor conditions and CLI stages.
 - [Templates and formatting](docs/puml_template.md) describes the template variables, format hooks and complete layouts.
+- [Python API](docs/specification.md) shows how to generate diagrams in memory.
 - [Controller example](examples/controller/) includes the editable project and two rendered previews.
 - [Larger example](tests/example/config.json) exercises nested records, callbacks and ordered transformations.
 
@@ -81,4 +82,6 @@ bash scripts/run_example.sh
 ```
 
 The tests compare both controller profiles to [exact PlantUML output](tests/golden/).
-Pull request CI also renders the examples to SVG.
+Pull request CI renders the examples to PNG and SVG. Open the **diagrams**
+artifact for the gallery. See the [workflow guide](https://github.com/fischerjooo/c2puml/blob/main/.github/workflows/README.md)
+for local coverage, Pages deployment and manual releases.

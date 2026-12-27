@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>c2puml · C source diagrams and test reports</title>
+  <style>
+    * {box-sizing:border-box}
+    body {margin:auto; padding:2rem 1.3rem; max-width:66rem; font:1rem/1.6 system-ui,sans-serif; color:#152b40; background:#f6faf9}
+    header,nav {display:flex; align-items:center; flex-wrap:wrap; gap:1.5rem}
+    header {justify-content:space-between; border-bottom:1px solid #cedddc; padding-bottom:1rem}
+    strong {font:700 1.4rem monospace}
+    a {color:#006550; text-underline-offset:.25rem}
+    h1 {font-size:clamp(2rem,5vw,3rem); line-height:1.15; margin:2.5rem 0 1rem}
+    pre {background:#152b40; color:white; padding:1.2rem; border-radius:.6rem; overflow:auto}
+    section {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:1.2rem; margin:2rem 0}
+    section a {display:flex; flex-direction:column; padding:1.3rem; background:white; border:1px solid #cedddc; border-radius:.6rem; font-weight:650}
+    img {width:100%; height:16rem; object-fit:contain; margin:1rem 0}
+  </style>
+</head>
+<body>
+  <header>
+    <strong>c2puml</strong>
+    <nav aria-label="Project">
+      <a href="https://github.com/fischerjooo/c2puml">GitHub</a>
+      <a href="https://github.com/fischerjooo/c2puml/blob/main/docs/configuration.md">Configuration</a>
+      <a href="https://github.com/fischerjooo/c2puml/blob/main/docs/puml_template.md">Templates</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Generate PlantUML from C</h1>
+    <p>These two views use the same pump controller sources. Select a profile to change the declarations, labels and layout.</p>
+    <pre><code>python -m pip install -e .
+c2puml -c examples/controller/c2puml.yaml --profile api --stdout</code></pre>
+    <section aria-label="Controller diagrams">
+      <a href="artifacts/output_example/api/pump-api.svg">Public API
+        <img src="artifacts/output_example/api/pump-api.svg" alt="Pump operations, state and mode">
+      </a>
+      <a href="artifacts/output_example/architecture/system.svg">Component dependencies
+        <img src="artifacts/output_example/architecture/system.svg" alt="The monitor and pump use the pump header">
+      </a>
+    </section>
+    <nav aria-label="Reports">
+      <a href="artifacts/output_example/diagram_index.html">All diagrams and sources</a>
+      <a href="artifacts/test_reports/test_summary.html">Test results</a>
+      <a href="artifacts/coverage/htmlcov/index.html">Code coverage</a>
+    </nav>
+  </main>
+</body>
+</html>

@@ -193,3 +193,7 @@ tmp*
 output/
 .ruff_cache/
 !tests/golden/*.puml
+
+# Local reports and rendered examples
+/reports/
+/gallery/
