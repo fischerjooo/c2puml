@@ -1,0 +1,98 @@
+"""Line continuity during preprocessing, body compaction and C extraction."""
+
+from __future__ import annotations
+
+import pytest
+
+from c2puml import CParser, PreprocessorManager
+from c2puml.core import c_grammar
+from c2puml.core.preprocessor import ConditionalError
+
+
+def test_spliced_comment_delimiters_hide_directives_and_end_at_first_close() -> None:
+    source = r"""# /\
+* label *\
+/ include "api.h"
+#if 1 /\
+* ignored
+#error in condition
+*/
+int before;
+#endif
+/\
+* ignored
+#error in block
+*\
+/
+int middle;
+/* more */
+int after;
+/\
+/ continued \
+#error in line comment
+"""
+    model = CParser().parse_source(source, defines={})
+    assert model.includes == {"api.h"}
+    assert [g.name for g in model.globals] == ["before", "middle", "after"]
+
+
+def test_spliced_comment_end_before_another_block_preserves_code() -> None:
+    source = '/* start *\\\n/ int preserved; /* end */ const char *s = "/\\\n*";'
+    model = CParser().parse_source(source)
+    assert [g.name for g in model.globals] == ["preserved", "s"]
+    assert model.globals[-1].value == '"/\\\n*"'
+
+
+def test_splicing_a_comment_cannot_continue_the_next_blank_line() -> None:
+    source = "// two backslashes " + "\\\\" + "\n\nint value;\n"
+    model = CParser().parse_source(source)
+    assert [g.name for g in model.globals] == ["value"]
+
+
+@pytest.mark.parametrize("lines", [1, 127, 128, 129, 1024])
+def test_plain_lines_do_not_hide_lexical_boundaries(lines: int) -> None:
+    code = "x = x + 1;\n" * lines
+    source = (
+        "#if ACTIVE\n"
+        + code
+        + 'const char *s = "#else";\n'
+        + code
+        + "/* fake\n#error bad\n*/ #else\nint hidden;\n#endif\n"
+    )
+    text, _, _ = PreprocessorManager().prepare(source, {"ACTIVE": True})
+    assert text.count("x = x + 1;") == lines * 2
+    assert "hidden" not in text
+    final = source.count("\n") + 1
+    assert text.count("\n") == final - 1
+    with pytest.raises(ConditionalError, match=rf"line {final}: #error final"):
+        CParser().parse_source(source + "#error final\n", defines={})
+
+
+def test_short_function_bodies_match_full_parse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = "".join(
+        f"int f{i}(int n) {{ if (n > {i}) {{ return n; }} return -1; }}\n"
+        for i in range(50)
+    )
+    compact, ranges = c_grammar._compact(source.encode())
+    assert len(ranges) == 50 and len(compact) < len(source)
+    parsed = CParser().parse_source(source)
+    assert len(parsed.functions) == 50
+    monkeypatch.setattr(c_grammar, "_compact", lambda data: (data, []))
+    assert parsed == CParser().parse_source(source)
+
+
+@pytest.mark.parametrize("spaces", ["", " ", "\t", " \t"])
+def test_scanner_and_grammar_agree_on_continued_lines(spaces: str) -> None:
+    splice = "\\" + spaces + "\n"
+    code = (
+        f"/{splice}* int hidden;\n#error ignored\n*{splice}/\n"
+        f"int val{splice}ue;\n"
+        f"// skipped {splice}int ignored;\nint last;"
+    )
+    model = CParser().parse_source(code, defines={})
+    assert [(item.type, item.name) for item in model.globals] == [
+        ("int", "value"),
+        ("int", "last"),
+    ]

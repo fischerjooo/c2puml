@@ -1,0 +1,80 @@
+"""Run the copyable guide examples against the installed package."""
+
+import re
+import runpy
+import shlex
+import shutil
+import sys
+from io import StringIO
+from pathlib import Path
+
+import pytest
+
+from c2puml import main
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+
+
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    shutil.copytree(
+        ROOT / "examples/controller",
+        tmp_path / "examples/controller",
+        ignore=shutil.ignore_patterns("output"),
+    )
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    "guide", ["docs/specification.md", "README.md", "examples/controller/README.md"]
+)
+def test_python_guide(workspace: Path, guide: str) -> None:
+    text = (ROOT / guide).read_text(encoding="utf-8")
+    examples = re.findall(r"^```python\n(.*?)^```$", text, re.M | re.S)
+    assert examples
+    for i, example in enumerate(examples):
+        script = workspace / f"guide_{i}.py"
+        script.write_text(example, encoding="utf-8")
+        runpy.run_path(str(script), run_name="__main__")
+
+
+@pytest.mark.parametrize("guide", ["configuration", "puml_template"])
+def test_cli_recipes(
+    guide: str,
+    workspace: Path,
+    capsys: pytest.CaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    text = (DOCS / f"{guide}.md").read_text(encoding="utf-8")
+    # File labels are part of the recipe. Write each example beside its inputs.
+    files = re.findall(
+        r"^\*\*`([\w./-]+)`\*\*\n\n```(?:c|yaml|jinja)\n(.*?)^```$",
+        text,
+        re.M | re.S,
+    )
+    assert files
+    for name, content in files:
+        path = workspace / name
+        assert path.resolve().is_relative_to(workspace.resolve())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    # Check each PlantUML excerpt against its preceding command group.
+    blocks = re.findall(r"^```(sh|plantuml)\n(.*?)^```$", text, re.M | re.S)
+    assert blocks
+    output = ""
+    for language, block in blocks:
+        if language == "plantuml":
+            assert block.strip() in output
+            continue
+        for command in block.splitlines():
+            program, *args = shlex.split(command)
+            assert program == "c2puml"
+            if "<" in args:
+                source = Path(args.pop()).read_text(encoding="utf-8")
+                assert args.pop() == "<"
+                monkeypatch.setattr(sys, "stdin", StringIO(source))
+            assert main(args) == 0, command
+        output = capsys.readouterr().out

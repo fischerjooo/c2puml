@@ -1,0 +1,41 @@
+@startuml packet
+
+left to right direction
+hide circle
+skinparam backgroundColor transparent
+skinparam shadowing false
+skinparam roundcorner 16
+skinparam classAttributeIconSize 0
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #172449
+skinparam classFontStyle bold
+skinparam classBorderColor #48568A
+skinparam arrowColor #4456CA
+skinparam arrowThickness 1.5
+skinparam ranksep 52
+
+class "Packet" as TYPEDEF_PACKET <<struct>> #E7ECFF
+{
+    sequence : unsigned int
+    sample : Sample
+}
+
+class "Sample" as TYPEDEF_SAMPLE <<struct>> #E7ECFF
+{
+    channel : Channel
+    value : int
+}
+
+class "Channel" as TYPEDEF_CHANNEL <<enumeration>> #D4F5EE
+{
+    PRESSURE = 1
+    TEMPERATURE = 2
+    SPEED = 3
+}
+
+
+' Uses relationships
+TYPEDEF_PACKET --> TYPEDEF_SAMPLE
+TYPEDEF_SAMPLE --> TYPEDEF_CHANNEL
+
+@enduml

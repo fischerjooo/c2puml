@@ -4,6 +4,15 @@ from __future__ import annotations
 
 import re
 
+# C joins continued lines before recognizing comments. Delimiters can straddle
+# those joins, but the directive scanner still needs the original line numbers.
+SPLICE = r"\\[ \t]*\n"
+_GAP = rf"(?:{SPLICE})*"
+COMMENT = (
+    rf"/{_GAP}/(?:[^\n]*{SPLICE})*[^\n]*"
+    rf"|/{_GAP}\*[\s\S]*?(?:\*{_GAP}/|\Z)"
+)
+
 # Consume ordinary text in runs, with one repetition per escape sequence.
 # Repeating an alternation per character wastes memory on generated strings.
 STRING = r'"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"'

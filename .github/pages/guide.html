@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ label }}{% endblock %}
+{% block body %}
+  <div class="reading">
+    <aside>
+      <div class="eyebrow">On this page</div>
+      <nav aria-label="On this page">
+        {% for slug, title in sections %}
+        <a href="#{{ slug }}">{{ title }}</a>
+        {% endfor %}
+      </nav>
+      <a class="source" href="{{ repo }}/blob/main/{{ source }}">View Markdown →</a>
+    </aside>
+    <article>{{ html|safe }}</article>
+  </div>
+{% endblock %}

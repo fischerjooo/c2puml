@@ -7,3 +7,6 @@ build>=1
 twine>=5
 mypy==2.5.0; python_version >= "3.12"
 types-PyYAML; python_version >= "3.12"
+# Static guide builder in .github/pages
+markdown-it-py>=3,<5
+Pygments>=2.16,<3

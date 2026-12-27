@@ -24,8 +24,22 @@ python -m pytest tests/integration tests/example
 ```
 
 Standalone tests live in `tests/test_*.py`. Use `tmp_path` for files. The
-rendering tests compare both controller profiles with the complete PlantUML
+rendering tests compare both controller profiles and telemetry variants with the complete PlantUML
 text in [golden](golden/), including whitespace and ordering.
+
+## Exercise the published examples
+
+Run `python -m pytest -q tests/test_documentation.py tests/test_rendering.py`
+to check the Python and CLI recipes, profiles and PlantUML snapshots. Keep
+the file labels in the guides directly above their fenced examples. The
+tests run those examples in a temporary directory, including the C input
+and YAML files, so they also run against the installed wheel.
+
+`tests/test_gallery_build.py` checks bounded render batches, timeouts and
+corrupt images without starting Java. Run `bash scripts/run_all.sh` to
+exercise real PlantUML, optionally passing a jar path. PNG and SVG render
+concurrently when four or more CPUs are available. Each format has two
+PlantUML threads and a three-minute timeout per batch.
 
 ## Check C declarator binding
 

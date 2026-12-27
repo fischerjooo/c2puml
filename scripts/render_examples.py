@@ -5,21 +5,31 @@ from __future__ import annotations
 import argparse
 import os
 import subprocess
-from html import escape
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
+from struct import unpack_from
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 from xml.etree import ElementTree
+from zlib import crc32
+
+from jinja2 import Environment, FileSystemLoader
 
 from c2puml import Project
+from c2puml.core.workers import _cpu_count
 from c2puml.outputs import write_outputs
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLLER = "examples/controller/c2puml.yaml"
+TELEMETRY = "examples/controller/telemetry.yaml"
 VIEWS = [
     ("api", "Public API", CONTROLLER, "api"),
     ("architecture", "Dependencies", CONTROLLER, "architecture"),
     ("detail", "Implementation", CONTROLLER, None),
+    ("packet", "Packet types", TELEMETRY, None),
+    ("timestamped", "Timestamped packet", TELEMETRY, "timestamped"),
     ("", "Larger example", "tests/example/config.json", None),
 ]
 
@@ -33,46 +43,91 @@ def generate(stage: Path) -> dict[str, list[Path]]:
     return groups
 
 
+def _batches(files: list[Path]) -> Iterator[list[Path]]:
+    """Keep arguments below the Windows command line limit, even with spaces."""
+    batch: list[Path] = []
+    length = 0
+    for path in files:
+        size = len(str(path).encode("utf-16-le")) // 2 + 3
+        if batch and (len(batch) == 128 or length + size > 24000):
+            yield batch
+            batch, length = [], 0
+        batch.append(path)
+        length += size
+    if batch:
+        yield batch
+
+
 def render(files: list[Path], jar: Path | None, output: Path | None = None) -> None:
-    command = ["java", "-Djava.awt.headless=true", "-jar", jar] if jar else ["plantuml"]
+    """Render independent formats concurrently when each can use two cores."""
+    command: list[str | Path] = (
+        ["java", "-Djava.awt.headless=true", "-jar", jar] if jar else ["plantuml"]
+    )
     if output:
         command.extend(["-o", output])
-    for fmt in ("svg", "png"):
-        subprocess.run(
-            [*command, "-charset", "UTF-8", "-nbthread", "2", "-t" + fmt, *files],
-            check=True,
-        )
+    command.extend(["-charset", "UTF-8", "-nbthread", "2"])
+
+    def run(batch: list[Path], fmt: str) -> None:
+        try:
+            subprocess.run([*command, "-t" + fmt, *batch], check=True, timeout=180)
+        except subprocess.SubprocessError as exc:
+            reason = (
+                "timed out" if isinstance(exc, subprocess.TimeoutExpired) else "failed"
+            )
+            raise ValueError(
+                f"PlantUML {fmt} {reason} for batch starting at {batch[0].name}"
+            ) from exc
+
+    workers = 2 if _cpu_count() >= 4 else 1
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for batch in _batches(files):
+            list(pool.map(partial(run, batch), ("svg", "png")))
+
+
+def _valid_png(data: bytes) -> bool:
+    """Check chunk boundaries and checksums without decompressing the image."""
+    if not data.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"):
+        return False
+    offset = 8
+    pixels = False
+    view = memoryview(data)
+    while offset + 12 <= len(data):
+        size = unpack_from(">I", data, offset)[0]
+        kind = data[offset + 4 : offset + 8]
+        end = offset + size + 8
+        if (
+            end + 4 > len(data)
+            or crc32(view[offset + 4 : end]) != unpack_from(">I", data, end)[0]
+        ):
+            return False
+        offset = end + 4
+        if kind == b"IEND":
+            return pixels and not size and offset == len(data)
+        if kind == b"IDAT" and size:
+            pixels = True
+    return False
+
+
+def _images(source: Path) -> tuple[bytes, bytes]:
+    try:
+        svg = source.with_suffix(".svg").read_bytes()
+        png = source.with_suffix(".png").read_bytes()
+        root = ElementTree.fromstring(svg)
+    except (OSError, LookupError, ElementTree.ParseError) as exc:
+        raise ValueError(f"Invalid PlantUML output for {source.name}: {exc}") from exc
+    if root.tag != "{http://www.w3.org/2000/svg}svg":
+        raise ValueError(f"Expected SVG for {source.name}")
+    if not _valid_png(png):
+        raise ValueError(f"Expected PNG for {source.name}")
+    return svg, png
 
 
 def gallery(groups: dict[str, list[Path]]) -> bytes:
-    html = [
-        '<!doctype html><html lang="en"><meta charset="utf-8">',
-        '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        "<title>c2puml diagrams</title>",
-        "<style>body{font:1rem/1.6 system-ui;margin:2rem auto;max-width:62rem;"
-        "padding:0 1rem;color:#15304a}a{color:#006550}img{max-width:100%;"
-        "max-height:24rem;display:block;margin:1rem auto}article{padding:1rem;"
-        "border:1px solid #ccd9de;border-radius:.6rem;margin:1rem 0}"
-        "h3{margin:0}a{margin-right:1rem}</style>",
-        "<h1>c2puml diagrams</h1>",
-        '<nav aria-label="Views">',
-    ]
-    for index, (title, files) in enumerate(groups.items()):
-        html.append(f'<a href="#view-{index}">{escape(title)} ({len(files)})</a>')
-    html.append("</nav>")
-    for index, (title, files) in enumerate(groups.items()):
-        html.append(f'<h2 id="view-{index}">{escape(title)}</h2>')
-        for path in files:
-            name = escape(path.stem)
-            url = quote(path.with_suffix("").as_posix())
-            html.append(
-                f'<article><h3>{name}</h3><a href="{url}.svg">'
-                f'<img loading="lazy" src="{url}.png" alt="{name} diagram"></a>'
-                f'<a href="{url}.puml">PlantUML source</a>'
-                f'<a href="{url}.svg">SVG</a><a href="{url}.png">PNG</a></article>'
-            )
-    html.append("</html>")
-    return ("\n".join(html) + "\n").encode()
+    """Keep the gallery portable, including when opened directly from disk."""
+    env = Environment(loader=FileSystemLoader(ROOT / "scripts"), autoescape=True)
+    env.filters["stem_url"] = lambda path: quote(path.with_suffix("").as_posix())
+    template = env.get_template("gallery.html.j2")
+    return template.render(groups=groups, count=sum(map(len, groups.values()))).encode()
 
 
 def build(base: Path, jar: Path | None, existing: bool) -> None:
@@ -81,7 +136,9 @@ def build(base: Path, jar: Path | None, existing: bool) -> None:
         stage = Path(work)
         if existing:
             groups = {
-                "Diagrams": sorted(p.relative_to(base) for p in base.glob("*.puml"))
+                "Diagrams": sorted(
+                    p.relative_to(base) for p in base.glob("*.puml") if p.is_file()
+                )
             }
         else:
             groups = generate(stage)
@@ -93,20 +150,15 @@ def build(base: Path, jar: Path | None, existing: bool) -> None:
 
         files = {"diagram_index.html": gallery(groups)}
         for path in sources:
-            svg = (stage / path.with_suffix(".svg")).read_bytes()
-            png = (stage / path.with_suffix(".png")).read_bytes()
-            if ElementTree.fromstring(svg).tag != "{http://www.w3.org/2000/svg}svg":
-                raise ValueError(f"Expected SVG for {path}")
-            if not (
-                png.startswith(b"\x89PNG\r\n\x1a\n") and png.endswith(b"IEND\xaeB`\x82")
-            ):
-                raise ValueError(f"Expected PNG for {path}")
+            svg, png = _images(stage / path)
             files[path.with_suffix(".svg").as_posix()] = svg
             files[path.with_suffix(".png").as_posix()] = png
             if not existing:
                 files[path.as_posix()] = (stage / path).read_bytes()
         write_outputs(base, files, set())
-        print(f"Rendered {len(sources)} diagrams in {base / 'diagram_index.html'}")
+        count = len(sources)
+        label = "diagram" if count == 1 else "diagrams"
+        print(f"Rendered {count} {label} in {base / 'diagram_index.html'}")
 
 
 def main() -> None:
@@ -126,12 +178,7 @@ def main() -> None:
     os.chdir(ROOT)  # The legacy JSON example uses repository-relative paths.
     try:
         build(base, jar, args.existing)
-    except (
-        OSError,
-        ValueError,
-        subprocess.CalledProcessError,
-        ElementTree.ParseError,
-    ) as exc:
+    except (OSError, ValueError) as exc:
         parser.error(str(exc))
 
 
