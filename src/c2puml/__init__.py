@@ -27,7 +27,7 @@ from .models import (
 )
 from .project import Project, Result
 
-__version__ = "3.0.0"
+__version__ = "2026.0.0"
 __author__ = "C2PUML Team"
 
 # Preserve imports such as "from c2puml.parser import Parser".

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version_override:
-        description: Optional public Python version, with or without v (defaults to UTC YYYY.M.D)
+        description: Optional public Python version, with or without v (defaults to pyproject.toml)
         type: string
         default: ""
       release_notes:
@@ -44,11 +44,13 @@ jobs:
           python -m pip install build packaging twine pytest
           python - <<'PY'
           import os
+          import tomllib
           from datetime import UTC, datetime
           from packaging.version import Version
 
           today = datetime.now(UTC).date()
-          default = f"{today.year}.{today.month}.{today.day}"
+          with open("pyproject.toml", "rb") as project:
+              default = tomllib.load(project)["project"]["version"]
           version = Version(os.environ["VERSION_OVERRIDE"].strip() or default)
           if version.local or version.epoch:
               raise SystemExit("Use a public version without an epoch or local suffix.")

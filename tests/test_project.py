@@ -2,13 +2,22 @@
 
 import json
 import os
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 
-from c2puml import Config, FileModel, ModelVerifier, Project, ProjectModel
+from c2puml import Config, FileModel, ModelVerifier, Project, ProjectModel, __version__
 from c2puml.main import main
 from c2puml.outputs import safe_relative_path, validate_destinations, write_outputs
+
+
+def test_cli_and_python_versions_match_the_distribution(capsys):
+    assert __version__ == version("c2puml")
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == f"c2puml {__version__}\n"
 
 
 @pytest.fixture

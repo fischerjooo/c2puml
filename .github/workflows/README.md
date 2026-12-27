@@ -41,10 +41,11 @@ job requests Pages and identity token write permissions.
 
 ## Release and publish
 
-1. Run **10** from main after reviewing the checks. The version defaults to the
-   UTC date, such as `2026.12.27`. To make a second release on the same day,
-   supply a distinct public Python version such as `2026.12.27.post1`.
-   The optional `release_notes` field accepts Markdown.
+1. Run **10** from main after reviewing the checks. Leave `version_override`
+   empty to use the version in `pyproject.toml`, which produces a tag such as
+   `v2026.0.0`. For a release candidate, set it to a version such as
+   `2026.0.0rc1`. An override only changes the release snapshot. Existing tags
+   cannot be reused. The optional `release_notes` field accepts Markdown.
 2. Review the tag, wheel, source distribution and `SHA256SUMS` on GitHub.
 3. To publish that release, run **11** from main with the exact `tag`,
    including the leading `v`. The workflow compares the downloaded files with
