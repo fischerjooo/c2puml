@@ -40,6 +40,19 @@ jobs:
           cmp tests/golden/packet-time.puml gallery/timestamped/packet-time.puml
       - name: Build guides and verify links to the rendered examples
         run: python .github/pages/build.py site --gallery gallery
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - name: Build and test Studio against the released wheel
+        working-directory: studio
+        run: |
+          npm ci --ignore-scripts
+          npm run build:latest
+          npx playwright install --with-deps chromium --only-shell
+          npm test
+          cp -R dist ../site/playground
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diagrams

@@ -3,6 +3,10 @@ name: "01. Test and Coverage"
 on:
   push:
     branches: [main, master]
+  workflow_run:
+    workflows: ["11. Publish to PyPI"]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +18,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     uses: ./.github/workflows/00-test.yml
 
   pages:
