@@ -1,0 +1,40 @@
+{% from "ids.j2" import number with context %}
+{% set modules = nodes | selectattr("kind", "equalto", "source") | list %}
+{% if modules | length < 2 %}
+{{ default }}
+{% else %}
+@startuml {{ diagram_name }}
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam roundcorner 16
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #19284A
+skinparam componentBorderColor #7282AC
+skinparam arrowColor #465AC7
+skinparam arrowFontColor #354579
+skinparam arrowThickness 1.4
+skinparam ranksep 40
+{% set labels = {"Demo": "Application", "Csm": "Service manager", "CryIf": "Crypto interface", "Crypto": "Crypto driver"} %}
+{% set colors = {"Demo": "#F1F4F9", "Csm": "#E7E9FF", "CryIf": "#D8F5EC", "Crypto": "#FFEDD4"} %}
+{% for module in modules %}
+component "<size:16>**{{ module.name | puml_quote }}**</size>  /  {{ labels.get(module.name, 'Module') }}\n{% for fn in module.data.functions if not fn.is_static %}\n{{ fn.name | puml_quote }}(){% endfor %}" as {{ module.id }} {{ colors.get(module.name, module.color) }}
+{% endfor %}
+
+' The forward and reverse module dependencies come from direct includes.
+' The labels explain the role of each dependency in this demo.
+{% set routes = {
+  "DEMO": ["CSM", "Hash jobs " ~ number("CSM_JOB_SYNC") ~ " / " ~ number("CSM_JOB_ASYNC")],
+  "CSM": ["CRYIF", "Channel " ~ number("CRYIF_CHANNEL_HASH") ~ "  ·  Primitive " ~ number("CRYIF_PRIMITIVE_SHA256")],
+  "CRYIF": ["CRYPTO", "Object " ~ number("CRYPTO_OBJECT_HASH") ~ "  ·  Primitive " ~ number("CRYPTO_PRIMITIVE_SHA256")]
+} %}
+{% for edge in edges if edge.depth == 1 %}
+{% for target in modules if edge.target == "HEADER_" ~ target.id %}
+{% if edge.source in routes and routes[edge.source][0] == target.id %}
+{{ edge.source }} --> {{ target.id }} : {{ routes[edge.source][1] }}
+{% elif target.id in ["CSM", "CRYIF"] and routes[target.id][0] == edge.source %}
+{{ edge.source }} .[#14816F]up.> {{ target.id }} : <color:#10745F>callback</color>
+{% endif %}
+{% endfor %}
+{% endfor %}
+@enduml
+{% endif %}

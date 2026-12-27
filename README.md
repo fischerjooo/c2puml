@@ -31,6 +31,12 @@ package and PlantUML run in your browser. Download the diagram or save the
 project as a ZIP before clearing browser storage.
 [Studio guide and limits](https://github.com/fischerjooo/c2puml/blob/main/studio/README.md).
 
+[Explore the AUTOSAR Crypto Stack](https://fischerjooo.github.io/c2puml/playground/?example=autosar).
+Follow a hash job from Csm through CryIf to the Crypto Driver, or
+[trace the standard types](https://fischerjooo.github.io/c2puml/playground/?example=autosar&profile=dependencies).
+The [C example and build instructions](https://github.com/fischerjooo/c2puml/tree/main/examples/autosar)
+include a runnable host test.
+
 ## Install
 
 Use Python 3.9 or later.

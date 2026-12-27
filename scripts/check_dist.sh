@@ -13,7 +13,7 @@ python -m twine check --strict dist/*
 tar -xzf dist/c2puml-*.tar.gz --strip-components=1 -C "$unpack"
 
 # Include files under development while skipping ignored reports and caches.
-git ls-files -z --cached --others --exclude-standard -- docs examples/controller scripts src/c2puml tests \
+git ls-files -z --cached --others --exclude-standard -- docs examples/autosar examples/controller scripts src/c2puml tests \
     LICENSE MANIFEST.in README.md main.py pyproject.toml requirements-dev.txt |
 while IFS= read -r -d '' file; do
     if [[ -f "$file" ]]; then

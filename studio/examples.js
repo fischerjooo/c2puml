@@ -125,6 +125,7 @@ render:
 function demo(name, description, files, active, config = "", profile = "") {
   return { name, description, files, active, config, profile };
 }
+// The index of each example is stored in users’ saved workspaces. Append new entries.
 export const examples = [
   demo(
     "Motor controller",
@@ -232,4 +233,14 @@ Status start(Driver *driver);
     ),
     "include/module_0.h",
   ),
+  {
+    slug: "autosar",
+    name: "AUTOSAR Crypto Stack",
+    description:
+      "Explore Csm, CryIf and the Crypto Driver. Switch profiles to inspect job types and interfaces.",
+    files: AUTOSAR_FILES,
+    active: "Csm/Csm.c",
+    config: "c2puml.yaml",
+    profile: "architecture",
+  },
 ];

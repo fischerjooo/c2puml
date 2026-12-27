@@ -20,13 +20,21 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Install c2puml and local renderers
+      - name: Install c2puml, local renderers and C dependencies
         run: |
           python -m pip install . 'markdown-it-py>=3,<5' 'Pygments>=2.16,<3'
           sudo apt-get -o Acquire::Retries=3 update -qq
-          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends plantuml graphviz
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends plantuml graphviz gcc libssl-dev
       - name: Check parsed C declarators against GCC
         run: python scripts/check_declarators.py
+      - name: Compile and run the AUTOSAR crypto example
+        working-directory: examples/autosar
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic \
+            -IShared -ICsm -ICryIf -ICrypto -IDemo \
+            Csm/Csm.c CryIf/CryIf.c Crypto/Crypto.c Demo/Demo.c \
+            -lcrypto -o "$RUNNER_TEMP/autosar-demo"
+          "$RUNNER_TEMP/autosar-demo"
       - name: Compile the controller and render all examples
         run: |
           gcc -Wall -Wextra -Werror -fsyntax-only examples/controller/src/*.c

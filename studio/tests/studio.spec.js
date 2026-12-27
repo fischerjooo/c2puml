@@ -75,14 +75,20 @@ test("all examples render and the template drives the preview", async ({
   test.setTimeout(150000);
   await page.goto("./");
   await ready(page);
-  for (let i = 1; i < 10; i++) {
-    await page.locator("#examples").click();
-    const choice = page.locator(".examples button").nth(i);
+  await page.locator("#examples").click();
+  const choices = page.locator(".examples button");
+  const count = await choices.count();
+  await expect(choices.filter({ hasText: "AUTOSAR Crypto Stack" })).toHaveCount(
+    1,
+  );
+  for (let i = 1; i < count; i++) {
+    if (i > 1) await page.locator("#examples").click();
+    const choice = choices.nth(i);
     const title = await choice.locator("span").textContent();
     await choice.click();
     await expect(page.locator("#name")).toHaveText(title);
     await ready(page);
-    if (i === 6) {
+    if (title === "Template workshop") {
       await replace(
         page,
         '@startuml\nclass "{{ project_name }}" as Demo\n@enduml\n',
@@ -91,7 +97,7 @@ test("all examples render and the template drives the preview", async ({
       await expect(page.locator("#raw pre")).toContainText(" as Demo");
       await ready(page);
     }
-    if (i === 9)
+    if (title === "Many files")
       await expect(page.locator("#diagramList option")).toHaveCount(120);
   }
 });
