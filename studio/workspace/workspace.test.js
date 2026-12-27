@@ -234,6 +234,7 @@ test("IndexedDB saves snapshots and lists projects without leaking file content"
 test("ZIP restores generation selections but never the local workspace ID", async () => {
   const options = {
     config: "c2puml.yaml",
+    transformations: "rules/api.json",
     profile: "api",
     root: "src/pump.c",
     active: "src/pump.c",
@@ -242,7 +243,11 @@ test("ZIP restores generation selections but never the local workspace ID", asyn
   const zip = await exportZip({
     ...project,
     ...options,
-    files: { ...project.files, "c2puml.yaml": "source_folders: [src]" },
+    files: {
+      ...project.files,
+      "c2puml.yaml": "source_folders: [src]",
+      "rules/api.json": '{"transformations": {}}',
+    },
   });
   const imported = await importFiles([new File([zip], "restored.zip")]);
   assert.deepEqual(imported.studio, options);

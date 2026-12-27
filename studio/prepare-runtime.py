@@ -13,11 +13,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODULES = HERE / "node_modules"
 PYODIDE = MODULES / "pyodide"
-VERSION = os.getenv("STUDIO_VERSION", "2026.2.0")
-CHECKSUM = os.getenv(
-    "STUDIO_WHEEL_SHA256",
-    "9d9c86fa95076e15d2439b40a3410fe84087985001ad2a6a0751f0a397fc1ed0",
-)
+PIN = json.loads((HERE / "wheel.json").read_text(encoding="utf-8"))
+VERSION = os.getenv("STUDIO_VERSION", PIN["version"])
+CHECKSUM = os.getenv("STUDIO_WHEEL_SHA256", PIN["sha256"])
 
 
 def download(url):

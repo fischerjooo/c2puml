@@ -7,7 +7,9 @@ const base = new URL(".", import.meta.url).href;
 let initializing;
 
 async function asset(name) {
-  const response = await fetch(new URL(name, base));
+  const url = new URL(name, base);
+  url.search = new URL(import.meta.url).search;
+  const response = await fetch(url);
   if (!response.ok)
     throw new Error(`Failed to load ${name} (HTTP ${response.status})`);
   return response.arrayBuffer();

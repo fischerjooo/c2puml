@@ -106,6 +106,36 @@ test("reports editable diagnostics then recovers in the same worker", async ({
   expect(fixed.diagrams["motor.puml"]).toContain("int speed");
 });
 
+test("standalone rules run after profile transforms and reject unrelated settings", async ({
+  page,
+}) => {
+  const config = "project.yaml";
+  const transformations = "rules.json";
+  const files = {
+    "motor.h": "void Motor_Open(void);",
+    [config]:
+      "source_folders: [.]\nprofiles:\n  api:\n    transformations:\n      rename: {functions: {'^Motor_': 'Public_'}}\n",
+    [transformations]:
+      '{"transformations":{"rename":{"functions":{"^Public_":""}}}}',
+  };
+  const request = { files, config, profile: "api", transformations };
+  const output = await generate(page, request);
+  expect(output.error).toBeUndefined();
+  expect(output.diagrams["motor.puml"]).toContain("Open(");
+  expect(output.diagrams["motor.puml"]).not.toMatch(/Public_Open|Motor_Open/);
+  files[transformations] = '{"render":{"roots":["*"]}}';
+  const invalid = await generate(page, request);
+  expect(invalid.diagnostics[0]).toMatchObject({
+    severity: "error",
+    path: transformations,
+  });
+  const outside = await generate(page, {
+    ...request,
+    transformations: "../outside.json",
+  });
+  expect(outside.error).toContain("Outside the project");
+});
+
 test("preserves UTF-8 positions and isolates virtual projects", async ({
   page,
   context,

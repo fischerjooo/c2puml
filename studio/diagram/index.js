@@ -29,9 +29,15 @@ export async function renderDiagram(puml) {
       "External includes, data and images are disabled in local previews.",
     );
   }
-  worker ??= new Worker(new URL("diagram/worker.js", document.baseURI), {
-    type: "module",
-  });
+  worker ??= new Worker(
+    new URL(
+      "diagram/worker.js" + new URL(import.meta.url).search,
+      document.baseURI,
+    ),
+    {
+      type: "module",
+    },
+  );
   const current = worker;
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(

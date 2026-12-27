@@ -102,7 +102,7 @@ tree_sitter.on_parse = diagnostics.parsed
 logging.getLogger("c2puml").addHandler(diagnostics)
 
 
-def run(files, config, root, template, profile):
+def run(files, config, root, template, profile, transformations):
     for name, text in files.items():
         path = workspace_path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -116,6 +116,7 @@ def run(files, config, root, template, profile):
         jobs=1,
         roots=root or None,
         template=workspace_path(template) if template else None,
+        transformations=workspace_path(transformations) if transformations else None,
     )
     for folder in project.config.source_folders:
         workspace_path(folder)
@@ -175,7 +176,7 @@ def generate(data):
             request["files"],
             *(
                 request.get(key, "")
-                for key in ("config", "root", "template", "profile")
+                for key in ("config", "root", "template", "profile", "transformations")
             ),
         )
     except Exception as error:

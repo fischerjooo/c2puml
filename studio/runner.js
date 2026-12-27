@@ -19,9 +19,15 @@ function fail(error) {
 function dispatch(request) {
   active = request;
   if (!worker) {
-    worker = new Worker(new URL("runtime/worker.js", document.baseURI), {
-      type: "module",
-    });
+    worker = new Worker(
+      new URL(
+        "runtime/worker.js" + new URL(import.meta.url).search,
+        document.baseURI,
+      ),
+      {
+        type: "module",
+      },
+    );
     worker.onmessage = (e) => finish(e.data);
     worker.onerror = (e) =>
       fail(
@@ -71,6 +77,10 @@ export function recipe(p, result) {
   if (p.profile) {
     cli.push("--profile=" + shell(p.profile));
     args.push("profile=" + JSON.stringify(p.profile));
+  }
+  if (p.transformations) {
+    cli.push("--transform " + shell("./" + p.transformations));
+    args.push("transformations=" + JSON.stringify(p.transformations));
   }
   const warning =
     !p.config &&

@@ -16,8 +16,8 @@
     />
     <title>c2puml Studio</title>
     <link rel="icon" href="mark.svg" />
-    <link rel="stylesheet" href="app.css" />
-    <script type="module" src="app.js"></script>
+    <link rel="stylesheet" href="app.css?v=__BUILD__" />
+    <script type="module" src="app.js?v=__BUILD__"></script>
   </head>
   <body data-pane="editor">
     <header>
@@ -209,13 +209,10 @@
       <div class="space"></div>
       <span id="position"></span><span id="language"></span>
       <span id="saved"></span>
-      <a
-        id="version"
-        href="https://pypi.org/project/c2puml/"
-        target="_blank"
-        rel="noopener"
-        >c2puml</a
-      >
+      <button id="versions" title="Versions and updates" data-build="__BUILD__">
+        <span id="studioVersion">Studio __STUDIO_VERSION__</span>
+        <span id="version">c2puml</span>
+      </button>
     </footer>
     <div id="drag" hidden>
       <i data-i="CloudUpload"></i>Drop to add to this project

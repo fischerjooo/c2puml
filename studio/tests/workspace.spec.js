@@ -117,6 +117,58 @@ test("empty workspace accepts later edits, file picker and drop, then restores s
   await expect(editor(page)).toContainText("typedef long rpm_t;");
 });
 
+test("standalone transformation file works with one header and no project config", async ({
+  page,
+}) => {
+  await newProject(page);
+  await drop(page, {
+    "pump.h": "void Pump_Start(void);\nvoid internal_tick(void);",
+    "transformations.yaml":
+      "transformations:\n  remove: {functions: ['^internal_']}\ntransformations_2:\n  rename: {functions: {'^Pump_': ''}}\n",
+  });
+  await expect(page.locator("#status")).toHaveText("Generated", {
+    timeout: 35000,
+  });
+  await page.locator("[data-view=puml]").click();
+  const generated = page.locator("#raw pre");
+  await expect(generated).toContainText("Start(");
+  await expect(generated).not.toContainText(/Pump_Start|internal_tick/);
+  await page.locator("#configure").click();
+  const rules = dialog(page).getByLabel("Transformation file");
+  await expect(
+    dialog(page).getByRole("combobox", { name: "Configuration", exact: true }),
+  ).toHaveValue("");
+  await expect(rules).toHaveValue("transformations.yaml");
+  await rules.selectOption("");
+  await submit(page, null, "Apply");
+  await expect(generated).toContainText("internal_tick");
+  await tree(page, "transformations.yaml").click({ button: "right" });
+  await menu(page, "Use transformations");
+  await tree(page, "transformations.yaml").click({ button: "right" });
+  await menu(page, "Rename or move");
+  await submit(page, "rules/view.yml", "Save");
+  await expect(page.locator("#saved")).toHaveText("Saved locally");
+  await page.reload();
+  await expect(page.locator("#status")).toHaveText("Generated", {
+    timeout: 35000,
+  });
+  await page.locator("[data-view=usage]").click();
+  await expect(generated).toContainText("--transform './rules/view.yml'");
+  await expect(generated).toContainText('transformations="rules/view.yml"');
+  await page.locator("[data-view=puml]").click();
+  await tree(page, "rules").click({ button: "right" });
+  await menu(page, "Delete");
+  await submit(page, null, "Delete");
+  await expect(generated).toContainText("Pump_Start");
+  await expect(generated).toContainText("internal_tick");
+  await page.locator("#add").click();
+  await dialog(page).getByLabel("Start with").selectOption("transformations");
+  await submit(page, "rules.json");
+  await expect(page.locator("#formToggle")).toBeHidden();
+  await expect(generated).not.toContainText("internal_tick");
+  await expect(generated).toContainText("Pump_Start");
+});
+
 test("folder input and ZIP round trip preserve nested paths and independent local projects", async ({
   page,
 }, info) => {
