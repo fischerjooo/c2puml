@@ -74,17 +74,17 @@ assertions:
   puml:
     syntax_valid: true
     files:
-      test.c.puml:
+      test.puml:
         contains_lines:
           - 'class "Color" as TYPEDEF_COLOR <<enumeration>> #LightYellow'
           - 'RED = 0'
           - 'GREEN = 1'
           - 'BLUE = 2'
-          - 'class "Person" as STRUCT_PERSON <<struct>>'
+          - 'class "Person" as TYPEDEF_PERSON <<struct>>'
           - '+ int id'
           - '+ char* name'
           - '+ int age'
-          - 'class "Data" as UNION_DATA <<union>>'
+          - 'class "Data" as TYPEDEF_DATA <<union>>'
           - '+ int as_int'
           - '+ float as_float'
           - '+ char as_char'
@@ -92,7 +92,7 @@ assertions:
           - 'class "log_callback_t" as TYPEDEF_LOG_CALLBACK_T <<function pointer>> #LightYellow'
           - 'alias of int(* callback_t)(int, int)'
           - 'alias of void(* log_callback_t)(const char*)'
-          - 'class "String" as ALIAS_STRING <<typedef>>'
-          - 'class "Integer" as ALIAS_INTEGER <<typedef>>'
-          - 'original_type: char*'
-          - 'original_type: int'
+          - 'class "String" as TYPEDEF_STRING <<typedef>>'
+          - 'class "Integer" as TYPEDEF_INTEGER <<typedef>>'
+          - 'alias of char*'
+          - 'alias of int'

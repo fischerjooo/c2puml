@@ -105,7 +105,7 @@ assertions:
   puml:
     syntax_valid: true
     files:
-      example.c.puml:
+      example.puml:
         contains_lines:
         - '+ void Init()'
         - '+ int Calculate()'
@@ -117,5 +117,5 @@ assertions:
         - pattern: \+[^\-]*\n\s*\n[^\+]*\-
           description: Empty line between public and private function groups
         regex_not_matches:
-        - pattern: \-[^\n]*\n[^\n]*\+
+        - pattern: \n[ \t]*- [^\n]*\n[ \t]*\+\s
           description: Should not have private function followed by public function

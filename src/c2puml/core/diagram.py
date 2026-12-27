@@ -1,0 +1,279 @@
+"""Build the same ordered diagram for built-in layouts and user templates."""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+from ..models import FileModel, ProjectModel
+from .rendering import ARROWS, KINDS, RenderOptions, identifier
+
+# A callback declarator, including qualifiers, arrays and pointers to arrays.
+POINTER = re.compile(
+    r"\(\s*(?P<ptr>\*(?:\s*(?:\*|(?:const|volatile|restrict|_Atomic|__restrict__?)\b))*)"
+    r"(?:\s*(?P<name>[A-Za-z_]\w*))?\s*(?P<dims>(?:\[[^\]]*\]\s*)*)\)(?=\s*[\[(])"
+)
+
+
+@dataclass
+class Node:
+    id: str
+    name: str
+    kind: str
+    filename: str
+    data: Any
+    stereotype: str
+    color: str
+    placeholder: bool = False
+    sections: dict[str, list[str]] = field(default_factory=dict)
+    puml: str = ""
+
+
+@dataclass
+class Edge:
+    kind: str
+    source: str
+    target: str
+    arrow: str
+    depth: int = 0
+    puml: str = ""
+
+
+def is_header(file: FileModel) -> bool:
+    return file.name.lower().endswith((".h", ".hpp", ".hxx"))
+
+
+def basename(path: str) -> str:
+    return Path(path.strip('<>"').replace("\\", "/")).name
+
+
+class ProjectIndex:
+    """Resolve filenames and header visibility once for the whole generation run."""
+
+    def __init__(self, project: ProjectModel, *, templated=False):
+        self.name = project.project_name
+        self.files = {}
+        self.functions = set()
+        self.globals = set()
+        for file in project.files.values():
+            if file.name in self.files:
+                raise ValueError(f"Ambiguous filename in model: {file.name}")
+            if templated:
+                # Sort unordered sets once per project without mutating the model.
+                file = replace(
+                    file,
+                    includes=sorted(file.includes),
+                    placeholder_headers=sorted(file.placeholder_headers),
+                )
+            self.files[file.name] = file
+            if is_header(file):
+                self.functions.update(
+                    f.name for f in file.functions if f.is_declaration
+                )
+                self.globals.update(g.name for g in file.globals)
+
+    @staticmethod
+    def _links(file):
+        if file.include_relations or file.include_relations_resolved:
+            for link in file.include_relations:
+                yield (
+                    basename(link.source_file),
+                    basename(link.included_file),
+                    link.depth,
+                )
+        else:
+            for name in file.includes:
+                yield file.name, basename(name), 1
+
+    def dependencies(self, roots):
+        """Union each root's filtered closure, giving visible headers precedence."""
+        root_names = {root.name for root in roots}
+        visible = set(root_names)
+        placeholders = set()
+        relations = {}
+        for root in roots:
+            for source, target, depth in self._links(root):
+                if target not in self.files:
+                    continue
+                group = placeholders if target in root.placeholder_headers else visible
+                group.add(target)
+                pair = (source, target)
+                relations[pair] = min(depth, relations.get(pair, depth))
+        files = [
+            self.files[key]
+            if key in visible
+            else FileModel(
+                self.files[key].file_path,
+                name=key,
+                relative_path=self.files[key].relative_path,
+                includes=[],
+                placeholder_headers=[],
+            )
+            for key in sorted(visible | placeholders)
+        ]
+        # A C implementation may be textually included in another C file.
+        # Preserve its direct edges between already visible nodes, without
+        # pulling in additional headers beyond the configured closure.
+        for file in files:
+            if is_header(file) or file.name in root_names:
+                continue
+            for source, target, depth in self._links(file):
+                if source == file.name and target in visible:
+                    relations.setdefault((source, target), depth)
+        return files, placeholders - visible, relations
+
+
+class Diagram:
+    def __init__(
+        self, index: ProjectIndex, roots: list[FileModel], options: RenderOptions
+    ):
+        self.options = options
+        self.files, self.placeholders, self.includes = index.dependencies(roots)
+        self.nodes: list[Node] = []
+        self.edges: list[Edge] = []
+        self._aliases = set()
+        self._file_ids = {}
+        self._local_types = {}
+        self._types = defaultdict(list)
+        self._nodes()
+        # The default groups types by file. An explicit alternative order
+        # can put e.g. enums before records or headers before sources.
+        if options.kinds != list(KINDS):
+            self.nodes.sort(key=lambda node: options.kinds.index(node.kind))
+        self._edges()
+
+    def hide_empty_nodes(self):
+        """A blank node hook also removes its edges from the layout context."""
+        hidden = {node.id for node in self.nodes if not node.puml.strip()}
+        if hidden:
+            self.nodes[:] = [node for node in self.nodes if node.id not in hidden]
+            self.edges[:] = [
+                edge
+                for edge in self.edges
+                if edge.source not in hidden and edge.target not in hidden
+            ]
+
+    def _unique(self, value: str) -> str:
+        base = identifier(value.upper())
+        alias = base
+        i = 1
+        while alias in self._aliases:
+            i += 1
+            alias = f"{base}_{i}"
+        self._aliases.add(alias)
+        return alias
+
+    def _nodes(self):
+        for kind in ("source", "header"):
+            if kind not in self.options.kinds:
+                continue
+            for file in self.files:
+                header = kind == "header"
+                if is_header(file) != header:
+                    continue
+                name = Path(file.name).stem
+                alias = self._unique(("HEADER_" if header else "") + name)
+                self._file_ids[file.name] = alias
+                color = "#LightGreen" if header else "#LightBlue"
+                self.nodes.append(
+                    Node(
+                        alias,
+                        name,
+                        kind,
+                        file.name,
+                        file,
+                        kind,
+                        self.options.colors.get(kind, color),
+                        file.name in self.placeholders,
+                    )
+                )
+
+        for file in self.files:
+            callbacks = {
+                name
+                for name, a in file.aliases.items()
+                if (ptr := POINTER.search(a.original_type))
+                and a.original_type[ptr.end() :].lstrip().startswith("(")
+            }
+            for kind, collection in (
+                ("struct", file.structs),
+                ("enum", file.enums),
+                ("alias", file.aliases),
+                ("union", file.unions),
+            ):
+                if kind not in self.options.kinds:
+                    continue
+                for name, data in sorted(collection.items()):
+                    if kind == "struct" and name in callbacks:
+                        continue
+                    alias = self._unique("TYPEDEF_" + name)
+                    self._local_types.setdefault((file.name, name), alias)
+                    self._types[name].append(alias)
+                    stereotype = {
+                        "enum": "enumeration",
+                        "alias": "function pointer" if name in callbacks else "typedef",
+                    }.get(kind, kind)
+                    self.nodes.append(
+                        Node(
+                            alias,
+                            name,
+                            kind,
+                            file.name,
+                            data,
+                            stereotype,
+                            self.options.colors.get(kind, "#LightYellow"),
+                        )
+                    )
+
+    def _type_id(self, filename, name):
+        local = self._local_types.get((filename, name))
+        if local:
+            return local
+        # A project-wide diagram may have two file-local types with the same spelling.
+        # Avoid guessing the target of an ambiguous cross-file reference.
+        candidates = self._types.get(name, [])
+        return candidates[0] if len(candidates) == 1 else None
+
+    def _edges(self):
+        groups = defaultdict(list)
+        seen = set()
+
+        def add(kind, source, target, depth=0):
+            key = (kind, source, target)
+            if (
+                source
+                and target
+                and key not in seen
+                and kind in self.options.relationships
+            ):
+                seen.add(key)
+                groups[kind].append(Edge(kind, source, target, ARROWS[kind], depth))
+
+        for (src, dst), depth in sorted(self.includes.items()):
+            add("include", self._file_ids.get(src), self._file_ids.get(dst), depth)
+        anonymous = set()
+        for file in self.files:
+            for parent, children in sorted(file.anonymous_relationships.items()):
+                for child in sorted(children):
+                    if child in ("__anonymous_struct__", "__anonymous_union__"):
+                        continue
+                    child_id = self._type_id(file.name, child)
+                    if child_id:
+                        anonymous.add(child_id)
+                        add("contains", self._type_id(file.name, parent), child_id)
+        for node in self.nodes:
+            if node.kind in ("source", "header"):
+                continue
+            if node.id not in anonymous:
+                add("declares", self._file_ids.get(node.filename), node.id)
+            if not node.name.startswith("__anonymous_"):
+                for used in sorted(getattr(node.data, "uses", ())):
+                    target = self._type_id(node.filename, used)
+                    if target not in anonymous:
+                        add("uses", node.id, target)
+        self.edges = [
+            edge for kind in self.options.relationships for edge in groups[kind]
+        ]

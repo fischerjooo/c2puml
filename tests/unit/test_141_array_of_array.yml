@@ -74,7 +74,7 @@ assertions:
   puml:
     syntax_valid: true
     files:
-      main.c.puml:
+      main.puml:
         contains_lines:
           - 'class "ArrayHolder_t" as TYPEDEF_ARRAYHOLDER_T <<struct>>'
           - '+ int type_tst'

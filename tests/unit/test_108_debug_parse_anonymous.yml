@@ -54,9 +54,10 @@ assertions:
     structs_exist:
     - point_t
     - variant_t
+    - point_t_position
+    - point_t_color
     unions_exist:
     - variant_t_data
-    - data
     globals_exist:
     - global_point
     - global_variant
@@ -77,8 +78,8 @@ assertions:
         - float_value
         - string_value
     element_counts:
-      structs: 5
-      unions: 2
+      structs: 4
+      unions: 1
       globals: 2
       aliases: 0
   puml:
@@ -95,8 +96,11 @@ assertions:
         contains_lines:
         - point_t global_point
         - variant_t global_variant
-        class_count: 8
-        relationship_count: 8
+        - + point_t_position position
+        - + point_t_color color
+        - + variant_t_data data
+        class_count: 6
+        relationship_count: 5
   files:
     output_dir_exists: ./output
     files_exist:

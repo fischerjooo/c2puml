@@ -1,155 +1,117 @@
 {
-    "version": "2.0.0",
-    "tasks": [
-        {
-            "label": "# Run Full Workflow",
-            "type": "shell",
-            "command": "${workspaceFolder}/scripts/run_all.bat",
-            "args": [
-                "${config:plantumlPath}"
-            ],
-            "group": "build",
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": true,
-                "clear": false
-            },
-            "problemMatcher": [],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "label": "# Run Example",
-            "type": "shell",
-            "command": "${workspaceFolder}/scripts/run_example.bat",
-            "group": "build",
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": true,
-                "clear": false
-            },
-            "problemMatcher": [],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "label": "# Generate Pictures",
-            "type": "shell",
-            "command": "${workspaceFolder}/scripts/picgen.bat",
-            "args": [
-                "${config:plantumlPath}"
-            ],
-            "group": "build",
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": true,
-                "clear": false
-            },
-            "problemMatcher": [],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "label": "# Run Tests",
-            "type": "shell",
-            "command": "${workspaceFolder}/scripts/run_all_tests.bat",
-            "group": "test",
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": true,
-                "clear": false
-            },
-            "problemMatcher": [],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "label": "Install Dependencies",
-            "type": "shell",
-            "command": "${workspaceFolder}/scripts/install_dependencies.bat",
-            "group": "build",
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": true,
-                "clear": false
-            },
-            "problemMatcher": [],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "label": "Format & Lint",
-            "type": "shell",
-            "command": "${workspaceFolder}/scripts/format_lint.bat",
-            "group": "build",
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": true,
-                "clear": false
-            },
-            "problemMatcher": [],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "label": "# ⚠️ Git Reset & Pull",
-            "type": "shell",
-            "command": "${workspaceFolder}/scripts/git_reset_pull.bat",
-            "group": "build",
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": true,
-                "clear": false
-            },
-            "problemMatcher": [],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "label": "# 🔧 Git Management",
-            "type": "shell",
-            "command": "${workspaceFolder}/scripts/git_manage.bat",
-            "group": "build",
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": true,
-                "clear": false
-            },
-            "problemMatcher": [],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            }
-        }
-    ]
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}"
+  },
+  "problemMatcher": [],
+  "tasks": [
+    {
+      "label": "c2puml · Install development tools",
+      "args": [
+        "-m",
+        "pip",
+        "install",
+        "-e",
+        ".",
+        "-r",
+        "requirements-dev.txt"
+      ],
+      "type": "process",
+      "command": "${command:python.interpreterPath}"
+    },
+    {
+      "label": "c2puml · Check configuration",
+      "args": [
+        "-m",
+        "c2puml",
+        "check",
+        "-c",
+        "${input:config}"
+      ],
+      "type": "process",
+      "command": "${command:python.interpreterPath}"
+    },
+    {
+      "label": "c2puml · Generate diagrams",
+      "args": [
+        "-m",
+        "c2puml",
+        "-c",
+        "${input:config}"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "type": "process",
+      "command": "${command:python.interpreterPath}"
+    },
+    {
+      "label": "c2puml · Preview controller",
+      "args": [
+        "-m",
+        "c2puml",
+        "-c",
+        "examples/controller/c2puml.yaml",
+        "--profile",
+        "${input:profile}",
+        "--stdout"
+      ],
+      "type": "process",
+      "command": "${command:python.interpreterPath}"
+    },
+    {
+      "label": "c2puml · Test",
+      "args": [
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "type": "process",
+      "command": "${command:python.interpreterPath}"
+    },
+    {
+      "label": "c2puml · Lint",
+      "args": [
+        "-m",
+        "ruff",
+        "check",
+        "src",
+        "tests",
+        "scripts"
+      ],
+      "type": "process",
+      "command": "${command:python.interpreterPath}"
+    },
+    {
+      "label": "c2puml · Render gallery locally",
+      "args": [
+        "scripts/render_examples.py",
+        "gallery"
+      ],
+      "type": "process",
+      "command": "${command:python.interpreterPath}"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "config",
+      "type": "promptString",
+      "description": "Configuration file",
+      "default": "examples/controller/c2puml.yaml"
+    },
+    {
+      "id": "profile",
+      "type": "pickString",
+      "description": "Controller profile",
+      "options": [
+        "api",
+        "architecture"
+      ]
+    }
+  ]
 }

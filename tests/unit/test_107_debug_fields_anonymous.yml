@@ -50,22 +50,21 @@ assertions:
     structs_exist:
     - container_t
     - container_t_config
-    - __anonymous_struct__
-    - __anonymous_union___dimensions
+    - container_t_anonymous_union_dimensions
     unions_exist:
-    - __anonymous_union__
-    - container_t_dimensions
+    - container_t_anonymous_union
+    - container_t_config_anonymous_union
     functions_exist:
     - setup_container
     globals_exist:
     - global_container
     struct_details:
-      __anonymous_union___dimensions:
+      container_t_anonymous_union_dimensions:
         fields:
         - width
         - height
     element_counts:
-      structs: 4
+      structs: 3
       unions: 2
       functions: 1
       globals: 1
@@ -80,15 +79,17 @@ assertions:
     - void setup_container(container_t * c)
     - + int id
     - + container_t_config config
-    - + container_t_dimensions dimensions
+    - + container_t_config_anonymous_union anonymous_union
+    - + container_t_anonymous_union anonymous_union
+    - + container_t_anonymous_union_dimensions dimensions
     - + long area
     - + int int_val
     - + float float_val
     - + int width
     - + int height
     - container_t global_container
-    class_count: 7
-    relationship_count: 6
+    class_count: 6
+    relationship_count: 5
   files:
     output_dir_exists: ./output
     files_exist:

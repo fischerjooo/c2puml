@@ -1,0 +1,29 @@
+@startuml pump-api
+
+title Pump controller / pump
+hide circle
+
+class "pump" as HEADER_PUMP <<header>> #E1F7EE
+{
+  -- Public operations --
+  + Read() : PumpState
+  + SetSpeed(rpm: unsigned int) : void
+}
+
+class "PumpState" as TYPEDEF_PUMPSTATE <<struct>> #LightYellow
+{
+  + mode : PumpMode
+  + rpm : unsigned int
+}
+
+class "PumpMode" as TYPEDEF_PUMPMODE <<enumeration>> #LightYellow
+{
+  PUMP_STOPPED = 0
+  PUMP_RUNNING = 1
+}
+
+
+' Uses relationships
+TYPEDEF_PUMPSTATE --> TYPEDEF_PUMPMODE : uses
+
+@enduml

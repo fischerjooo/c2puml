@@ -85,7 +85,7 @@ assertions:
   puml:
     syntax_valid: true
     files:
-      calc.c.puml:
+      calc.puml:
         contains_lines:
         - '+ int Calculate(int value)'
         - "- void HelperFunction()"

@@ -3,70 +3,63 @@ name: "00. Test"
 on:
   pull_request:
     branches: [main, master]
-    paths-ignore:
-      - 'artifacts/**'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
     strategy:
+      fail-fast: false
       matrix:
-        python-version: [3.9]
-
+        os: [ubuntu-24.04]
+        python: ["3.9", "3.12", "3.14"]
+        include:
+          - os: windows-latest
+            python: "3.12"
+    env:
+      PYTHONUTF8: "1"
     steps:
-    - name: "00.01 Checkout code"
-      uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements-dev.txt
+      - name: Test installed package
+        if: runner.os != 'Linux' || matrix.python != '3.12'
+        run: |
+          python -m pip install . pytest
+          python -m pytest -q --junitxml=reports/test_reports/results.xml
+      - name: Validate workflows, build distributions and measure coverage
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: |
+          python -m pip install -e . -r requirements-dev.txt actionlint-py==1.7.12.25
+          actionlint
+          python -m ruff check src tests scripts
+          python -m ruff format --check src tests scripts
+          python scripts/check_tests_mapping.py
+          python -m build
+          python -m twine check --strict dist/*
+          bash scripts/run_tests_with_coverage.sh reports
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-${{ runner.os }}-${{ matrix.python }}
+          path: reports/
+          retention-days: 7
 
-    - name: "00.02 Setup Python ${{ matrix.python-version }}"
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ matrix.python-version }}
-
-    - name: "00.03 Cache dependencies"
-      uses: actions/cache@v3
-      with:
-        path: ~/.cache/pip
-        key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements*.txt') }}
-        restore-keys: |
-          ${{ runner.os }}-pip-
-
-    - name: "00.04 Install dependencies"
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements-dev.txt
-        pip install -e .
-
-    - name: "00.05 Verify package installation"
-      run: |
-        python -c "import c2puml; print('✅ Package installed successfully')"
-        python -c "from c2puml.core.parser import CParser; print('✅ Core modules accessible')"
-        python main.py --help
-
-    - name: "00.06 Run unit tests"
-      run: |
-        echo "🧪 Running unit tests..."
-        python -m pytest tests/unit/ -v --tb=short
-
-    - name: "00.07 Run integration tests"
-      run: |
-        echo "🧪 Running integration tests..."
-        python -m pytest tests/integration/ -v --tb=short
-
-    - name: "00.08 Run feature tests"
-      run: |
-        echo "🧪 Running feature tests..."
-        python -m pytest tests/feature/ -v --tb=short
-
-    - name: "00.09 Run example workflow"
-      run: |
-        echo "🚀 Running example workflow..."
-        bash scripts/run_example.sh
-
-    - name: "00.10 Upload test artifacts"
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: test-results-side-branch-py${{ matrix.python-version }}
-        path: |
-          artifacts/test_reports/
-        retention-days: 7
+  diagrams:
+    uses: ./.github/workflows/02-puml-to-png.yml

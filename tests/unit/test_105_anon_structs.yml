@@ -80,13 +80,13 @@ assertions:
         - array_of_anon_structs_t
         - nested_anonymous_t
         - struct_with_union_t
-        - __anonymous_struct__
+        - array_of_anon_structs_t_items_item_value_point_data
         - array_of_anon_structs_t_items
-        - data_union_point_value
+        - struct_with_union_t_data_union_point_value
         - nested_anonymous_t_level2_struct
-        - __anonymous_struct___level3_struct
+        - nested_anonymous_t_level2_struct_level3_struct
         unions_exist:
-        - data_union
+        - array_of_anon_structs_t_items_item_value
         - struct_with_union_t_data_union
         functions_exist:
         - process_array
@@ -101,15 +101,15 @@ assertions:
       - name: count
         type: int
       - name: items
-        type: array_of_anon_structs_t_items
+        type: array_of_anon_structs_t_items[10]
       struct_with_union_t:
       - name: type_id
         type: int
       - name: data_union
-        type: data_union
+        type: struct_with_union_t_data_union
       - name: checksum
         type: int
-      data_union_point_value:
+      struct_with_union_t_data_union_point_value:
       - name: x
         type: int
       - name: y
@@ -135,8 +135,10 @@ assertions:
         - void init_nested(
         - void set_union_data(
         - + int count
-        - + array_of_anon_structs_t_items items
-        - + data_union data_union
+        - + array_of_anon_structs_t_items[10] items
+        - + array_of_anon_structs_t_items_item_value item_value
+        - + array_of_anon_structs_t_items_item_value_point_data point_data
+        - + struct_with_union_t_data_union data_union
         - + int checksum
         - + int x
         - + int y

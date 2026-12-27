@@ -1,12 +1,6 @@
-#!/usr/bin/env python3
-"""
-Main entry point for C to PlantUML converter
+"""Translate command-line arguments into a Project invocation."""
 
-Processing Flow:
-1. Parse C/C++ files and generate model.json
-2. Transform model based on configuration
-3. Generate PlantUML files from the transformed model
-"""
+from __future__ import annotations
 
 import argparse
 import json
@@ -15,218 +9,230 @@ import os
 import sys
 from pathlib import Path
 
-from .config import Config
-from .core.generator import Generator
-from .core.parser import Parser
-from .core.transformer import Transformer
+from .config import read_config
+from .core.rendering import RenderOptions
+from .project import STAGES, Project
+
+COMMANDS = ("init", "check", *STAGES)
+CONFIG_FILES = ("c2puml.yaml", "c2puml.yml", "c2puml.json", "config.json")
+STARTER = """@startuml {{ diagram_name }}
+title {{ project_name | puml_quote }} / {{ stem | puml_quote }}
+hide circle
+
+{% for node in nodes %}
+{{ node.puml }}
+
+{% endfor %}
+{% for edge in edges %}
+{{ edge.puml }}
+{% endfor %}
+@enduml
+"""
 
 
-def setup_logging(verbose: bool = False) -> None:
-    level = logging.DEBUG if verbose else logging.INFO
-    logging.basicConfig(
-        level=level,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-        handlers=[logging.StreamHandler(sys.stdout)],
-    )
+def _arguments(argv):
+    from . import __version__
 
-
-def load_config_from_path(config_path: str) -> dict:
-    path = Path(config_path)
-    if path.is_file():
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    elif path.is_dir():
-        # Merge all .json files in the folder
-        config = {}
-        for file in path.glob("*.json"):
-            with open(file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                config.update(data)
-        return config
-    else:
-        raise FileNotFoundError(f"Config path not found: {config_path}")
-
-
-def main() -> int:
     parser = argparse.ArgumentParser(
-        description="C to PlantUML Converter (Simplified CLI)",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Usage:
-  %(prog)s --config config.json [parse|transform|generate]
-  %(prog)s config_folder [parse|transform|generate]
-  %(prog)s [parse|transform|generate]  # Uses current directory as config folder
-  %(prog)s              # Full workflow (parse, transform, generate)
-        """,
+        prog="c2puml",
+        description="Generate PlantUML from C. Omit the command to run all stages.",
+        epilog="Start with 'c2puml -s src' or 'c2puml init -s src --template layout.j2'.",
+        allow_abbrev=False,
     )
-    parser.add_argument(
-        "--config",
-        "-c",
-        type=str,
-        default=None,
-        help="Path to config.json or config folder (optional, default: current directory)",
+    add = parser.add_argument
+    add("--version", action="version", version=f"c2puml {__version__}")
+    add("steps", nargs="*", metavar="COMMAND", help=", ".join(COMMANDS))
+    add("-c", "--config", help="JSON/YAML file or directory of ordered fragments")
+    add("-s", "--source", action="append", help="Source directory, repeat for more")
+    add("-o", "--output", "--output-dir", help="Override output directory")
+    add("--profile", help="Apply a named configuration profile")
+    add(
+        "-D",
+        "--define",
+        action="append",
+        metavar="NAME[=VALUE]",
+        help="Set a C macro (repeatable)",
     )
-    parser.add_argument(
-        "command",
-        nargs="?",
-        choices=["parse", "transform", "generate"],
-        help="Which step to run: parse, transform, or generate. If omitted, runs full workflow.",
+    add(
+        "--var",
+        action="append",
+        metavar="NAME=TEXT",
+        help="Set a template variable (repeatable)",
     )
-    parser.add_argument(
-        "--verbose", "-v", action="store_true", help="Enable verbose output"
+    add("--template", help="Use a Jinja layout, or create one with init")
+    add("-v", "--verbose", action="store_true", help="Show detailed logs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--list-profiles", action="store_true", help="List available profiles"
     )
-    args = parser.parse_args()
+    mode.add_argument(
+        "--print-config", action="store_true", help="Print effective settings as JSON"
+    )
+    mode.add_argument(
+        "--stdout", action="store_true", help="Print one diagram without writing files"
+    )
+    mode.add_argument(
+        "--diagrams-only", action="store_true", help="Skip writing JSON models"
+    )
+    args = parser.parse_intermixed_args(argv)
+    args.command = None
+    for part in args.steps:
+        if part in COMMANDS and not args.command:
+            args.command = part
+        elif not args.config and part not in COMMANDS:
+            args.config = part
+        else:
+            parser.error(f"unexpected argument: {part}")
+    if args.stdout and args.command not in (None, "generate"):
+        parser.error("--stdout requires a full run or generate")
+    if args.diagrams_only and args.command not in (None, "check"):
+        parser.error("--diagrams-only requires a full run or check")
+    return args
 
-    setup_logging(args.verbose)
 
-    # Determine config path
-    config_path = args.config
-    if config_path is None:
-        config_path = os.getcwd()
-
-    logging.info("Using config: %s", config_path)
-
-    # Load config
+def _relative(filename, folder):
     try:
-        config_data = load_config_from_path(config_path)
-        config = Config(**config_data)
-    except Exception as e:
-        logging.error("Failed to load configuration: %s", e)
-        return 1
+        return Path(os.path.relpath(filename, folder)).as_posix()
+    except ValueError:  # Paths on separate Windows drives.
+        return Path(filename).resolve().as_posix()
 
-    # Determine output folder from config, default to ./output
-    output_folder = getattr(config, "output_dir", None) or os.path.join(
-        os.getcwd(), "output"
+
+def _init(args):
+    import yaml
+
+    if (
+        args.profile
+        or args.print_config
+        or args.list_profiles
+        or args.var
+        or args.define
+    ):
+        raise ValueError("init accepts --config, --source, --output and --template")
+    path = Path(args.config or "c2puml.yaml")
+    if path.suffix.lower() not in (".yaml", ".yml", ".json"):
+        raise ValueError("Choose a .yaml, .yml or .json file for init")
+    base = Path.cwd() if path.suffix.lower() == ".json" else path.parent
+    output = _relative(args.output or "output", base)
+    settings = {
+        "project_name": Path.cwd().name or "project",
+        "source_folders": [_relative(p, base) for p in (args.source or ["."])],
+        "output_dir": output,
+        "include_depth": 1,
+        "render": {"sections": ["macros", "globals", "functions"]},
+        "profiles": {
+            "api": {
+                "output_dir": (Path(output) / "api").as_posix(),
+                "render": {
+                    "visibility": "public",
+                    "sections": ["functions"],
+                    "labels": {"functions": "Public API"},
+                },
+            }
+        },
+    }
+    template = Path(args.template) if args.template else None
+    if template:
+        settings["render"]["template"] = _relative(template, path.parent)
+    text = (
+        json.dumps(settings, indent=2) + "\n"
+        if path.suffix.lower() == ".json"
+        else yaml.safe_dump(settings, sort_keys=False, allow_unicode=True)
     )
-    output_folder = os.path.abspath(output_folder)
-    os.makedirs(output_folder, exist_ok=True)
-    logging.info("Output folder: %s", output_folder)
-
-    model_file = os.path.join(output_folder, "model.json")
-    transformed_model_file = os.path.join(output_folder, "model_transformed.json")
-
-    # Parse command
-    if args.command == "parse":
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8") as file:
         try:
-            parser_obj = Parser()
-            # Use the parse function with multiple source folders
-            parser_obj.parse(
-                source_folders=config.source_folders,
-                output_file=model_file,
-                recursive_search=getattr(config, "recursive_search", True),
-                config=config,
-            )
-            logging.info("Model saved to: %s", model_file)
-            return 0
-        except (OSError, ValueError, RuntimeError) as e:
-            logging.error("Error during parsing: %s", e)
-            # Provide additional context for common issues
-            if "Source folder not found" in str(e):
-                logging.error("Please check that the source_folders in your configuration exist and are accessible.")
-                logging.error("You can use absolute paths or relative paths from the current working directory.")
-            elif "Permission denied" in str(e):
-                logging.error("Please check file permissions for the source folders.")
-            elif "Invalid JSON" in str(e):
-                logging.error("Please check that your configuration file contains valid JSON.")
-            return 1
+            if template:
+                template.parent.mkdir(parents=True, exist_ok=True)
+                with template.open("x", encoding="utf-8") as layout:
+                    layout.write(STARTER)
+            file.write(text)
+        except OSError:
+            file.close()
+            path.unlink()
+            raise
+    print(f"Created {path}. Run c2puml check -c {path}")
 
-    # Transform command
-    if args.command == "transform":
-        try:
-            transformer = Transformer()
-            transformer.transform(
-                model_file=model_file,
-                config_file=(
-                    config_path
-                    if Path(config_path).is_file()
-                    else str(list(Path(config_path).glob("*.json"))[0])
-                ),
-                output_file=transformed_model_file,
-            )
-            logging.info("Transformed model saved to: %s", transformed_model_file)
-            return 0
-        except (OSError, ValueError, RuntimeError) as e:
-            logging.error("Error during transformation: %s", e)
-            return 1
 
-    # Generate command
-    if args.command == "generate":
-        try:
-            generator = Generator()
-            # Apply config for signature truncation and macro display
-            Generator.max_function_signature_chars = getattr(config, "max_function_signature_chars", 0)
-            Generator.hide_macro_values = getattr(config, "hide_macro_values", False)
-            Generator.convert_empty_class_to_artifact = getattr(config, "convert_empty_class_to_artifact", False)
-            # Prefer transformed model, else fallback to model.json
-            if os.path.exists(transformed_model_file):
-                model_to_use = transformed_model_file
-            elif os.path.exists(model_file):
-                model_to_use = model_file
-            else:
-                logging.error("No model file found for generation.")
-                logging.error("Please run the parse step first to generate a model file.")
-                return 1
-            generator.generate(
-                model_file=model_to_use,
-                output_dir=output_folder,
-            )
-            logging.info("PlantUML generation complete! Output in: %s", output_folder)
-            return 0
-        except (OSError, ValueError, RuntimeError) as e:
-            logging.error("Error generating PlantUML: %s", e)
-            return 1
+def _assignments(items, *, macro=False):
+    result = {}
+    for item in items or ():
+        key, sep, value = item.partition("=")
+        if not key.strip() or (not macro and not sep):
+            raise ValueError(f"Expected NAME=VALUE, got {item!r}")
+        result[key] = value if sep else 1
+    return result
 
-    # Default: full workflow
+
+def _run(args):
+    if args.command == "init":
+        return _init(args)
+    path = args.config or next((p for p in CONFIG_FILES if Path(p).is_file()), None)
+    if args.list_profiles:
+        for name in sorted(read_config(path).get("profiles", {}) if path else ()):
+            print(name)
+        return
+    if not path and not args.source and args.command not in ("generate", "transform"):
+        raise ValueError("No config found. Use c2puml init, -c FILE, or -s SOURCE_DIR.")
+    project = Project.load(
+        path,
+        profile=args.profile,
+        sources=args.source,
+        output=args.output,
+        template=args.template,
+        defines=_assignments(args.define, macro=True),
+        variables=_assignments(args.var),
+    )
+    config = project.config
+    if args.print_config:
+        settings = config.to_dict()
+        settings["render"] = vars(RenderOptions.load(config.render))
+        print(json.dumps(settings, indent=2, ensure_ascii=False))
+        return
+    result = project.run(
+        args.command or "build",
+        write=not args.stdout and args.command != "check",
+        diagrams_only=args.diagrams_only,
+    )
+    diagrams = result.diagrams
+    if args.stdout:
+        if len(diagrams) != 1:
+            raise ValueError(
+                f"--stdout needs one diagram, got {len(diagrams)}. Set render.roots or render.scope: project."
+            )
+        sys.stdout.write(next(iter(diagrams.values())))
+    elif args.command == "check":
+        print(
+            f"Checked {len(result.model.files)} files. Would write {len(diagrams)} diagram(s) to {config.output_dir}"
+        )
+        for name in diagrams:
+            print(f"  {name}")
+    elif args.command == "parse":
+        print(f"Model saved to {Path(config.output_dir) / config.model_output_path}")
+    elif args.command == "transform":
+        print(
+            f"Transformed model saved to {Path(config.output_dir) / config.model_transformed_output_path}"
+        )
+    else:
+        print(
+            f"PlantUML generation complete. Wrote {len(diagrams)} diagram(s) to {config.output_dir}"
+        )
+
+
+def main(argv=None) -> int:
+    args = _arguments(argv)
+    stream = (
+        sys.stderr
+        if args.stdout or args.print_config or args.list_profiles
+        else sys.stdout
+    )
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.WARNING,
+        format="%(levelname)s: %(message)s",
+        stream=stream,
+    )
     try:
-        # Step 1: Parse
-        parser_obj = Parser()
-        # Use the parse function with multiple source folders
-        parser_obj.parse(
-            source_folders=config.source_folders,
-            output_file=model_file,
-            recursive_search=getattr(config, "recursive_search", True),
-            config=config,
-        )
-        logging.info("Model saved to: %s", model_file)
-        # Step 2: Transform
-        transformer = Transformer()
-        transformer.transform(
-            model_file=model_file,
-            config_file=(
-                config_path
-                if Path(config_path).is_file()
-                else str(list(Path(config_path).glob("*.json"))[0])
-            ),
-            output_file=transformed_model_file,
-        )
-        logging.info("Transformed model saved to: %s", transformed_model_file)
-        # Step 3: Generate
-        generator = Generator()
-        # Apply config for signature truncation and macro display
-        Generator.max_function_signature_chars = getattr(config, "max_function_signature_chars", 0)
-        Generator.hide_macro_values = getattr(config, "hide_macro_values", False)
-        Generator.convert_empty_class_to_artifact = getattr(config, "convert_empty_class_to_artifact", False)
-        generator.generate(
-            model_file=transformed_model_file,
-            output_dir=output_folder,
-        )
-        logging.info("PlantUML generation complete! Output in: %s", output_folder)
-        logging.info("Complete workflow finished successfully!")
+        _run(args)
         return 0
-    except (OSError, ValueError, RuntimeError) as e:
-        logging.error("Error in workflow: %s", e)
-        # Provide additional context for common issues
-        if "Source folder not found" in str(e):
-            logging.error("Please check that the source_folders in your configuration exist and are accessible.")
-            logging.error("You can use absolute paths or relative paths from the current working directory.")
-        elif "Permission denied" in str(e):
-            logging.error("Please check file permissions for the source folders.")
-        elif "Invalid JSON" in str(e):
-            logging.error("Please check that your configuration file contains valid JSON.")
-        elif "Configuration must contain" in str(e):
-            logging.error("Please check that your configuration file has the required 'source_folders' field.")
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"c2puml: {exc}", file=stream)
         return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

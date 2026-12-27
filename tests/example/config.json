@@ -1,7 +1,6 @@
 {
   "project_name": "example_project",
   "source_folders": [
-    "tests/example/source",
     "tests/example/source"
   ],
   "output_dir": "./artifacts/output_example",

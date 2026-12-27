@@ -12,6 +12,20 @@ source_files:
       "project_name": "grouping_project",
       "source_folder": "/test",
       "files": {
+        "api.h": {
+          "file_path": "api.h",
+          "functions": [
+            {"name": "Init", "return_type": "void", "is_declaration": true},
+            {"name": "Calculate", "return_type": "int", "is_declaration": true},
+            {"name": "Shutdown", "return_type": "void", "is_declaration": true},
+            {"name": "ProcessData", "return_type": "int", "is_declaration": true}
+          ],
+          "globals": [
+            {"name": "api_version", "type": "extern int"},
+            {"name": "module_name", "type": "extern char*"},
+            {"name": "error_count", "type": "extern int"}
+          ]
+        },
         "math.c": {
           "file_path": "math.c",
           "name": "math.c",
@@ -84,7 +98,7 @@ assertions:
   puml:
     syntax_valid: true
     files:
-      math.c.puml:
+      math.puml:
         contains_lines:
         - '+ void Init'
         - '+ int Calculate'
@@ -95,7 +109,7 @@ assertions:
         regex_matches:
         - pattern: \+[^-]*\n\s*\n[^+]*-
           description: Empty line between public and private function groups
-      module.c.puml:
+      module.puml:
         contains_lines:
         - '+ int api_version'
         - '+ char* module_name'
@@ -105,7 +119,7 @@ assertions:
         regex_matches:
         - pattern: \+[^-]*\n\s*\n[^+]*-
           description: Empty line between public and private global groups
-      processor.c.puml:
+      processor.puml:
         contains_lines:
         - '+ int error_count'
         - '+ int ProcessData'

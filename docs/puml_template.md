@@ -1,229 +1,169 @@
-# PlantUML Formatting Template
+# Templates and formatting
 
-This template defines the structure for generating PlantUML diagrams from C source and header files, with comprehensive typedef handling and relationship visualization.
+Use `render.format` to change individual lines or entire nodes. Use a Jinja
+layout to place the nodes and draw relationships yourself. Try both with
+the [controller example](../examples/controller/c2puml.yaml).
 
-## UML_ID Naming Conventions
-- **C files**: No prefix, based on filename in capital letters (e.g., `main.c` → `MAIN`)
-- **H files**: `HEADER_` prefix, based on filename in capital letters (e.g., `utils.h` → `HEADER_UTILS`)
-- **Typedefs**: `TYPEDEF_` prefix, based on typedef name in capital letters (e.g., `MyStruct` → `TYPEDEF_MYSTRUCT`)
-
-## Content Formatting Rules
-
-### Source Files (C files)
-- **Macros**: `-` prefix for visibility (private)
-- **Global Variables**: `+` prefix if declared in headers (public), `-` prefix if not (private)
-- **Functions**: `+` prefix if declared in headers (public), `-` prefix if not (private)
-- **Structs/Enums/Unions**: NOT shown in source file sections
-- **Primitive Typedefs**: NOT shown in source file sections - all typedefs get their own separate classes
-
-### Header Files (H files)
-- **All elements**: `+` prefix for visibility
-- **Structs/Enums/Unions**: NOT shown in header file sections
-- **Primitive Typedefs**: NOT shown in header file sections - all typedefs get their own separate classes
-
-### Typedef Classes
-- **Enum typedefs**: Use `<<enumeration>>` stereotype, show enum value names without prefix (e.g., `LOG_DEBUG`, `LOG_INFO`)
-- **Struct typedefs**: Use `<<struct>>` stereotype, show field names and types with `+` prefix (e.g., `+ int x`, `+ char* name`)
-- **Union typedefs**: Use `<<union>>` stereotype, show union field names and types with `+` prefix (e.g., `+ int i`, `+ float f`)
-- **Function pointer typedefs**: Use `<<function pointer>>` stereotype, show as `alias of {original_type}` (e.g., `alias of int(* callback)(int, int)`)
-- **Alias typedefs**: Use `<<typedef>>` stereotype, show as `alias of {original_type}` (e.g., `alias of int`, `alias of char*`)
-
-### Macro Display
-- **Simple defines**: Show only the macro name (e.g., `#define PI`, `#define VERSION`)
-- **Function-like macros**: Show the macro name with parameters (e.g., `#define MIN(a, b)`, `#define CALC(x, y)`)
-- **Macro values**: Not displayed
-
-### Function Signatures
-- Include full parameter lists and return types
-- Function pointers show complete signature with parameter names
-
-## Color Scheme
-- **Source files**: `#LightBlue` background with `<<source>>` stereotype
-- **Header files**: `#LightGreen` background with `<<header>>` stereotype  
-- **Typedef classes**: `#LightYellow` background with specific stereotypes:
-  - **Enums**: `<<enumeration>>` stereotype
-  - **Structs**: `<<struct>>` stereotype
-  - **Unions**: `<<union>>` stereotype
-  - **Function pointers**: `<<function pointer>>` stereotype
-  - **Aliases**: `<<typedef>>` stereotype
-
-## Relationship Types
-
-### Include Relationships
-- **C files including headers**: `{C_FILE} --> {HEADER_FILE} : <<include>>`
-- **Header-to-header includes**: `{HEADER_FILE} --> {OTHER_HEADER_FILE} : <<include>>`
-- Note: When `always_show_includes` is enabled, headers filtered out by `include_filter` are still rendered as empty header classes, and the include arrows remain visible.
-
-### Declaration Relationships
-- **Files declaring typedefs**: `{FILE} ..> {TYPEDEF} : <<declares>>`
-- Shows which files declare which typedefs
-
-### Uses Relationships
-- **Typedefs using other typedefs**: `{TYPEDEF} ..> {OTHER_TYPEDEF} : <<uses>>`
-- Shows dependencies between typedefs
-
-### Composition Relationships (Anonymous Structures)
-- **Anonymous structure ownership**: `{PARENT_TYPEDEF} *-- {CHILD_TYPEDEF} : <<contains>>`
-- Uses composition arrow (`*--`) to show strong ownership relationship
-- Anonymous structures are owned by and exist only as part of their parent
-- Generated for extracted anonymous structures using improved naming convention
-
-**Example:**
-```plantuml
-' Anonymous structure relationships (composition)
-TYPEDEF_RECTANGLE *-- TYPEDEF_RECTANGLE_POSITION : <<contains>>
-TYPEDEF_RECTANGLE *-- TYPEDEF_RECTANGLE_SIZE : <<contains>>
+```sh
+c2puml -c examples/controller/c2puml.yaml --profile api --stdout
+c2puml -c examples/controller/c2puml.yaml --profile architecture --var group=Drives --stdout
 ```
 
-This represents:
-```c
-typedef struct {
-    struct { int x, y; } position;      // → Rectangle_position
-    struct { int width, height; } size; // → Rectangle_size
-} Rectangle;
+## Format a header API
+
+Save this as `c2puml.yaml` beside a `src` directory containing the
+[sample header](../examples/controller/src/pump.h). Run `c2puml check`
+to preview the path, then `c2puml` to write `output/api/pump.puml`.
+
+```yaml
+source_folders: [src]
+project_name: Pump controller
+render:
+  roots: ["pump.h"]
+  filename: "api/{{ source_dir }}{{ stem }}.puml"
+  header: |
+    title {{ project_name | puml_quote }} / {{ relative_path | puml_quote }}
+    hide circle
+  sections: [functions]
+  labels: {functions: Operations}
+  visibility: public
+  member_order: source
+  group_by_visibility: false
+  indent: "  "
+  colors: {header: "#E1F7EE"}
+  relationships: [uses]
+  format:
+    parameter: "{{ item.name }}: {{ type_name }}"
+    function: "{{ visibility }} {{ item.name }}({{ parameters }}) : {{ return_type }}"
+    field: "+ {{ item.name }} : {{ type_name }}"
+    relationship: "{{ edge.source }} --> {{ edge.target }} : {{ edge.kind }}"
+    node: |-
+      {{ default }}
+      {% if node.kind == "header" and sections.functions is defined %}
+      note right of {{ node.id }} : {{ sections.functions | length }} operations
+      {% endif %}
 ```
 
-## Template Structure
+The parameter hook formats `rpm` before the function hook assembles
+`+ Pump_SetSpeed(rpm: unsigned int) : void`. The node hook keeps the
+generated class and adds a note counting its two public operations.
 
-```plantuml
-@startuml {basename}
+## Choose content and order
 
-' Source file class (C file)
-class "{basename}" as {UML_ID} <<source>> #LightBlue
-{
-    -- Macros --
-    - #define {macro_name}
-    - #define {macro_name}({parameters})
-    -- Global Variables --
-    + {type} {variable_name}    // if declared in header (public)
-    - {type} {variable_name}    // if not in header (private)
-    -- Functions --
-    + {return_type} {function_name}({parameters})    // if declared in header (public)
-    + {return_type} {function_name}({parameters})    // other public functions
+Lists under `render` select entries and set their order. Empty lists hide
+a group. Only `roots` requires at least one entry.
 
-    - {return_type} {function_name}({parameters})    // if not in header (private)
-    - {return_type} {function_name}({parameters})    // other private functions
+| Option | Default and behavior |
+| --- | --- |
+| `scope` | `file` creates one diagram per matching root. `project` combines roots and included files. |
+| `roots` | `["*.c"]`. Case-sensitive globs match a basename or source-relative path after transformations. Use `["*.h"]` for header diagrams. |
+| `kinds` | `[source, header, struct, enum, alias, union]`. The default groups types by file. A different list groups nodes by kind. |
+| `sections` | `[macros, globals, functions]` for source and header nodes. Record fields and enum values belong to their own type nodes. |
+| `relationships` | `[include, declares, uses, contains]` for file dependencies, type declarations, type dependencies and nested anonymous types. |
+| `visibility` | `all`, `public` or `private`. Filters file members. |
+| `member_order` | `name` sorts each file section alphabetically. `source` preserves model order. Fields and enum values always keep declaration order. |
+| `group_by_visibility` | `true` places public members first in each section. Set `false` with `member_order: source` for declaration order across visibility groups. |
+| `labels` | Section headings default to `Macros`, `Global Variables` and `Functions`. An empty label hides the heading. |
+| `colors` | Map kinds to PlantUML colors. Quote values beginning with `#` in YAML. Defaults are `#LightBlue` for sources, `#LightGreen` for headers and `#LightYellow` for types. |
+| `indent` | Four spaces. Use only spaces or tabs. |
+| `header`, `footer` | Jinja text just inside `@startuml` and `@enduml`. |
+| `variables` | Named values such as `variables.team`. Use `--var team=Firmware` to override a value for one run. |
 
+Header members are public. A source function or global is public when
+a header in the model declares the same name and the definition is
+non-static. Source macros are private. Headers show function declarations
+and inline functions. Sources show definitions.
+
+## Customize individual lines
+
+Each hook receives `default`, the built-in text at that point. An empty
+string hides the line. For example, `function: "{{ default if not item.is_inline else '' }}"`
+hides inline functions. For callbacks, `type_name` omits the embedded
+declarator name so a template can display it separately.
+
+| Hook | Local variables in addition to `default` |
+| --- | --- |
+| `parameter` | `node`, `function`, `item.name`, `item.type`, `type_name`. Blank results disappear before joining. |
+| `function` | `node`, `visibility` (`+` or `-`), `item`, `return_type`, `parameters` (joined text). `item.parameters` holds the original fields. |
+| `global` | `node`, `visibility`, `item.name`, `item.type`, `type_name`, `item.value` (optional initializer). |
+| `macro` | `node`, `visibility`, the full definition `item` and display text `macro` after value hiding. |
+| `section` | `node`, the section key `section` and its configured `label`. Runs for nonempty file sections. |
+| `field` | `node`, `item.name`, `item.type`, `type_name`, `item.bit_width` for struct or union fields. |
+| `enum_value` | `node`, `item.name`, `item.value`. An implicit value is `none`. |
+| `alias` | `node`, `item.name`, `item.original_type`, including function pointer aliases. |
+| `node` | `node` and `sections` (formatted lines in `node.sections`). Blank output removes the node and its edges from the final layout. |
+| `relationship` | `edge` with source and target aliases, arrow, kind and depth. |
+
+The top-level `max_function_signature_chars` shortens the built-in signature
+at parameter boundaries. Use `{{ parameters }}` for the full list.
+
+## Write a complete layout
+
+Save this configuration beside `dependencies.puml.j2` to generate
+`output/system.puml`.
+
+```yaml
+source_folders: [src]
+project_name: Pump controller
+render:
+  scope: project
+  kinds: [source, header]
+  relationships: [include]
+  filename: system.puml
+  template: dependencies.puml.j2
+  variables: {team: Firmware}
+```
+
+Put this in `dependencies.puml.j2`. A full layout supplies the PlantUML
+opening and closing directives and reuses the generated aliases.
+
+```jinja
+@startuml {{ diagram_name }}
+title {{ project_name | puml_quote }}
+left to right direction
+package "{{ variables.team | puml_quote }}" {
+{% for node in nodes %}
+  component "{{ node.filename | puml_quote }}" as {{ node.id }} {{ node.color }}
+{% endfor %}
 }
-
-' Header file class (H file)
-class "{header_name}" as {HEADER_UML_ID} <<header>> #LightGreen
-{
-    -- Macros --
-    + #define {macro_name}
-    + #define {macro_name}({parameters})
-    -- Global Variables --
-    + {type} {variable_name}
-    -- Functions --
-    + {return_type} {function_name}({parameters})
-
-}
-
-' Typedef classes (all typedefs in separate classes)
-' Enum typedefs
-class "{enum_name}" as {ENUM_UML_ID} <<enumeration>> #LightYellow
-{
-    {enum_value}
-    {enum_value} = {value}
-}
-
-' Struct typedefs  
-class "{struct_name}" as {STRUCT_UML_ID} <<struct>> #LightYellow
-{
-    + {type} {field_name}
-}
-
-' Union typedefs
-class "{union_name}" as {UNION_UML_ID} <<union>> #LightYellow
-{
-    + {type} {field_name}
-}
-
-' Function pointer typedefs
-class "{function_pointer_name}" as {FUNCTION_POINTER_UML_ID} <<function pointer>> #LightYellow
-{
-    alias of {original_type}
-}
-
-' Alias typedefs
-class "{alias_name}" as {TYPEDEF_UML_ID} <<typedef>> #LightYellow
-{
-    alias of {original_type}
-}
-
-' Include relationships
-{UML_ID} --> {HEADER_UML_ID} : <<include>>
-{HEADER_UML_ID} --> {OTHER_HEADER_UML_ID} : <<include>>
-
-' Declaration relationships
-{UML_ID} ..> {TYPEDEF_UML_ID} : <<declares>>
-{HEADER_UML_ID} ..> {TYPEDEF_UML_ID} : <<declares>>
-
-' Uses relationships
-{TYPEDEF_UML_ID} ..> {OTHER_TYPEDEF_UML_ID} : <<uses>>
-
+{% for edge in edges %}
+{{ edge.source }} ..> {{ edge.target }} : includes
+{% endfor %}
 @enduml
 ```
 
-## Key Features
+Choose `render.template` for a file or `render.inline` for a string. Both
+receive `{{ default }}` for the whole built-in diagram. To start from an
+editable layout, run `c2puml init -s src --template layout.j2` in a new project.
 
-### Typedef Handling
-- **All typedefs**: All typedefs (primitive and complex) are shown in separate typedef classes only
-- **No typedefs in file/header classes**: Typedefs are never shown in source or header file sections to avoid duplication
-- **Declaration relationships**: Files that declare typedefs are connected via `<<declares>>` relationships to their typedef classes
+## Template data
 
-### Relationship Visualization
-- **Include relationships**: Arrows showing file dependencies
-- **Declaration relationships**: Dotted lines showing which files declare which typedefs
-- **Uses relationships**: Dotted lines showing typedef dependencies
+| Variable | Meaning |
+| --- | --- |
+| `project_name`, `stem` | Project name and root filename without its extension. In project scope, `stem` is the project name converted to an identifier. |
+| `relative_path`, `source_dir` | Root path relative to its source folder, such as `hal/pump.h`, and its folder prefix `hal/`. Top-level files use an empty prefix. Both values are empty in project scope. |
+| `root`, `roots` | Current file or `none` in project scope, and the selected roots for this diagram. |
+| `files` | Root and included file models. Members hidden by display settings remain accessible. Placeholder files have empty contents. |
+| `nodes` | Nodes with `id`, `kind`, `name`, `filename`, `stereotype`, `color`, `placeholder` and the model object `data`. |
+| `edges` | Relationships with `kind`, `source`, `target`, `arrow`, `depth`. Direct includes start at depth one. Other relationship kinds use zero. |
+| `diagram_name` | Output stem for `@startuml`. Empty for complex names so PlantUML infers the image name. Available after filename evaluation. |
 
-### Content Organization
-- **Source files**: Macros, Global Variables, Functions
-- **Header files**: Macros, Global Variables, Functions  
-- **Visibility in source files**: 
-  - `+` prefix for globals/functions that are declared in headers (public)
-  - `-` prefix for globals/functions that are not in headers (private)
-  - `-` prefix for all macros (private)
-  - **Grouping**: Public elements are listed first, followed by an empty line, then private elements
-- **Visibility in header files**: `+` prefix for all elements (public)
-- **No #include lines**: All include relationships are visualized with arrows only
-- **No typedefs in files**: All typedefs are shown in separate typedef classes only
+Use `node.puml`, `node.sections` and `edge.puml` in the finished layout to
+reuse formatted content. Hooks run while these values are being built.
 
-### Advanced Features
-- **Function pointers**: Complete signature display with parameter names
-- **Complex types**: Array types, pointer types, and nested structures properly displayed
-- **Enum values**: All enum values shown with their assigned values
-- **Union fields**: All union fields displayed with their types
-- **Anonymous structures**: Extracted as separate entities with meaningful names using `ParentType_fieldName` pattern (e.g., `Rectangle_position`)
+## Filenames and troubleshooting
 
-## Notes
-- Standard library headers are displayed without angle brackets
-- Macro definitions show only names and parameters, not values
-- Function signatures include complete parameter lists and return types
-- All typedefs are represented as separate classes for clarity
-- Relationships are grouped as: Include, Declaration, and Uses
-- The system supports complex C constructs including function pointers, arrays, and nested structures
-
-## New Formatting Features
-
-### Enhanced Typedef Stereotypes
-The system now uses specific UML stereotypes for different typedef types:
-- **Enums**: `<<enumeration>>` with enum values shown without prefix
-- **Structs**: `<<struct>>` with fields shown with `+` prefix
-- **Unions**: `<<union>>` with fields shown with `+` prefix  
-- **Aliases**: `<<typedef>>` with content shown as `alias of {original_type}`
-
-### Dynamic Visibility Detection
-For source files, the system automatically determines visibility based on header presence:
-- **Public elements** (`+` prefix): Functions and globals that are declared in at least one header file
-- **Private elements** (`-` prefix): Functions and globals that are not declared in any header file
-
-This provides a more accurate representation of the actual API surface and internal implementation details.
-
-### Improved Readability with Grouping
-Elements in source files are now grouped by visibility for better readability:
-- **Public elements** (functions and globals declared in headers) are listed first with `+` prefix
-- **Empty line separator** clearly divides public and private sections  
-- **Private elements** (functions and globals not in headers) are listed after with `-` prefix
-
-This grouping makes it easy to distinguish between the public API and internal implementation at a glance.
+- `render.filename` defaults to `{{ stem }}.puml`. Use relative paths with
+  `/` separators under `output_dir`. The first example maps `src/hal/pump.h`
+  to `output/api/hal/pump.puml`. Use `{{ source_dir }}{{ root.name }}.puml`
+  to distinguish `pump.c` from `pump.h`. Paths cannot contain `..`, hidden
+  components or symbolic links. Collisions are checked without regard to case.
+- Use `puml_quote` inside double quotes to escape quotes and line breaks.
+  `puml_id` converts text to an identifier. Prefer `node.id` for links.
+- Jinja uses strict undefined variables and no automatic escaping. Check
+  optional values with `is defined` or `is not none`. File templates can
+  use `{% include 'legend.j2' %}` within the main template directory.
+- Try `c2puml generate --template alternate.j2 --stdout` on a saved model
+  that produces one diagram. Run `c2puml check` after changing roots or
+  include filters. It checks generation without invoking PlantUML.
+  See [Configuration and CLI](configuration.md) for paths and build profiles.

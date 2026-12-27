@@ -1,0 +1,230 @@
+"""Explicit build profiles select C branches without invoking a compiler."""
+
+import pytest
+
+from c2puml import Config, Generator, Parser, PreprocessorManager, Transformer
+from c2puml.core.parser_tokenizer import CTokenizer, TokenType
+from c2puml.core.preprocessor import ConditionalError
+
+
+@pytest.mark.parametrize(
+    "defines, active, inactive",
+    [
+        ({"VERSION": 3, "TRACE": True}, "trace", ("release", "fallback")),
+        ({"VERSION": "0x2U", "TRACE": False}, "release", ("trace", "fallback")),
+        ({}, "fallback", ("trace", "release")),
+    ],
+)
+def test_build_profile_filters_includes_macros_and_header_content(
+    tmp_path, defines, active, inactive
+):
+    (tmp_path / "driver.c").write_text(
+        """\
+#if defined(VERSION) && (VERSION >= 3U) && \\
+    TRACE // The verbose interface
+#  define DRIVER_TRACE 1
+#  include "trace.h"
+#elif VERSION >= 2 && !defined DISABLED
+#  define DRIVER_RELEASE 1
+#  include "release.h"
+#else
+#  define DRIVER_FALLBACK 1
+#  include "fallback.h"
+#endif
+#ifdef DRIVER_TRACE
+void debug_handler(void) {}
+#endif
+""",
+        encoding="utf-8",
+    )
+    for mode in ("trace", "release", "fallback"):
+        (tmp_path / f"{mode}.h").write_text(
+            f"""\
+#ifndef API_H
+#define API_H
+#if !defined(DRIVER_TRACE)
+int {mode}_handler(void);
+#else
+#error Macros from a different file leaked here
+#endif
+#endif /* API_H */
+""",
+            encoding="utf-8",
+        )
+    config = Config(defines=defines)
+    project = Parser().parse_model([str(tmp_path)], config=config)
+    driver = project.files["driver.c"]
+    assert set(driver.includes) == {f"{active}.h"}
+    assert driver.macros == [f"#define DRIVER_{active.upper()} 1"]
+    for mode in ("trace", "release", "fallback"):
+        assert [f.name for f in project.files[f"{mode}.h"].functions] == [
+            f"{mode}_handler"
+        ]
+    diagrams = Generator(config).render_project(
+        Transformer().transform_model(project, config)
+    )
+    output = diagrams["driver.puml"]
+    assert f"{active}_handler" in output
+    assert ("debug_handler" in output) == (active == "trace")
+    for mode in inactive:
+        assert mode not in output.lower()
+
+
+def selected(source, defines):
+    tokens = CTokenizer().tokenize(source)
+    chosen = PreprocessorManager().process_file(tokens, defines)
+    return [
+        t.value for t in chosen if t.type in (TokenType.IDENTIFIER, TokenType.DEFINE)
+    ]
+
+
+def test_macros_follow_source_order_and_inactive_definitions_do_not_leak():
+    source = """\
+#ifdef EARLY
+bad
+#endif
+#define EARLY 0
+#if EARLY
+#define LEAK
+#undef FEATURE
+#if UNSUPPORTED(1)
+bad
+#endif
+#elif defined FEATURE
+yes
+#elif UNSUPPORTED(1)
+bad
+#else
+bad
+#endif
+#undef EARLY
+#ifdef LEAK
+bad
+#elifdef EARLY
+bad
+#elifndef MISSING
+ok
+#endif
+"""
+    assert selected(source, {"FEATURE": 0}) == ["yes", "ok"]
+
+
+def test_numeric_suffixes_precedence_and_macro_aliases():
+    source = """\
+#define VER (LEVEL)
+#define DISABLED 0
+#define MACRO(x) x
+#if defined(MACRO) && (VER == 0x0aUL) && !DISABLED && -2 < -1 && \\
+    VER != 11 && VER <= 012 || MISSING
+selected
+#else
+bad
+#endif
+"""
+    assert selected(source, {"LEVEL": "0b1010"})[-1] == "selected"
+    assert selected("#if 1 || 0 && 0\nyes\n#endif", {}) == ["yes"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "#if MODE &\n#endif",
+        "#if defined()\n#endif",
+        "#if TEST(1)\n#endif",
+        "#if V + )\n#endif",
+        "#if 0",
+        "#else",
+        "#if 1\n#else\n#elif 1\n#endif",
+        "#define RECUR RECUR\n#if RECUR\n#endif",
+        "#error wrong build",
+    ],
+)
+def test_bad_active_directives_report_location(tmp_path, line):
+    (tmp_path / "fault.c").write_text(line, encoding="utf-8")
+    with pytest.raises(ConditionalError, match=r"fault\.c: line [1-9]"):
+        Parser().parse_model([str(tmp_path)], config=Config(defines={}))
+
+
+def test_object_macros_are_substituted_before_arithmetic():
+    source = """\
+#define SUM 1 + 2
+#define GROUPED (SUM)
+#define ENABLE (1U << INDEX)
+#define EMPTY
+#if SUM * 3 == 7 && GROUPED * 3 == 9 && (FLAGS & ENABLE) EMPTY && !MISSING
+enabled
+#elif (FLAGS ^ ENABLE) == ENABLE
+disabled
+#else
+other
+#endif
+"""
+    assert selected(source, {"INDEX": 4, "FLAGS": "0x12u"})[-1] == "enabled"
+    assert selected(source, {"INDEX": 4, "FLAGS": 0})[-1] == "disabled"
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "1 + 2 * 3 == 7 && (1 << 2 + 1) == 8",
+        "(5 | 6 ^ 3 & 1) == 7 && (~0U >> 63) == 1",
+        "(-7 / 3 == -2) && (-7 % 3 == -1) && (7 % -3 == 1)",
+        "9223372036854775807LL / 3 == 3074457345618258602LL",
+        "0xFFFFFFFFFFFFFFFFULL + 1 == 0 && -1 > 0U",
+        "-1 >> 1U == -1 && (-1U >> 63) == 1",
+        "1 || 1 / 0",
+        "!(0 && 2 % 0)",
+        "(0 ? 1 / 0 : 1 ? 7 : (1 << 1000)) == 7",
+        "(1 ? -1 : 1U / 0) > 0",
+        "0 || 1 ? 0 ? 0 : 1 : 0",
+    ],
+)
+def test_integer_conditions_follow_c_rules(condition):
+    assert selected(f"#if {condition}\nyes\n#else\nno\n#endif", {}) == ["yes"]
+
+
+@pytest.mark.parametrize(
+    "condition,message",
+    [
+        ("1 / 0", "division by zero"),
+        ("1 % 0", "remainder by zero"),
+        ("1 << 64", "shift count"),
+        ("1 >> -1", "shift count"),
+        ("1 << 1000000000", "shift count"),
+        ("0x10000000000000000ULL", "exceeds 64 bits"),
+        ("08", "invalid integer"),
+        ("1 ? 1", "expected ':'"),
+        ("0 && (1 + )", "expected integer"),
+        ("MISSING(5)", "function-like macro"),
+        ("(" * 300 + "1" + ")" * 300, "nesting"),
+    ],
+)
+def test_invalid_build_expressions_identify_directive(condition, message):
+    with pytest.raises(ConditionalError, match=f"line 2: #if .*{message}"):
+        selected(f"\n#if {condition}\nyes\n#endif", {})
+
+
+def test_empty_macro_expansion_is_bounded():
+    macros = {"A0": ""}
+    for i in range(1, 26):
+        macros[f"A{i}"] = f"A{i - 1} A{i - 1}"
+    with pytest.raises(ConditionalError, match="expanded condition exceeds"):
+        selected("#if A25 1\nyes\n#endif", macros)
+
+
+def test_without_build_profile_preserve_alternatives_inside_header_guards():
+    source = """\
+#ifndef PROJECT_H
+#define PROJECT_H
+#if FEATURE
+first
+#else
+second
+#endif
+#endif
+#if 0
+hidden
+#endif
+"""
+    assert selected(source, None) == ["#define PROJECT_H", "first", "second"]
+    assert selected(source, {}) == ["#define PROJECT_H", "second"]
