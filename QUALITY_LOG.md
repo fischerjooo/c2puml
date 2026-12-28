@@ -412,6 +412,20 @@ hash seeds matched baseline. Same six-pair EPYC 1,001-file benchmark
 No crash durability or multi-file atomicity guarantee. Hard links retain
 old data and ownership or ACLs may change.
 
+## Batch permissions · baseline 8916974
+
+As Linux UID 1000, check passed and build replaced 0444 snapshots and
+a changed diagram. Both also missed a 0555 staging directory at preflight.
+CLI and API now reject these before staging, preserving bytes, timestamps
+and directory contents. Identical diagrams skip replacement. Comparison
+with --up-to-date remains usable in read-only checkouts. Locks, ACLs,
+free space and concurrent changes can still affect actual writes.
+
+654 installed tests passed, 137 native diagrams and three AUTOSAR seeds
+matched. Six alternating warm pairs on EPYC 9V45, one worker, 1,000 C
+files plus a header. Median check 76.38 → 79.98 ms, build 95.13 → 96.73 ms.
+Ranges overlapped. Plain check now reads existing diagrams to detect skips.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -422,6 +436,7 @@ duplicate-key locations. Explicit source directories must now exist.
 Invalid include patterns stop the build instead of dropping components.
 Project and standalone stages protect loaded configuration files from
 output writes. Omit the transform output instead of passing an empty string.
+Check and build reject read-only outputs that need replacement.
 Model saves stage before replacement and require a writable directory.
 Generation detects mismatched saved models after artifact restores.
 Reparse C for the new namespace and include-order information.

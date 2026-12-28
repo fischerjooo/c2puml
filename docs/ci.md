@@ -29,7 +29,9 @@ Include the same `--transform rules.yaml` in both runs if you keep
 
 `check` reads every configured source directory and requires each root
 pattern to match after filters and renames. It renders in memory and checks
-for conflicting destinations. `--up-to-date` additionally compares the
+for conflicting destinations and permission to write changed diagrams and
+requested models. File locks, ACLs and disk space can still prevent a build.
+`--up-to-date` skips write permission checks for read-only checkouts and compares the
 expected diagrams byte for byte with their UTF-8 output. It ignores JSON
 models and unrelated files, including old diagrams whose roots have been
 removed. Use an empty build directory when publishing an exact file set.

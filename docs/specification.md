@@ -293,7 +293,9 @@ Run `transform` after editing rules and a full build after editing C inputs.
 
 For a build gate, `project.run("check", diagrams_only=True)` requires every
 configured source directory and root selector, renders the diagrams and
-validates their paths without writing files. Call `result.outdated_diagrams`
+checks paths and write permissions without creating files. For comparison
+in a read-only checkout, pass `check_writable=False` to `run("check", ...)`.
+Call `result.outdated_diagrams`
 with the output directory to compare the expected files. An empty mapping
 means all expected diagrams match. See the [CI guide](ci.md).
 

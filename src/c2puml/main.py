@@ -364,6 +364,7 @@ def _run(args):
         args.command or "build",
         write=not args.stdout and args.command != "check",
         diagrams_only=args.diagrams_only,
+        check_writable=not args.up_to_date,
     )
     diagrams = result.diagrams
     if args.stdout:

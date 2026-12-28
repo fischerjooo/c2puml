@@ -12,7 +12,12 @@ from .config import Config, ConfigError, Jobs, load_config_from_path
 from .core import Generator, Parser, Transformer
 from .core.transformer import resolve_includes
 from .models import ProjectModel, _raw_digest
-from .outputs import safe_relative_path, validate_destinations, write_outputs
+from .outputs import (
+    plan_writes,
+    safe_relative_path,
+    validate_destinations,
+    write_outputs,
+)
 
 STAGES = ("parse", "transform", "generate")
 
@@ -232,7 +237,12 @@ class Project:
         return Result(model, diagrams)
 
     def run(
-        self, stage: str = "build", *, write: bool = False, diagrams_only: bool = False
+        self,
+        stage: str = "build",
+        *,
+        write: bool = False,
+        diagrams_only: bool = False,
+        check_writable: bool = True,
     ) -> Result:
         """Run in memory by default. A single stage reads any prerequisite model from disk."""
         if stage not in ("build", "check", *STAGES):
@@ -283,8 +293,11 @@ class Project:
             else Result(model)
         )
         if stage == "check":
-            names = [] if diagrams_only else [raw, transformed]
-            validate_destinations(output, [*names, *result.diagrams], inputs)
+            models = () if diagrams_only else (raw, transformed)
+            if check_writable:
+                plan_writes(output, result.diagrams, inputs, models=models)
+            else:
+                validate_destinations(output, [*models, *result.diagrams], inputs)
         if write:
             files.update(
                 {name: text.encode("utf-8") for name, text in result.diagrams.items()}
