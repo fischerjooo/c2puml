@@ -86,7 +86,9 @@ class Declarations:
         self.model = model
         self.source, self.spellings = source_map
         self.origin = 0
-        self.typedefs: set[str] = set()
+        # A function-type typedef carries its signature. Other typedefs only
+        # need to be recognized as type names.
+        self.typedefs: dict[str, Function | None] = {}
         self.record_names: dict[str, str] = {}
         self.signatures: dict[bytes, tuple[tuple[str, str], ...]] = {}
         self.names: set[str] = set()
@@ -408,9 +410,20 @@ class Declarations:
             self.signatures[key] = tuple((arg.name, arg.type) for arg in args)
         return args
 
-    def function(self, node: Node, decl: Declarator, base: str) -> Function:
-        args = self.parameters(node, decl)
+    def function(
+        self, node: Node, decl: Declarator, base: str, prototype: Function | None = None
+    ) -> Function:
         modifiers = base.split()
+        if prototype is None:
+            args = self.parameters(node, decl)
+        else:
+            # Keep the declaration's storage class and give each function its
+            # own parameters so later transformations cannot affect siblings.
+            alias = _text(node.child_by_field_name("type"))
+            base = " ".join(
+                prototype.return_type if part == alias else part for part in modifiers
+            )
+            args = [copy(arg) for arg in prototype.parameters]
         return Function(
             decl.name,
             self.type_text(base, decl.operators[1:], decl.name),
@@ -457,8 +470,15 @@ class Declarations:
         for decl in decls:
             if not decl.name:
                 continue
+            # A bare function typedef declares a function. An intervening
+            # pointer declarator instead declares a pointer object.
+            prototype = None
+            if not decl.operators and spec.type == "type_identifier":
+                prototype = self.typedefs.get(_text(spec))
             if typedef:
-                self.typedefs.add(decl.name)
+                self.typedefs[decl.name] = (
+                    self.function(node, decl, base) if decl.function else prototype
+                )
                 if decl.name != primary:
                     suffix = any(_operator(op) != "pointer" for op in decl.operators)
                     text = self.type_text(
@@ -469,8 +489,8 @@ class Declarations:
                     )
             elif owner and node.type == "declaration":
                 fields.append(self.parameter(base, decl, owner))
-            elif decl.function and not owner:
-                self.model.functions.append(self.function(node, decl, base))
+            elif not owner and (decl.function or prototype):
+                self.model.functions.append(self.function(node, decl, base, prototype))
             else:
                 value = width = None
                 if decl.node.type == "init_declarator":

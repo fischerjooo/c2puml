@@ -2,7 +2,7 @@
 
 import pytest
 
-from c2puml import CParser
+from c2puml import CParser, Project, ProjectModel
 from c2puml.core.parser_tokenizer import CTokenizer
 
 
@@ -244,3 +244,58 @@ def test_truncated_annotated_declarations_preserve_complete_predecessors():
     for partial in ("[[", "__attribute__((", "if (flag) {"):
         model = parser.parse_source("int before; " + partial * 2000)
         assert [g.name for g in model.globals] == ["before"]
+
+
+def test_function_typedefs_declare_handlers_but_pointers_stay_objects(tmp_path):
+    header = tmp_path / "irq.h"
+    header.write_text("""
+        typedef void ISR(void);
+        typedef ISR Handler;
+        extern Handler Timer_ISR, UART_ISR, *vector;
+        typedef ISR *Callback;
+        extern Callback installed;
+        #if TRACE
+        extern ISR Trace_ISR;
+        #endif
+    """)
+    project = Project.load(sources=tmp_path, roots="irq.h", defines={"TRACE": 1})
+    result = project.run()
+    irq = result.model.files["irq.h"]
+    assert [(f.name, f.return_type, f.parameters) for f in irq.functions] == [
+        ("Timer_ISR", "extern void", []),
+        ("UART_ISR", "extern void", []),
+        ("Trace_ISR", "extern void", []),
+    ]
+    assert all(f.is_declaration for f in irq.functions)
+    assert [f.name for f in irq.globals] == ["vector", "installed"]
+    assert """    -- Global Variables --
+    + extern Callback installed
+    + extern Handler * vector
+    -- Functions --
+    + void Timer_ISR()
+    + void Trace_ISR()
+    + void UART_ISR()
+""" in result.single()
+    saved = tmp_path / "model.json"
+    result.model.save(saved)
+    assert ProjectModel.load(saved) == result.model
+    assert (
+        "Trace_ISR"
+        not in Project.load(sources=tmp_path, roots="irq.h", defines={}).run().single()
+    )
+
+
+def test_function_type_preserves_return_and_independent_parameters():
+    file = CParser().parse_source("""
+        typedef int *Read(unsigned channel);
+        static Read first, second;
+        typedef Read *ReadPtr;
+        ReadPtr table[2];
+    """)
+    first, second = file.functions
+    assert first.is_static and first.return_type == "static int *"
+    assert first.parameters == second.parameters
+    assert first.parameters[0].type == "unsigned"
+    first.parameters[0].name = "changed"
+    assert second.parameters[0].name == "channel"
+    assert [f.name for f in file.globals] == ["table"]
