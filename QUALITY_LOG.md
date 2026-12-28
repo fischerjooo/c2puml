@@ -497,6 +497,17 @@ examples with the released wheel, swapping worker order halfway, measured
 median 229.7 → 242.7 ms (ranges 214–310 and 215–391 ms). The new check only
 runs on parser errors. No speedup claimed.
 
+## Diagram runner · baseline ba17aad
+
+In job 161767217429, apt fetched 82.5 MB in 369 s, including 46.7 MB
+of OpenJDK. Four successful jobs (161754038458, 161760150738,
+161765146205, 161774752150) took 2–15 s for the same transfer. CI now
+uses runner Java and a SHA-256 pinned Maven Central PlantUML 1.2026.10
+jar (~27 MiB), matching Studio's renderer version. Local secure rendering
+produced 26 PNG/SVG pairs, four unchanged goldens and 4,281 GCC checks.
+The 12-minute limit and Playwright dependency checks remain. Mirror speed
+and the separate 22.7 MB browser dependency transfer still vary.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name

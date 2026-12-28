@@ -24,7 +24,13 @@ jobs:
         run: |
           python -m pip install . 'markdown-it-py>=3,<5' 'Pygments>=2.16,<3'
           sudo apt-get -o Acquire::Retries=3 update -qq
-          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends plantuml graphviz gcc libssl-dev
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends graphviz gcc libssl-dev
+          # Use the runner's Java instead of pulling a second JRE via apt.
+          version=1.2026.10
+          jar="$RUNNER_TEMP/plantuml.jar"
+          curl -fsS --retry 3 --max-time 60 -o "$jar" \
+            "https://repo.maven.apache.org/maven2/net/sourceforge/plantuml/plantuml/$version/plantuml-$version.jar"
+          echo "71972b58fe9208a78bbed614c806042b8404ca5f24022581d986bd9a1cc9463e  $jar" | sha256sum --check
       - name: Check parsed C declarators against GCC
         run: python scripts/check_declarators.py
       - name: Compile and run the AUTOSAR crypto example
@@ -41,7 +47,7 @@ jobs:
           for flag in 0 1; do
             gcc -std=c17 -Wall -Wextra -Werror -fsyntax-only -x c -DWITH_TIME="$flag" examples/controller/telemetry/packet.h
           done
-          python scripts/render_examples.py gallery
+          PLANTUML_SECURITY_PROFILE=SECURE python scripts/render_examples.py gallery --jar "$RUNNER_TEMP/plantuml.jar"
           cmp tests/golden/pump-api.puml gallery/api/pump-api.puml
           cmp tests/golden/system.puml gallery/architecture/system.puml
           cmp tests/golden/packet.puml gallery/packet/packet.puml
