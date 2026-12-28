@@ -338,7 +338,8 @@ class _MacroTable:
                 return raw
             if word not in resolved:
                 replacement = self._specifiers(word)
-                resolved[word] = word if replacement is None else replacement
+                # Keep adjacent tokens separate when an annotation disappears.
+                resolved[word] = word if replacement is None else replacement or " "
             if raw != word and resolved[word] != word:
                 return resolved[word] + "\n" * raw.count("\n")
             return raw if raw != word else resolved[word]

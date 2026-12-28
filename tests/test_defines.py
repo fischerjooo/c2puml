@@ -466,7 +466,7 @@ typedef int __IO; __IO field;
     macros = {**defines, "A": "B", "B": "A", "MIX": "volatile int", "EMPTY": ""}
     assert prepare("#define CALL(x) volatile\n" + mixed, macros)[
         0
-    ].strip() == mixed.replace("EMPTY", "")
+    ].strip() == mixed.replace("EMPTY", " ")
 
 
 def test_qualifier_expansion_joins_identifiers_before_macro_lookup():
@@ -763,3 +763,10 @@ def test_empty_annotation_scope_and_alias_limits():
     for i in range(1, 26):
         macros[f"A{i}"] = f"A{i - 1} A{i - 1}"
     assert PreprocessorManager().prepare("A25 int x;", macros)[0] == "A25 int x;"
+
+
+def test_empty_annotation_keeps_adjacent_tokens_separate():
+    source = "int x=8+API+2; int a[8+API+2]; int y=8/API*p;"
+    assert PreprocessorManager().prepare(source, {"API": ""})[0] == source.replace(
+        "API", " "
+    )

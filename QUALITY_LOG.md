@@ -938,10 +938,12 @@ remain opaque. Header macros still need explicit settings across files.
 With version flags, cJSON v1.7.19 exposed 78 header APIs. The 79th GCC
 symbol is declared only in the source. Both temporary projects passed
 installed CLI check/build, API and Chromium worker comparison.
-803 installed tests, 137 unchanged diagrams and 115 prior browser variants.
+Setting `CJSON_CDECL` empty restored five callback fields. Empty replacements
+keep adjacent tokens separate, including `+API+`.
+804 installed tests, 137 unchanged diagrams and 115 prior browser variants.
 Eight paired single-worker runs against 39f1f94, median ms / peak RSS KiB
-(median) for inih 4.52/18998 → 4.22/19002 and littlefs no-malloc
-33.24/20834 → 31.86/20816. No speed claim. Recheck the versioned wheel.
+(median) for inih 2.96/18992 → 2.91/19014 and littlefs no-malloc
+20.11/20796 → 19.54/20814. No speed claim. Recheck the versioned wheel.
 
 ### Consolidated release draft
 
