@@ -76,8 +76,7 @@ void Api_Trace(void) {}
 
 Use `--stdin` to read one file from a pipeline. The logical filename
 selects header declarations (`.h`) or implementation definitions (`.c`).
-The CLI sends PlantUML to stdout and errors to stderr. In the development
-version, redirected `--stdin` and `--stdout` diagrams use the same UTF-8
+The CLI sends PlantUML to stdout and errors to stderr. Redirected `--stdin` and `--stdout` diagrams use the same UTF-8
 bytes as generated files, regardless of the console encoding.
 
 ```sh
@@ -119,7 +118,7 @@ Choose how c2puml evaluates conditional directives.
 - **Default overview.** With no definitions supplied, the scanner selects
   top-level branches and can keep multiple nested alternatives inside a
   visible guard. A top-level `#if FEATURE` with an unknown name can remain
-  visible. In development builds, an active `#undef FEATURE` makes that
+  visible. An active `#undef FEATURE` makes that
   test false until a new definition. Use an explicit build for a variant.
 
 ### Save and override definitions
@@ -181,7 +180,7 @@ path such as `-DCONFIG=board.h` with these definitions in the same file.
 #include STR(CONFIG)
 ```
 
-In development builds, an explicit profile warns when an active include
+An explicit profile warns when an active include
 cannot be expanded. The diagram omits that dependency. For `#include DRIVER`,
 set `defines: {DRIVER: '"driver.h"'}`. For unsupported function-like macros,
 use a literal include path or preprocess with your compiler.
@@ -189,7 +188,7 @@ Use a whole header name. Macro substitution inside an angle-bracketed
 replacement such as `#define DRIVER <NAME.h>` is unsupported when `NAME`
 is itself a macro.
 
-In development builds, explicit profiles expand object-like macros into
+Explicit profiles expand object-like macros into
 up to three declaration specifiers. Combine `const`, `volatile`, `restrict`,
 `inline` (also `__inline` or `__inline__`) and `_Noreturn` with at most one
 storage class (`extern` or `static`). For example, `#define LOCAL static inline`
@@ -279,7 +278,7 @@ run that can see the change.
 
 For separate stages, use the `local.yaml` created above and the
 [rules file](#ordered-transformations) below. Pass each override to the stage that applies it.
-The development CLI rejects misplaced stage options. A single configuration
+The CLI rejects misplaced stage options. A single configuration
 file can still supply settings for all stages.
 
 ```sh
@@ -519,7 +518,7 @@ Inside a daemonic process, even explicit worker requests run serially.
 If worker startup fails or a pool breaks, parsing resumes serially at the
 first outstanding file. Source errors still identify the failing path.
 
-In development builds, successful folder parses report skipped includes
+Successful folder parses report skipped includes
 through the caller's `c2puml` logger in file discovery and source order.
 Each file reports up to 50 locations, then one suppression notice. A failed
 batch may stop before all warnings are delivered.
