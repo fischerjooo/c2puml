@@ -18,6 +18,7 @@ from .parser_tokenizer import (
     TokenType,
     check_block_comments,
     has_directive_marker,
+    normalize_splice_spaces,
     source_regions,
 )
 
@@ -601,6 +602,7 @@ class PreprocessorManager:
         source = source.replace("\r\n", "\n").replace("\r", "\n")
         check_block_comments(source, filename)
         if not has_directive_marker(source):
+            source = normalize_splice_spaces(source)
             if defines:
                 source = _MacroTable(defines).expand_specifiers(source)
             return source, set(), []

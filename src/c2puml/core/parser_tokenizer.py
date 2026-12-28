@@ -153,8 +153,16 @@ def _directive_token(text: str, line: int, column: int) -> Token:
     return Token(kind, value, line, column)
 
 
+def normalize_splice_spaces(source: str) -> str:
+    """Accept GCC's spaces and tabs after a continuation without losing lines."""
+    if "\\ " in source or "\\\t" in source:
+        return re.sub(r"\\[ \t]+(?=\n)", r"\\", source)
+    return source
+
+
 def source_regions(source: str) -> list[Token]:
     """Separate logical directive lines, keeping all other C in opaque spans."""
+    source = normalize_splice_spaces(source)
     regions = []
     pos = start = 0
     line = first = 1
