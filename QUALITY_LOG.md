@@ -1029,6 +1029,17 @@ for absent, empty and populated profiles with and without the header.
 Desktop and touch import, editing, profile selection and export passed,
 as did 149 baseline and driver diagram comparisons per wheel.
 
+### 64 · Stale diagram selection
+
+After invalid YAML, choosing another old AUTOSAR diagram changed the
+status to Generated and erased the error. Disable selection until a valid
+run restores current output. Verified failure and undo on 375×812 touch
+and 1440×900 Chromium. Six profile and gesture tests passed. Released and
+candidate workers each matched 149 native diagrams. Multi-file import,
+profile switch, edits, zoom, pan, SVG and PlantUML export worked. Reopening
+the ZIP restored file and profile but selected the first diagram. Reselecting
+the exported diagram gave identical bytes. Check selection persistence next.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
