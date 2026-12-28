@@ -992,6 +992,20 @@ an initial ~1 ms penalty. Two sets of 32 alternating 64-bit profile pairs
 against 3bdb2dc gave median ms 7.92 → 7.79 and 8.23 → 8.16, median peak RSS
 19244–19262 KiB. No speed claim.
 
+### 61 · Multi-file driver profiles
+
+Bosch BME280 v3.5.1 and its three measurement examples need separate
+profiles with explicit compensation and interface settings. Sharing macro
+state would conflate builds. Whole integer replacements now resolve
+`signed char` and `int` in the device, callbacks and four bus prototypes.
+GCC syntax and preprocessing checks covered four translation units per
+profile, including an int32_t control. No hardware or linking test.
+CLI, API and Chromium matched on all 12 diagrams. Studio reports quoted
+stdio.h as absent from the workspace even when GCC finds it on the host.
+817 tests, 137 unchanged baseline diagrams. Against 49c2189, 32 alternating
+single-worker pairs gave median 13.11 → 13.03 ms and median peak RSS
+19242 → 19230 KiB on the double profile. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
