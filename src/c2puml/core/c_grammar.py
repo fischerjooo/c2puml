@@ -16,6 +16,55 @@ def parse(source: bytes) -> Tree:
     return Parser(_C).parse(source)
 
 
+def declarator_parts(text: str, *, alias: bool = False) -> list[str]:
+    """Split a model spelling into type fragments and protected names (odd slots).
+
+    A parameter context accepts both named and abstract declarators, including
+    those restored from JSON. An alias's outer name participates in renames.
+    """
+    if "(" not in text:
+        return [text]
+    prefix = b"void f("
+    source = prefix + text.encode() + b");"
+    root = parse(source).root_node
+    parts = []
+    start = len(prefix)
+    stack: list[tuple[Node, dict[bytes, int], int]] = [(root, {}, 0)]
+    while stack:
+        node, names, scope_start = stack.pop()
+        if node.type == "parameter_list":
+            names = names.copy()
+        if node.type == "identifier":
+            name = source[node.start_byte : node.end_byte]
+            parent = node.parent
+            declared = (
+                scope_start
+                and parent
+                and (
+                    parent.type == "parenthesized_declarator"
+                    or parent.child_by_field_name("declarator") == node
+                )
+            )
+            if declared:
+                # In int T[sizeof(T)], the parameter hides T only after ']'.
+                first = names.get(name, scope_start)
+                names[name] = min(first, scope_start)
+            if declared or (name in names and node.start_byte >= names[name]):
+                parts.append(source[start : node.start_byte].decode())
+                parts.append(name.decode())
+                start = node.end_byte
+            continue
+        if node.type == "parameter_declaration":
+            # The wrapper's first parameter contains the entire spelling.
+            if not alias or node.start_byte > len(prefix):
+                scope_start = node.end_byte
+        stack.extend(
+            (child, names, scope_start) for child in reversed(node.named_children)
+        )
+    parts.append(source[start:-2].decode())
+    return parts
+
+
 # The declaration adapter and block scanner share C lexical boundaries.
 # A block comment ends at its first terminator, even when a following
 # declaration does not match. This avoids backtracking across comments.

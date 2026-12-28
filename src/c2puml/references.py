@@ -195,6 +195,10 @@ class TypeIndex:
                 if spelling in self.names:
                     found.add(spelling)
                 continue
+            if "(" in spelling:
+                from .core.c_grammar import declarator_parts
+
+                spelling = " ".join(declarator_parts(spelling)[::2])
             if '"' in spelling or "'" in spelling:
                 spelling = LITERALS.sub(" ", spelling)
             for kind, name in TYPE_REFERENCE.findall(spelling):

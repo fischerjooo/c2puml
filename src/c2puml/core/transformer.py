@@ -12,6 +12,7 @@ from ..config import Config, load_config_from_path
 from ..literals import sub_unquoted
 from ..models import FileModel, IncludeRelation, ProjectModel
 from ..references import TYPE_REFERENCE, include_paths, is_bare_tag
+from .c_grammar import declarator_parts
 from .rendering import RenderOptions, macro_definition, relative_path, select_roots
 
 logger = logging.getLogger(__name__)
@@ -118,8 +119,11 @@ def _rewrite_types(
         # typedef aliases have the documented fallback to void.
         return changes.get(name, name) or ("void" if name in removed_aliases else name)
 
-    def substitute(text):
-        return sub_unquoted(TYPE_REFERENCE, replace_identifier, text)
+    def substitute(text, *, alias=False):
+        parts = declarator_parts(text, alias=alias)
+        for i in range(0, len(parts), 2):
+            parts[i] = sub_unquoted(TYPE_REFERENCE, replace_identifier, parts[i])
+        return "".join(parts)
 
     def dependencies(names):
         return sorted(
@@ -144,7 +148,7 @@ def _rewrite_types(
             for field in item.fields:
                 field.type = substitute(field.type)
     for alias in file.aliases.values():
-        alias.original_type = substitute(alias.original_type)
+        alias.original_type = substitute(alias.original_type, alias=True)
         alias.uses = dependencies(alias.uses)
     anonymous = {
         updated: dependencies(children)
