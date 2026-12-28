@@ -815,6 +815,16 @@ and 15 → 13 ms. Clean builds 3–5 ms. No throughput claim. Failed parallel
 batches can still lose pending notices. Preserve the original parse error.
 Next check downstream CI dependency resilience after the Maven 429.
 
+### 47 · Verify cached PlantUML before rendering
+
+Main runs 52344796549 and 52349264006 hit Maven HTTP 429. Workflow 02
+now caches just the jar by version and digest, without fallback keys.
+Local Linux shell step, one sample excluding Actions cache transfer:
+4.877 s cold from Maven, 0.039 s warm with curl disabled. Injected downloads
+replaced corrupt bytes and a symlink with the verified jar. A bad replacement
+failed before installation. Cold runs still depend on Maven. No package
+change. Next check a main-to-PR cache restore and the usual release gates.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
