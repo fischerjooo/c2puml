@@ -88,6 +88,8 @@ _PROTECTED = (
     rf"|(?P<STRING>(?:u8|[LuU])?{STRING}?)"
     rf"|(?P<CHAR_LITERAL>(?:u8|[LuU])?{CHARACTER}?)"
 )
+CODE_WORDS = re.compile(_PROTECTED + r"|\b[A-Za-z_]\w*\b")
+
 # C permits %: in place of #, even across physical line splices.
 _HASH = rf"(?:#|%(?:{SPLICE})*:)"
 

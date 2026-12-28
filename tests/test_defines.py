@@ -2,7 +2,15 @@
 
 import pytest
 
-from c2puml import Config, Generator, Parser, PreprocessorManager, Transformer
+from c2puml import (
+    Config,
+    CParser,
+    Generator,
+    Parser,
+    PreprocessorManager,
+    Project,
+    Transformer,
+)
 from c2puml.core.parser_tokenizer import CTokenizer, TokenType
 from c2puml.core.preprocessor import ConditionalError
 
@@ -381,3 +389,79 @@ def test_angle_replacement_with_embedded_macro_cannot_claim_literal_header():
     assert not prepare(source + "#include H", {})[1]
     assert prepare(source + "#include <T.h>", {})[1] == {"T.h"}
     assert prepare(source + '#define Q "T.h"\n#include Q', {})[1] == {"T.h"}
+
+
+@pytest.mark.parametrize("override", [None, "const"])
+def test_register_qualifiers_keep_field_names_and_links(override):
+    defines = {"__IO": override} if override else {}
+    config = Config(defines=defines, render={"roots": ["uart.h"]})
+    sources = {
+        "types.h": "typedef unsigned int Word; typedef struct { Word data; } Channel;",
+        "uart.h": """
+#include "types.h"
+#ifndef __IO
+#define __IO volatile
+#endif
+#define __I volatile const
+#define __IOM __IO
+typedef struct {
+    __IO Word CTRL;
+    __I Word STATUS;
+    __IOM Channel channels[2];
+    struct { __IO unsigned ENABLE:1; } bits;
+} UART;
+""",
+    }
+    result = Project(config).render_sources(sources)
+    qualifier = override or "volatile"
+    text = result.single()
+    assert f"{qualifier} Word CTRL" in text
+    assert "volatile const Word STATUS" in text
+    assert f"{qualifier} Channel[2] channels" in text
+    assert f"{qualifier} unsigned ENABLE : 1" in text
+    assert "TYPEDEF_UART ..> TYPEDEF_CHANNEL : <<uses>>" in text
+    assert "#define __IOM __IO" in text
+
+
+def test_qualifier_macros_follow_active_definitions_only():
+    source = """#define ACCESS MODE
+#define MODE volatile
+ACCESS int first;
+#if 0
+#undef MODE
+#endif
+ACCESS int second;
+#undef MODE
+#define MODE const
+ACCESS int third;
+#undef MODE
+typedef int MODE;
+MODE last;
+"""
+    text, _, _ = PreprocessorManager().prepare(source, {})
+    assert [line for line in text.splitlines() if line] == [
+        "volatile int first;",
+        "volatile int second;",
+        "const int third;",
+        "typedef int MODE;",
+        "MODE last;",
+    ]
+    assert text.count("\n") == source.count("\n")
+
+
+def test_configured_qualifiers_without_directives_and_opaque_tokens():
+    source = "void read(RO unsigned * RESTRICT value);"
+    defines = {"RO": "const", "RESTRICT": "restrict"}
+    function = CParser().parse_source(source, defines=defines).functions[0]
+    assert [(p.name, p.type) for p in function.parameters] == [
+        ("value", "const unsigned * restrict")
+    ]
+    opaque = """/* RO */ char c = 'X'; // RO
+const char *s = "RO"; int RO_FLAG; int NO_RO;
+typedef int __IO; __IO field;
+"""
+    prepare = PreprocessorManager().prepare
+    assert prepare(opaque, {**defines, "X": "volatile"})[0] == opaque
+    mixed = "A B MIX EMPTY CALL(RO_FLAG) OTHER"
+    macros = {**defines, "A": "B", "B": "A", "MIX": "volatile int", "EMPTY": ""}
+    assert prepare("#define CALL(x) volatile\n" + mixed, macros)[0].strip() == mixed
