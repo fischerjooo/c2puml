@@ -419,7 +419,7 @@ the diagram shows a single `Node` with a self-reference. The model retains
 the typedef. A combined diagram keeps it separate if some selected sources
 see only the opaque type or complete it differently.
 
-When a tag and a distinct record typedef share a name, the model keeps
+When a tag and a distinct typedef share a name, the model keeps
 both. For example, `struct Node { int raw; };` and
 `typedef struct { float value; } Node;` use keys `struct Node` and `Node`.
 The optional JSON field `is_anonymous_typedef` marks the second record.
@@ -428,9 +428,13 @@ Reparse older inputs to recover any declaration missing from saved JSON.
 When several files define the same tag, a local definition wins. Otherwise
 the parser follows the includes in the model. It omits ambiguous links
 when multiple definitions are reachable. Combined diagrams use the selected
-include graph to distinguish repeated type names. If a tag and a callback
-typedef share a spelling in one file, both declarations are shown. A saved
-`uses` entry that contains only the ambiguous name cannot select a target.
+include graph to distinguish repeated type names.
+
+For a callback such as `typedef void (*Action)(struct Action *);`, define
+or forward-declare `struct Action` first. With the definition in scope,
+the diagram links the callback to the tag. A field of type `Action` links
+to the callback. Reparse the C source if older JSON has only one ambiguous
+`uses` entry for both types.
 
 ### Limits
 

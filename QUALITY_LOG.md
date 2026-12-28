@@ -156,3 +156,23 @@ consumer can still complete a direct forward alias with that tag.
 Next investigate same-name callback typedefs and tags. Both survive but the
 unqualified uses entry cannot distinguish them. Older JSON cannot recover
 declarations already overwritten. Reparse original C.
+
+## Callback and tag references · baseline 001c36d
+
+A callback Action taking struct Action * and an Owner using both produced
+zero of three links. The existing tag resolver now considers ordinary
+aliases too. It shares the direct forward typedef rule with the renderer.
+No schema change. Reparse older ambiguous uses from C.
+
+- 593 tests passed. Clean wheel from sdist, strict metadata and pip checks,
+  controller golden, strict C11 struct/union/enum examples, API and CLI
+  agreement across three hash seeds, split headers and JSON reload passed.
+- Same EPYC host and eight-round protocol as above. Replace the anonymous
+  typedef with a callback taking the tag pointer, used alongside the tag
+  in Pair. Uses 0 → 300, median wall 15.1 → 15.9 ms, median peak RSS
+  17588 → 17740 KiB. Distinct-name control 15.3 → 15.7 ms and 300 links
+  throughout. Timing ranges overlapped.
+
+Next fix false dependencies from parameter names. In valid C11
+`typedef int Status; typedef void (*Notify)(int Status);` the diagram
+links Notify to Status even though its parameter type is int.

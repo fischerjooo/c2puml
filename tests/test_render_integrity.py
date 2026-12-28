@@ -62,15 +62,20 @@ def test_repeated_types_respect_the_configured_include_depth() -> None:
 
 
 def test_callback_typedef_does_not_hide_a_same_named_struct_tag() -> None:
-    diagram = convert(
-        "struct Action { int event; }; typedef void (*Action)(int);"
-        "struct Owner { Action run; struct Action command; };",
-        filename="actions.h",
+    tag = "struct Action { int event; };"
+    callback = "typedef void (*Action)(struct Action *);"
+    owner = "struct Owner { Action run; struct Action command; };"
+    diagram = convert(tag + callback + owner, filename="actions.h")
+    assert diagram == convert(
+        "struct Action;" + callback + tag + owner, filename="actions.h"
     )
-    assert 'class "Action" as TYPEDEF_ACTION <<struct>>' in diagram
-    assert 'class "Action" as TYPEDEF_ACTION_2 <<function pointer>>' in diagram
-    # The saved uses entry is one unqualified name with two local meanings.
-    assert "TYPEDEF_OWNER ..>" not in diagram
+    assert 'class "struct Action" as TYPEDEF_STRUCT_ACTION <<struct>>' in diagram
+    assert 'class "Action" as TYPEDEF_ACTION <<function pointer>>' in diagram
+    assert [line for line in diagram.splitlines() if "<<uses>>" in line] == [
+        "TYPEDEF_OWNER ..> TYPEDEF_ACTION : <<uses>>",
+        "TYPEDEF_OWNER ..> TYPEDEF_STRUCT_ACTION : <<uses>>",
+        "TYPEDEF_ACTION ..> TYPEDEF_STRUCT_ACTION : <<uses>>",
+    ]
 
 
 def test_callback_name_and_stereotype_survive_nested_array_bounds() -> None:
@@ -265,7 +270,7 @@ def test_nonidentical_typedef_and_tag_are_preserved(declaration):
     diagram = convert(
         f"struct Node {{ int id; }}; typedef {declaration} Node;", filename="api.h"
     )
-    assert diagram.count('class "Node"') == 2
+    assert 'class "Node"' in diagram and 'class "struct Node"' in diagram
     assert "<<typedef>>" in diagram
 
 
