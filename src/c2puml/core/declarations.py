@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from tree_sitter import Node
 
 from ..models import Alias, Enum, EnumValue, Field, FileModel, Function, Struct, Union
+from ..references import is_bare_tag
 from .c_grammar import SourceMap, parse, translation_unit
 from .parse_utils import (
     clean_alias_string,
@@ -206,13 +207,22 @@ class Declarations:
         name = primary or tag
         if not name:
             if owner:
-                name = self.anonymous_name(f"{owner}_{label}")
+                name = self.anonymous_name(f"{owner.split()[-1]}_{label}")
                 self.model.anonymous_relationships.setdefault(owner, []).append(name)
             elif spec.parent and spec.parent.type == "type_definition":
                 name = self.anonymous_name(f"{label}_target")
             else:
                 name = self.anonymous_name(f"__anonymous_{kind}", "__")
-        tag_name = tag if primary else ""
+        records = getattr(self.model, kind + "s")
+        previous = records.get(name)
+        if previous is not None:
+            # A tag and an unrelated typedef share a spelling, not a C namespace.
+            if primary and primary != tag and is_bare_tag(previous):
+                self.model._qualify_tag(kind, name)
+            elif not primary and tag and not is_bare_tag(previous):
+                name = f"{kind} {tag}"
+        tag_name = tag if primary or name != tag else ""
+        anonymous = bool(primary and not tag)
         if kind == "enum":
             values = []
             for item in body.named_children:
@@ -220,13 +230,19 @@ class Declarations:
                 if item.type == "enumerator" and key:
                     value = item.child_by_field_name("value")
                     values.append(EnumValue(key, self.words(value) if value else None))
-            self.model.enums[name] = Enum(name, values, tag_name=tag_name)
+            self.model.enums[name] = Enum(
+                name, values, tag_name=tag_name, is_anonymous_typedef=anonymous
+            )
         else:
             record: Struct | Union
             if kind == "struct":
-                record = self.model.structs[name] = Struct(name, tag_name=tag_name)
+                record = self.model.structs[name] = Struct(
+                    name, tag_name=tag_name, is_anonymous_typedef=anonymous
+                )
             else:
-                record = self.model.unions[name] = Union(name, tag_name=tag_name)
+                record = self.model.unions[name] = Union(
+                    name, tag_name=tag_name, is_anonymous_typedef=anonymous
+                )
             self.pending.append((body, record))
         return f"{kind} {tag}" if tag and not primary else name
 

@@ -131,3 +131,27 @@ see a definition still link to it when others see only the opaque typedef.
 Next address a separate parser collision. In valid C, `struct Node { int raw; };`
 and `typedef struct { float value; } Node;` denote distinct types. The latter
 overwrites the former in the file's structs mapping before rendering.
+
+## Distinct tags and record typedefs · baseline fe6740d
+
+Strict C11 accepted both orders of a tag and an unrelated anonymous typedef
+named Node. The last declaration replaced the first. Keep the typedef key
+Node and qualify the competing tag as struct Node. Store the optional
+is_anonymous_typedef flag so reloaded models do not index a typedef as a tag.
+Use shared translation units to limit cross-file qualification. A separate
+consumer can still complete a direct forward alias with that tag.
+
+- 590 tests passed. Clean wheel from sdist, dependencies, metadata and
+  controller golden output passed. Struct, union and enum fixtures passed
+  strict C11, raw parser checks, API/CLI comparison in both orders with
+  three hash seeds, split headers and model reload.
+- Python 3.12 on the same EPYC host, jobs 1, hash seed 0, depth 2.
+  100 indexed app.c → api.h → tag.h groups with Pair using both types.
+  Rotate baseline/candidate and distinct/colliding names across eight rounds.
+  Median of five render_sources calls per process after one warm-up.
+  Collision uses 0 → 200, wall 16.1 → 19.3 ms, peak RSS 17518 → 17614 KiB.
+  Distinct-name control 17.0 → 16.5 ms. Timing ranges overlapped.
+
+Next investigate same-name callback typedefs and tags. Both survive but the
+unqualified uses entry cannot distinguish them. Older JSON cannot recover
+declarations already overwritten. Reparse original C.

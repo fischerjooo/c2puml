@@ -69,7 +69,13 @@ def _file_issues(file: FileModel):
         ("alias", file.aliases),
     ):
         for name, record in records.items():
-            if not _IDENTIFIER.fullmatch(name) or not record.name.strip():
+            identifier = name
+            if (
+                isinstance(record, (Struct, Union, Enum))
+                and name == f"{kind} {record.tag_name}"
+            ):
+                identifier = record.tag_name
+            if not _IDENTIFIER.fullmatch(identifier) or not record.name.strip():
                 yield f"Invalid {kind} name {name!r}"
             if isinstance(record, (Struct, Union)):
                 yield from _members(record.fields, f"{kind} {name}")

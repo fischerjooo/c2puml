@@ -26,8 +26,11 @@ def include_paths(source: str, files: dict[str, FileModel]) -> dict[str, list[st
 
 def reachable_files(source: str, adjacency: Mapping[str, Collection[str]]) -> set[str]:
     """Return the source and all files reachable through the supplied edges."""
-    seen = {source}
-    pending = [source]
+    return _closure({source}, adjacency)
+
+
+def _closure(seen: set[str], adjacency: Mapping[str, Collection[str]]) -> set[str]:
+    pending = list(seen)
     while pending:
         for target in adjacency.get(pending.pop(), ()):
             if target not in seen:
@@ -55,6 +58,10 @@ class IncludeGraph:
             for header in headers:
                 reverse.setdefault(header, []).append(source)
         return reverse
+
+    def co_visible(self, source: str) -> set[str]:
+        """Files sharing at least one translation unit with source."""
+        return _closure(reachable_files(source, self._reverse), self._includes)
 
     def visible(self, source: str, candidates: Collection[str]) -> set[str]:
         """Keep exactly the candidate filenames reachable from this source."""
@@ -86,15 +93,56 @@ _BUILTINS = set(
 )
 
 
-def record_tags(file) -> Iterable[tuple[str, str, str]]:
-    """Yield the C tag and model name for each record in a file."""
+def is_bare_tag(record) -> bool:
+    """The model name itself is the tag, not a typedef or a qualified key."""
+    return not record.tag_name and not record.is_anonymous_typedef
+
+
+def _records(file):
     for kind, records in (
         ("struct", file.structs),
         ("union", file.unions),
         ("enum", file.enums),
     ):
         for name, record in records.items():
+            yield kind, name, record
+
+
+def record_tags(file) -> Iterable[tuple[str, str, str]]:
+    """Yield the C tag and model name for each record in a file."""
+    for kind, name, record in _records(file):
+        if not record.is_anonymous_typedef:
             yield kind, record.tag_name or name, name
+
+
+def qualify_shared_tags(files: dict[str, FileModel]) -> None:
+    """Qualify bare tags that share a translation unit with a distinct typedef."""
+    ordinary: dict[str, set[str]] = {}
+    for file in files.values():
+        for _, name, record in _records(file):
+            if record.is_anonymous_typedef or (
+                record.tag_name and record.tag_name != name
+            ):
+                ordinary.setdefault(name, set()).add(file.name)
+    if not ordinary:
+        return
+    graph = None
+    for file in files.values():
+        conflicts = [
+            (kind, name)
+            for kind, name, record in _records(file)
+            if name in ordinary and is_bare_tag(record)
+        ]
+        if not conflicts:
+            continue
+        if graph is None:
+            graph = IncludeGraph(
+                {name: tuple(include_paths(name, files)) for name in files}
+            )
+        visible = graph.co_visible(file.name)
+        for kind, name in conflicts:
+            if not visible.isdisjoint(ordinary[name]):
+                file._qualify_tag(kind, name)
 
 
 class TypeIndex:

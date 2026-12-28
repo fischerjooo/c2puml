@@ -77,6 +77,7 @@ class Struct(_Named):
     methods: list[Function] = field(default_factory=list)
     tag_name: str = ""
     uses: list[str] = field(default_factory=list)
+    is_anonymous_typedef: bool = False
 
 
 @dataclass
@@ -88,6 +89,7 @@ class EnumValue(_Named):
 class Enum(_Named):
     values: list[EnumValue] = field(default_factory=list)
     tag_name: str = ""
+    is_anonymous_typedef: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -99,6 +101,7 @@ class Union(_Named):
     fields: list[Field] = field(default_factory=list)
     tag_name: str = ""
     uses: list[str] = field(default_factory=list)
+    is_anonymous_typedef: bool = False
 
 
 @dataclass
@@ -166,6 +169,9 @@ def _named_types(values, model, path):
         if model is Alias:
             fields["original_type"] = entry.get("original_type", "")
         else:
+            fields["is_anonymous_typedef"] = entry.get("is_anonymous_typedef", False)
+            if type(fields["is_anonymous_typedef"]) is not bool:
+                raise ValueError(f"{location}.is_anonymous_typedef must be a boolean")
             fields["tag_name"] = entry.get("tag_name", "")
             if not isinstance(fields["tag_name"], str):
                 raise ValueError(f"{location}.tag_name must be a string")
@@ -208,6 +214,17 @@ class FileModel:
     def __post_init__(self):
         if not self.name:
             self.name = PureWindowsPath(self.file_path).name
+
+    def _qualify_tag(self, kind: str, name: str) -> None:
+        """Keep the ordinary identifier free for a distinct typedef."""
+        records = getattr(self, kind + "s")
+        record = records.pop(name)
+        record.tag_name = name
+        record.name = f"{kind} {name}"
+        records[record.name] = record
+        children = self.anonymous_relationships
+        if name in children:
+            children[record.name] = children.pop(name)
 
     def to_dict(self) -> dict:
         """Return a detached copy in the same form as the saved JSON."""
@@ -271,6 +288,8 @@ def _encode_record(record: Any) -> dict:
         data["files"] = dict(sorted(record.files.items()))
     elif isinstance(record, (Struct, Union, Alias)):
         data["uses"] = sorted(record.uses)
+    if isinstance(record, (Struct, Union, Enum)) and not record.is_anonymous_typedef:
+        del data["is_anonymous_typedef"]
     return data
 
 

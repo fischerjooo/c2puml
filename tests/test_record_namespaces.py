@@ -1,0 +1,110 @@
+"""C tags and ordinary typedef names can designate distinct records."""
+
+import json
+
+import pytest
+
+from c2puml import (
+    Config,
+    CParser,
+    Generator,
+    ModelVerifier,
+    Parser,
+    Project,
+    ProjectModel,
+)
+
+
+@pytest.mark.parametrize(
+    "kind, tag_body, alias_body",
+    [
+        ("struct", "int raw;", "float value;"),
+        ("union", "int raw;", "float value;"),
+        ("enum", "RAW", "VALUE"),
+    ],
+)
+def test_tag_and_typedef_survive_both_orders_and_model_reload(
+    kind, tag_body, alias_body
+):
+    tag = f"{kind} Node {{ {tag_body} }};"
+    alias = f"typedef {kind} {{ {alias_body} }} Node;"
+    owner = f"struct Pair {{ {kind} Node tag; Node alias; }};"
+    diagrams = set()
+    for source in (tag + alias + owner, alias + tag + owner):
+        file = CParser().parse_source(source)
+        records = getattr(file, kind + "s")
+        assert records["Node"].is_anonymous_typedef
+        assert records[f"{kind} Node"].tag_name == "Node"
+        result = Project.load().render_sources({"main.c": source})
+        model = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+        model.update_uses_fields()
+        assert model.to_bytes() == result.model.to_bytes()
+        assert ModelVerifier().verify_model(model) == (True, [])
+        assert model.files["main.c"].structs["Pair"].uses == ["Node", f"{kind} Node"]
+        assert Generator(Config()).render_project(model) == result.diagrams
+        diagrams.add(result.single())
+    assert len(diagrams) == 1
+    diagram = diagrams.pop()
+    assert f'class "{kind} Node"' in diagram and 'class "Node"' in diagram
+    assert "TYPEDEF_PAIR ..> TYPEDEF_NODE : <<uses>>" in diagram
+    assert f"TYPEDEF_PAIR ..> TYPEDEF_{kind.upper()}_NODE : <<uses>>" in diagram
+
+
+def test_split_records_survive_depth_and_transformations():
+    sources = {
+        "main.c": '#include "public.h"\nstruct Pair {struct Node tag; Node alias;};',
+        "public.h": '#include "private.h"\ntypedef struct { float value; } Node;',
+        "private.h": "struct Node { int raw; };",
+    }
+    limited = Project.load().render_sources(sources).single()
+    assert limited.count("<<uses>>") == 1
+    assert 'class "struct Node"' not in limited
+    config = Config(
+        include_depth=2, transformations={"rename": {"structs": {"^Node$": "Value"}}}
+    )
+    full = Project(config).render_sources(sources)
+    assert (
+        full.single()
+        == Project(config).render_sources(dict(reversed(sources.items()))).single()
+    )
+    pair = full.model.files["main.c"].structs["Pair"]
+    assert [field.type for field in pair.fields] == ["struct Node", "Value"]
+    assert pair.uses == ["Value", "struct Node"]
+    assert "TYPEDEF_PAIR ..> TYPEDEF_STRUCT_NODE : <<uses>>" in full.single()
+    assert "TYPEDEF_PAIR ..> TYPEDEF_VALUE : <<uses>>" in full.single()
+
+
+def test_unrelated_translation_units_keep_short_names():
+    result = Parser().parse_sources(
+        {
+            "tag.c": "struct Node { int raw; };",
+            "ordinary.c": "typedef struct { float value; } Node;",
+        }
+    )
+    assert all(list(file.structs) == ["Node"] for file in result.files.values())
+
+
+def test_nested_members_stay_with_their_tag():
+    result = Project.load().render_sources(
+        {
+            "main.c": "struct Node { struct {int x;} child; };"
+            "typedef struct {float v;} Node;"
+        }
+    )
+    assert result.model.files["main.c"].anonymous_relationships == {
+        "struct Node": ["Node_child"]
+    }
+    assert "TYPEDEF_STRUCT_NODE *-- TYPEDEF_NODE_CHILD" in result.single()
+
+
+def test_shared_tag_still_completes_direct_alias_in_another_root():
+    result = Project.load().render_sources(
+        {
+            "tag.h": "struct Node {int raw;};",
+            "a.c": '#include "tag.h"\ntypedef struct {float v;} Node;',
+            "b.c": '#include "tag.h"\ntypedef struct Node Node; struct Box {Node item;};',
+        }
+    )
+    assert result.diagrams["a.puml"].count("<<struct>>") == 2
+    assert "<<typedef>>" not in result.diagrams["b.puml"]
+    assert "TYPEDEF_BOX ..> TYPEDEF_STRUCT_NODE : <<uses>>" in result.diagrams["b.puml"]
