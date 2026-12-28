@@ -47,11 +47,17 @@ export function output(project, jump, pane, saveZip) {
     $("#run").title = busy ? "Stop generation" : "Run (Ctrl + Enter)";
     if (!result) waiting.textContent = text;
   }
-  function diagnostics(items, open = false) {
+  function diagnostics(items, open = false, truncated = false) {
     problems = items;
     const panel = $("#problems");
     panel.replaceChildren();
     panel.hidden = !items.length || !open;
+    if (truncated) {
+      const hint = document.createElement("small");
+      hint.textContent =
+        "More warnings omitted. Fix the listed issues and run again.";
+      panel.append(hint);
+    }
     for (const { message, path, line, column, severity } of items) {
       const location = [path, line || 1, column].filter(Boolean).join(":");
       const b = button(
@@ -62,8 +68,10 @@ export function output(project, jump, pane, saveZip) {
         },
         severity,
       );
-      panel.append(b);
+      if (severity === "error") panel.prepend(b);
+      else panel.append(b);
     }
+    panel.scrollTop = 0;
   }
   state.onclick = () => {
     if (problems.length) $("#problems").hidden = !$("#problems").hidden;
@@ -108,12 +116,13 @@ export function output(project, jump, pane, saveZip) {
       notice("Output selected. Use Copy.");
     }
   };
-  function failure(error, items = []) {
+  function failure(error, items = [], truncated = false) {
     current = false;
     status("Generation failed", "error");
     diagnostics(
       items.length ? items : [{ message: error, severity: "error" }],
       true,
+      truncated,
     );
     waiting.textContent = "Check the problems below, then run again.";
     display();
@@ -128,10 +137,15 @@ export function output(project, jump, pane, saveZip) {
       await preview(result.diagrams[name]);
       if (id !== renderId) return;
       imageFor = name;
-      diagnostics(result.diagnostics, result.diagnostics.length > 0);
+      diagnostics(
+        result.diagnostics,
+        result.diagnostics.length > 0,
+        result.warningsTruncated,
+      );
       const count = problems.length;
+      const total = result.warningsTruncated ? `${count}+` : count;
       status(
-        count ? count + " warning" + (count === 1 ? "" : "s") : "Generated",
+        count ? `${total} warning${count === 1 ? "" : "s"}` : "Generated",
         count ? "warn" : "",
       );
     } catch (e) {
@@ -149,6 +163,7 @@ export function output(project, jump, pane, saveZip) {
           },
         ],
         true,
+        result.warningsTruncated,
       );
     }
     display();
@@ -190,7 +205,7 @@ export function output(project, jump, pane, saveZip) {
       if (!next || id !== revision) return;
       if (next.version) $("#version").textContent = "c2puml " + next.version;
       if (next.error) {
-        failure(next.error, next.diagnostics);
+        failure(next.error, next.diagnostics, next.warningsTruncated);
         return;
       }
       result = next;

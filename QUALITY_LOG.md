@@ -798,6 +798,23 @@ Median peak parent RSS rose by up to 382 KiB and largest child by up to
 82 KiB. Timing varied, no speed claim. Next verify real forkserver delivery
 in an environment that supports it.
 
+## Studio warning overflow · baseline 3510b50
+
+Studio now reports 50+ only after observing another warning. It preserves
+50 navigable details, shows errors first and resets the panel on rerun.
+Released and candidate workers in Chromium covered 0/1/49/50/51/1,000
+warnings and recovery. Candidate kept the error after 50 and 51 warnings.
+Desktop and 390 × 844 touch navigation reached line 50. 16 Node tests,
+30 browser tests and candidate parity with 137 baselines and 48 variants
+passed. No Python library change.
+
+Two opposite-order trials, 11 warm runs each on the shared EPYC host.
+Median worker time for 1,000 missing headers with the released wheel
+18 → 23 and 24 → 22 ms. Candidate skipped include expressions 16 → 15
+and 15 → 13 ms. Clean builds 3–5 ms. No throughput claim. Failed parallel
+batches can still lose pending notices. Preserve the original parse error.
+Next check downstream CI dependency resilience after the Maven 429.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name

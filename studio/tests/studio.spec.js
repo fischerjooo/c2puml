@@ -153,3 +153,19 @@ test("phone layout keeps editor and preview operable", async ({ page }) => {
   await expect(page.locator("#code")).toBeVisible();
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 });
+
+test("warning overflow stays visible and navigable through recovery", async ({ page }) => {
+  await page.goto("./");
+  await ready(page);
+  const missing = Array.from({ length: 51 }, (_, i) => `#include "lost${i}.h"\n`).join("");
+  await replace(page, missing + "int start(void);");
+  const panel = page.locator("#problems");
+  await expect(page.locator("#status")).toHaveText("50+ warnings");
+  await expect(panel.locator("small")).toContainText("More warnings omitted");
+  await expect(panel.locator("button")).toHaveCount(50);
+  await panel.locator("button").last().click();
+  await expect(page.locator("#position")).toHaveText("Ln 50, Col 1");
+  await replace(page, "int start(void);");
+  await ready(page);
+  await expect(panel).toBeHidden();
+});
