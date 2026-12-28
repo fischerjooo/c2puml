@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..config import Config
 from ..literals import sub_unquoted
-from ..models import FileModel, Function, ProjectModel
+from ..models import Field, FileModel, Function, ProjectModel
 from ..outputs import safe_relative_path, write_outputs
 from .diagram import Diagram, Node, ProjectIndex, is_header, pointer_slot
 from .parse_utils import clean_type_string, normalize_type_and_name_for_arrays
@@ -32,6 +32,31 @@ COMMENTS = {
 }
 _STORAGE = re.compile(r"\b(?:extern|LOCAL_INLINE)\s+")
 _NodeCache = dict[tuple[str, str, str], tuple[str, dict[str, list[str]]]]
+
+
+def _source_globals(fields: list[Field]) -> list[Field]:
+    """Keep definitions, preferring initializers over matching tentative objects."""
+    if not fields:
+        return fields
+    result: list[Field] = []
+    positions: dict[tuple[str, str], int] = {}
+    for item in fields:
+        spelling = item.type
+        if "extern" in spelling and "extern" in spelling.partition("[")[0].split():
+            if item.value is None:
+                continue
+            spelling = sub_unquoted(re.compile(r"\bextern\b\s*"), "", spelling).strip()
+        key = (item.name, spelling)
+        if key in positions:
+            index = positions[key]
+            if item.value is None:
+                continue
+            if result[index].value is None:
+                result[index] = item
+                continue
+        positions[key] = len(result)
+        result.append(item)
+    return result
 
 
 def _declaration(type_name: str, name: str) -> tuple[str, str]:
@@ -311,7 +336,10 @@ class Generator:
         header = is_header(file)
         for section in self.options.sections:
             items = []
-            for item in getattr(file, section):
+            entries = getattr(file, section)
+            if section == "globals" and not header:
+                entries = _source_globals(entries)
+            for item in entries:
                 if section == "functions":
                     if (header and not (item.is_declaration or item.is_inline)) or (
                         not header and item.is_declaration
@@ -323,7 +351,7 @@ class Generator:
                 elif section == "globals":
                     exported = header or (
                         item.name in index.globals
-                        and not re.search(r"\bstatic\b", item.type)
+                        and "static" not in item.type.partition("[")[0].split()
                     )
                 else:
                     exported = header

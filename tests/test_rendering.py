@@ -419,3 +419,54 @@ def test_dotted_filenames_let_plantuml_infer_distinct_output_names(project):
     output = project / "output"
     assert (output / "main.puml").read_text().splitlines()[0] == "@startuml main"
     assert (output / "main.test.puml").read_text().splitlines()[0] == "@startuml"
+
+
+def test_source_global_definitions_preserve_the_model_and_initializer():
+    from c2puml import Project
+
+    sources = {
+        "api.h": "extern int ready; extern int remote;",
+        "main.c": """#include "api.h"
+extern int ready;
+int ready;
+int ready = 1;
+int ready;
+extern int remote;
+static int ticks;
+static int ticks;
+int read_remote(void) { return remote; }
+""",
+    }
+    project = Project.load()
+    result = project.render_sources(sources)
+    assert len(result.model.files["main.c"].globals) == 7
+    text = result.single()
+    assert text.count("+ int ready") == text.count("- static int ticks") == 1
+    assert text.count("extern int remote") == text.count("extern int ready") == 1
+    project.config.render["format"] = {"global": "{{ item.name }}={{ item.value }}"}
+    assert "ready=1" in project.render_sources(sources).single()
+
+
+def test_source_globals_distinguish_storage_from_bounds_and_variants():
+    from c2puml import Project
+
+    sources = {
+        "api.h": "extern void (*process)(int data[static 4]);",
+        "main.c": """#include "api.h"
+void (*process)(int data[static 4]);
+int count;
+extern int count = 2;
+int flags[sizeof("extern")];
+#if FAST
+unsigned mode;
+#endif
+#if !FAST
+int mode;
+#endif
+""",
+    }
+    text = Project.load().render_sources(sources).single()
+    assert "+ void (*process)" in text
+    assert text.count("count") == 1 and "extern int count" in text
+    assert "flags" in text
+    assert "unsigned mode" in text and "int mode" in text
