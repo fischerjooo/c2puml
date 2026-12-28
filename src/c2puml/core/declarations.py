@@ -22,6 +22,7 @@ from .parse_utils import (
     fix_pointer_spacing,
     normalize_dim_value,
 )
+from .parser_tokenizer import check_literals
 
 _RECORDS = {"struct_specifier", "union_specifier", "enum_specifier"}
 _IDENTIFIERS = {"identifier", "field_identifier", "type_identifier", "primitive_type"}
@@ -515,4 +516,6 @@ class Declarations:
 
 def extract_declarations(source: str, model: FileModel) -> None:
     root, source_map = translation_unit(source.encode())
+    if root.has_error:
+        check_literals(source, model.file_path)
     Declarations(model, root, source_map).visit(root)

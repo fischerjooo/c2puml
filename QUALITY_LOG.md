@@ -866,7 +866,23 @@ With 2000 warnings: 44.4→46.9 and 41.2→42.1. Output hashes matched.
 Recheck the versioned wheel against Studio and confirm the daily gate
 before any milestone release.
 
+### 51 · Unfinished literals in selected code
+
+GCC rejected three sensor edits that the prior CLI published. On grammar
+errors, check selected C text for unmatched string or character quotes.
+The installed API and CLI report the opening line and preserve prior CLI
+models and diagram. Disabled branches still build. Candidate Chromium
+at 390×844 navigated to line 2 and recovered after both edits. 782 installed
+tests passed. All 137 baseline diagrams and 108 browser variants matched.
+Two sets of eight paired 200-file builds (median ms): 36.9→37.8 and
+42.4→44.2, peak RSS 19170–19176 KiB. With 2000 warnings: 62.8→62.6 and
+62.9→63.6. Identical hashes. This does not validate discarded directives
+or opaque function bodies. Repeat editing checks on the released wheel.
+
 ### Consolidated release draft
+
+Unfinished string and character literals detected during C declaration
+recovery now report their opening line before generation.
 
 GCC-style spaces and tabs after continuation backslashes are tolerated
 in literals. For portable C, put the newline immediately after the backslash.
