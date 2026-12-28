@@ -467,6 +467,20 @@ diagrams and three register variants. Six alternating pairs, EPYC 9V45,
 one worker, 601 files, 300 diagrams. Median run 129.63 → 133.73 ms, peak
 RSS medians 20,000 → 20,126 KiB. Timing ranges overlapped.
 
+## Composed register qualifiers · baseline 0eb566f
+
+GCC C11 gave the same nested header different IO definitions in two
+translation units. Each file has one model, so configure IO per target.
+With IO configured, `#define READ IO const` now preserves STATUS and its
+Channel link through local redefinitions. Without IO, the parser can still
+report a misleading missing semicolon.
+
+666 installed tests passed. Chromium matched native output on 137 unchanged
+diagrams and three register variants. Six alternating pairs on EPYC 9V45,
+one worker, 601 GCC-checked files, 300 diagrams. STATUS and Channel links
+each rose from 0 to 300. Median time 106.32 → 107.15 ms, peak RSS medians
+20,126 → 20,128 KiB. Timing ranges overlapped.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name

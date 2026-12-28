@@ -478,3 +478,37 @@ def test_qualifier_expansion_joins_identifiers_before_macro_lookup():
         ("x", "extern volatile int"),
         ("DeviceIO", "int"),
     ]
+
+
+def test_composed_register_qualifiers_use_current_definitions():
+    source = """#define READ IO const
+#define STATUS READ
+#if ENABLED
+typedef struct { STATUS Channel DATA; } UART;
+#endif
+#undef IO
+#define IO volatile
+typedef struct { READ Channel LAST; } Tail;
+"""
+    prepare = PreprocessorManager().prepare
+    text = prepare(source, {"IO": "const", "ENABLED": 1})[0]
+    assert "const const Channel DATA;" in text
+    assert "volatile const Channel LAST;" in text
+    assert "STATUS Channel DATA;" in prepare(source, {"ENABLED": 1})[0]
+    assert "DATA" not in prepare(source, {})[0]
+
+
+def test_composed_qualifiers_reject_partial_expansion_and_cycles():
+    macros = {
+        "IO": "volatile",
+        "R": "IO const",
+        "TRIPLE": "R IO",
+        "LONG": "R R",
+        "CYCLE": "IO CYCLE",
+        "TYPE": "IO int",
+        "UNKNOWN": "IO MISSING",
+    }
+    source = "TRIPLE LONG CYCLE TYPE UNKNOWN"
+    assert PreprocessorManager().prepare(source, macros)[0] == (
+        "volatile const volatile LONG CYCLE TYPE UNKNOWN"
+    )
