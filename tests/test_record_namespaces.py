@@ -323,3 +323,106 @@ def test_same_stage_filters_preserve_bound_value_identity(
     file = Project(config).render_sources(sources).model.files["main.c"]
     assert "Mode" in file.structs
     assert expression in "".join(file.aliases["Row"].original_type.split())
+
+
+def test_active_siblings_supply_values_before_nested_header():
+    sources = {
+        "main.c": '#if ENABLED\n#include "z.h"\n#else\n#include "unused.h"\n#endif\n#include "a.h"',
+        "z.h": '#include "values.h"',
+        "values.h": "struct State { int raw; }; enum { State=4 };",
+        "a.h": '#include "rows.h"',
+        "rows.h": "typedef int Row[State]; typedef int Both[State + sizeof(struct State)];",
+    }
+    config = Config(
+        defines={"ENABLED": 1},
+        include_depth=2,
+        transformations={
+            "rename": {"structs": {"^State$": "Mode"}, "files": {"^z.h$": "defs.h"}}
+        },
+    )
+    result = Project(config).render_sources(sources)
+    other = Project(config).render_sources(dict(reversed(sources.items())))
+    assert result.diagrams == other.diagrams
+    assert result.model.to_bytes() == other.model.to_bytes()
+    model = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    assert model.files["main.c"].include_order == ["defs.h", "a.h"]
+    model.update_uses_fields()
+    assert model.to_bytes() == result.model.to_bytes()
+    aliases = model.files["rows.h"].aliases
+    assert aliases["Row"].uses == []
+    assert "[State]" in aliases["Row"].original_type
+    assert aliases["Both"].uses == ["Mode"]
+    assert "State+sizeof(structMode)" in "".join(aliases["Both"].original_type.split())
+    assert [line for line in result.single().splitlines() if "<<uses>>" in line] == [
+        "TYPEDEF_BOTH ..> TYPEDEF_MODE : <<uses>>"
+    ]
+
+
+def test_sibling_values_are_consumer_specific():
+    sources = {
+        "one.c": '#include "values.h"\n#include "first.h"',
+        "two.c": '#include "types.h"\n#include "second.h"',
+        "values.h": "struct State {int x;}; enum {State=2};",
+        "types.h": "typedef int State;",
+        "first.h": "typedef int First[sizeof(State)];",
+        "second.h": "typedef int Second[sizeof(State)];",
+    }
+    result = Project(Config(include_depth=1)).render_sources(sources)
+    assert result.model.files["first.h"].aliases["First"].uses == []
+    assert result.model.files["second.h"].aliases["Second"].uses == ["State"]
+    assert "TYPEDEF_FIRST ..>" not in result.diagrams["one.puml"]
+    assert "TYPEDEF_SECOND ..> TYPEDEF_STATE" in result.diagrams["two.puml"]
+
+
+def test_legacy_includes_do_not_imply_order():
+    sources = {
+        "main.c": '#include "defs.h"\n#include "rows.h"',
+        "defs.h": "struct State {int raw;}; enum {State=3};",
+        "rows.h": "typedef int Row[State];",
+    }
+    data = json.loads(Parser().parse_sources(sources).to_bytes())
+    del data["files"]["main.c"]["include_order"]
+    legacy = ProjectModel.from_dict(data)
+    legacy.update_uses_fields()
+    assert legacy.files["rows.h"].aliases["Row"].uses == ["State"]
+
+
+def test_project_binds_distinct_sibling_tags_per_consumer():
+    sources = {}
+    for prefix in ("A", "B"):
+        sources[prefix + ".c"] = f'#include "{prefix}def.h"\n#include "{prefix}use.h"'
+        sources[prefix + "def.h"] = f"struct State {{int {prefix};}};"
+        sources[prefix + "use.h"] = f"struct {prefix}Holder {{struct State v;}};"
+    project = Project(Config(include_depth=1, render={"scope": "project"}))
+    diagram = project.render_sources(sources).single()
+    assert [line for line in diagram.splitlines() if "<<uses>>" in line] == [
+        "TYPEDEF_AHOLDER ..> TYPEDEF_STATE : <<uses>>",
+        "TYPEDEF_BHOLDER ..> TYPEDEF_STATE_2 : <<uses>>",
+    ]
+
+
+def test_shared_header_does_not_rename_a_context_dependent_value():
+    sources = {
+        "one.c": '#include "values.h"\n#include "shared.h"',
+        "two.c": '#include "types.h"\n#include "shared.h"',
+        "values.h": "struct State {int x;}; enum {State=2};",
+        "types.h": "typedef int State;",
+        "shared.h": "typedef int Row[sizeof(State)];",
+    }
+    config = Config(
+        include_depth=1, transformations={"rename": {"structs": {"^State$": "Mode"}}}
+    )
+    result = Project(config).render_sources(sources)
+    row = result.model.files["shared.h"].aliases["Row"]
+    assert "sizeof(State)" in "".join(row.original_type.split())
+    assert not row.uses
+    assert "TYPEDEF_ROW ..>" not in result.diagrams["one.puml"]
+
+
+def test_later_sibling_cannot_supply_an_earlier_declaration():
+    from c2puml.references import IncludeGraph
+
+    graph = IncludeGraph({"main.c": ("a.h", "z.h"), "a.h": ("nested.h",)})
+    order = {"main.c": {"z.h": 0, "a.h": 1}}
+    assert graph.earlier("nested.h", {"z.h"}, order) == {"z.h"}
+    assert graph.earlier("z.h", {"nested.h"}, order) == set()

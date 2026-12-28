@@ -170,9 +170,10 @@ class CParser:
         name = Path(filename).name if isinstance(filename, str) else ""
         if not name or not filename.strip():
             raise ValueError("filename must be a non-empty filename")
+        order: list[str] = []
         try:
             active, includes, macros = self.preprocessor.prepare(
-                source.removeprefix("\ufeff"), defines
+                source.removeprefix("\ufeff"), defines, include_order=order
             )
         except ConditionalError as exc:
             raise ConditionalError(f"{filename}: {exc}") from exc
@@ -181,6 +182,7 @@ class CParser:
             name=name,
             relative_path=filename,
             includes=includes,
+            include_order=order if len(order) > 1 else [],
             macros=macros,
         )
         extract_declarations(active, model)

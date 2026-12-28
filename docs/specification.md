@@ -441,9 +441,17 @@ Parameter names do not create type links. For example, after
 on the typedef. A callback taking `Status code` does.
 
 In array bounds, the resolver checks values declared in the file or its
-transitive includes. With `enum { State = 3 };`,
+transitive includes, then earlier sibling headers supplied by its consumers.
+With `enum { State = 3 };`,
 `int slots[State]` creates no link to `struct State`. An explicit
 `sizeof(struct State)` still links to the tag.
+
+Include dependencies directly when possible. The optional JSON field
+`include_order` records first occurrences of active includes when there
+are multiple paths. Older models without it cannot establish sibling order.
+A shared header has one model. If a name denotes a value in one consumer
+and a typedef in another, the resolver preserves the spelling and omits
+the ambiguous ordinary link. Parse the consumers separately for full detail.
 
 ### Limits
 

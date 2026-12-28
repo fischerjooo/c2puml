@@ -220,3 +220,26 @@ Next assess include order across sibling headers. If main.c includes defs.h
 (tag and constant) before rows.h (array) and rows.h omits its own include,
 the file-level model still links Row to the tag. Different consumers may
 supply different meanings, so project-wide suppression would be unsafe.
+
+## Earlier sibling headers · baseline 7dbfa1d
+
+Preserve first active include order separately from the public set. The
+shared graph now checks preceding sibling subtrees through consumer paths
+for values and ambiguous tags. Legacy JSON without order stays unordered.
+
+- 620 tests passed. Clean wheel from sdist, metadata, pip check, controller
+  golden and strict C11 passed. CLI and API agreed for two roots with
+  distinct tags and both conditional builds (three seeds, JSON replay).
+- Same EPYC eight-round protocol as above, now with app including tag.h
+  before api.h instead of api including tag. Collision links 400 → 300,
+  wall 38.7 → 39.0 ms, peak RSS 17844 → 17790 KiB. Control 34.7 → 33.4 ms.
+- One root with 500 alternating tag/array header pairs exposed quadratic
+  sibling scans. Walking back from declarations cut visible calls from
+  250500 in the draft to 500. False links 500 → 0 vs main. Two processes
+  each, three warm samples per process, wall ranges 69–193 → 100–188 ms,
+  peak RSS 24304 → 24216–24400 KiB. Shared load precludes a speed claim.
+
+Next address mixed consumers of one header. When sizeof(State) names a value
+in one root and a typedef in another, one saved spelling cannot carry both
+bindings. We preserve it and omit the ordinary edge in both. Separate builds
+retain the type edge. Include order does not encode declaration positions.
