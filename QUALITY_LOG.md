@@ -879,7 +879,22 @@ Two sets of eight paired 200-file builds (median ms): 36.9→37.8 and
 62.9→63.6. Identical hashes. This does not validate discarded directives
 or opaque function bodies. Repeat editing checks on the released wheel.
 
+### 52 · Explicit directories on snapshot commands
+
+With a three-file sensor project, YAML defines and a rename, a typo in
+the second -s let transform succeed and generate --stdout emit 328 stale
+bytes. Both CLI stages now validate explicit directories before writing.
+The installed CLI exits 1 with empty diagram stdout. Config-only and
+Python snapshot replay still work offline. Valid paths do not prove source
+freshness. Rebuild after changes. 784 installed tests passed. All 137
+baseline diagrams and 108 prior browser variants matched. Ten paired CLI
+runs per trial, median ms: 99→90 and 120→120, same bytes, no speed claim.
+Repeat valid and missing -s checks with the versioned release wheel.
+
 ### Consolidated release draft
+
+CLI snapshot commands reject invalid explicit source directories.
+Omit `-s` for offline snapshot replay.
 
 Unfinished string and character literals detected during C declaration
 recovery now report their opening line before generation.
