@@ -97,6 +97,8 @@ c2puml --root include/api.h -DTRACE=1 --stdout
 ```
 
 `#if` tests a value. `#ifdef` and `defined(...)` test whether a name exists.
+C directives can also start with `%:`. For example, `%:if TRACE` selects the
+same branch as `#if TRACE`.
 Setting a macro to zero still defines it.
 
 | Initial definitions | `#if TRACE` | `#ifdef TRACE` | `#ifndef TRACE` |
