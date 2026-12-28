@@ -286,3 +286,30 @@ def test_missing_subdirectory_under_unwritable_parent(project):
         assert not list(parent.iterdir())
     finally:
         parent.chmod(0o755)
+
+
+def test_unexpanded_active_include_warns_without_polluting_output(
+    project, capsys, caplog
+):
+    source = """#if 0
+#include DISABLED
+#endif
+#include "missing.h"
+#include <stdint.h>
+#define SELECT(x) "api.h"
+#include SELECT(1)
+#include DRIVER
+int run(void);
+"""
+    Path("src/main.c").write_text(source)
+    flags = {"DRIVER": '"api.h"'}
+    result = Project.load(defines=flags).render_sources({"src/main.c": source})
+    assert result.model.files["main.c"].includes == {"api.h", "missing.h", "stdint.h"}
+    (warning,) = caplog.records
+    assert warning.c2puml_location == ("src/main.c", 7)
+    assert "SELECT(1)" in warning.getMessage()
+    assert main(["check", *project, '-DDRIVER="api.h"', "--json"]) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out)["ok"]
+    assert "main.c:7: Skipped" in output.err
+    assert output.err.count("Skipped") == 1

@@ -182,7 +182,10 @@ path such as `-DCONFIG=board.h` with these definitions in the same file.
 #include STR(CONFIG)
 ```
 
-Unresolved names, cycles and other function-like macros add no dependency.
+In development builds, an explicit profile warns when an active include
+cannot be expanded. The diagram omits that dependency. For `#include DRIVER`,
+set `defines: {DRIVER: '"driver.h"'}`. For unsupported function-like macros,
+use a literal include path or preprocess with your compiler.
 Use a whole header name. Macro substitution inside an angle-bracketed
 replacement such as `#define DRIVER <NAME.h>` is unsupported when `NAME`
 is itself a macro.

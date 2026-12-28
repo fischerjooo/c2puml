@@ -717,3 +717,24 @@ def test_stringification_rejects_partial_or_recursive_header_names(value):
 #include RAW(CONFIG)
 """
     assert not CParser().parse_source(source, defines={"CONFIG": value}).includes
+
+
+def test_unexpanded_include_warning_is_specific_to_active_explicit_builds(caplog):
+    source = """#define FIRST SECOND
+#define SECOND FIRST
+#if ENABLED
+#include FIRST
+#endif
+#include DRIVER
+"""
+    parser = CParser()
+    parser.parse_source(source)
+    assert not caplog.records
+    parser.parse_source(source, defines={})
+    assert len(caplog.records) == 1
+    assert "main.c:6: Skipped '#include DRIVER'" in caplog.text
+    caplog.clear()
+    model = parser.parse_source(source, defines={"DRIVER": '"board.h"', "ENABLED": 1})
+    assert model.includes == {"board.h"}
+    assert len(caplog.records) == 1
+    assert "main.c:4: Skipped '#include FIRST'" in caplog.text
