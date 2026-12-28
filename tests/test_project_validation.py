@@ -128,3 +128,64 @@ def test_snapshot_cli_checks_only_explicit_directories(
     target.write_bytes(original)
     src.rename("offline")
     assert main([stage, *args]) == 0
+
+
+@pytest.mark.parametrize(
+    "output", ["api.c", "api.c/docs", "cfg/view.yaml", "styles/view.j2/docs"]
+)
+def test_init_output_conflicts_leave_no_starter_files(tmp_path, monkeypatch, output):
+    from c2puml.main import main
+
+    monkeypatch.chdir(tmp_path)
+    Path("api.c").write_text("void start(void) {}")
+    args = ["init", "-c", "cfg/view.yaml", "--template", "styles/view.j2"]
+    assert main([*args, "-o", output]) == 1
+    assert sorted(tmp_path.iterdir()) == [tmp_path / "api.c"]
+    assert Path("api.c").read_text() == "void start(void) {}"
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "cfg/view.yaml",
+        "cfg/view.yaml/body",
+        "cfg",
+        "out/model.json",
+        "out/model.json/body",
+    ],
+)
+def test_init_rejects_starter_path_collisions(tmp_path, monkeypatch, template):
+    from c2puml.main import main
+
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(["init", "-c", "cfg/view.yaml", "-o", "out", "--template", template]) == 1
+    )
+    assert not list(tmp_path.iterdir())
+
+
+def test_init_output_through_directory_link(tmp_path, monkeypatch):
+    from c2puml.main import main
+
+    monkeypatch.chdir(tmp_path)
+    Path("api.c").write_text("void start(void) {}")
+    Path("docs").mkdir()
+    try:
+        Path("alias").symlink_to("docs", target_is_directory=True)
+        Path("file").symlink_to("api.c")
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    assert main(["init", "-o", "file/out"]) == 1
+    assert main(["init", "-o", "alias/nested"]) == 0
+    assert main(["check"]) == 0
+    assert not Path("docs/nested").exists()
+    assert main([]) == 0
+    assert Path("docs/nested/api.puml").is_file()
+
+
+def test_init_protects_configuration_from_api_profile_model(tmp_path, monkeypatch):
+    from c2puml.main import main
+
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "-o", "planned", "-c", "planned/api/model.json"]) == 1
+    assert not Path("planned").exists()
