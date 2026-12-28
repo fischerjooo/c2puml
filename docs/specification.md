@@ -366,8 +366,11 @@ Import these exceptions directly from `c2puml`. Saved model loading
 rejects duplicate JSON keys, mismatched names and malformed field values.
 When a model fails validation, regenerate it with the original build flags.
 
-With multiple source folders, a regular build can log a warning and
+With multiple configured folders, a regular build can log a warning and
 continue with valid folders. Use `run("check")` to require all of them.
+The development version also requires every explicit `Project.load(sources=...)`
+directory when building or parsing. Rendering in-memory sources and reading
+saved models do not require those directories.
 
 ## C parser
 
@@ -451,7 +454,23 @@ Include dependencies directly when possible. The optional JSON field
 are multiple paths. Older models without it cannot establish sibling order.
 A shared header has one model. If a name denotes a value in one consumer
 and a typedef in another, the resolver preserves the spelling and omits
-the ambiguous ordinary link. Parse the consumers separately for full detail.
+the ambiguous ordinary link. Select one consumer **before parsing** with
+`file_filters`. Setting `render.roots` alone only selects output.
+
+```python
+from c2puml import Config, Project
+
+sources = {
+    "type.c": '#include "types.h"\n#include "shared.h"',
+    "value.c": '#include "values.h"\n#include "shared.h"',
+    "types.h": "typedef int State;",
+    "values.h": "enum { State = 3 };",
+    "shared.h": "typedef int Row[sizeof(State)];",
+}
+config = Config(file_filters={"include": [r"^type\.c$", r"\.h$"]}, include_depth=1)
+diagram = Project(config).render_sources(sources).single()
+assert "TYPEDEF_ROW ..> TYPEDEF_STATE" in diagram
+```
 
 ### Limits
 

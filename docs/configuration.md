@@ -154,7 +154,8 @@ Each file starts with a fresh copy of the supplied definitions. Active
 order. An `#include` records a dependency without importing the header's
 macros. Supply shared feature flags explicitly if they live in another file.
 
-In an explicit build, an include can use an object-like macro that expands
+Use literal include paths with 2026.3.0. In the development version,
+an explicit build also accepts an object-like include macro that expands
 to one quoted or angle-bracketed header name. For example, this records
 a dependency on `driver.h` when `FEATURE` is enabled.
 
@@ -211,8 +212,10 @@ Pass `--root '*.h'` at initialization to start from headers by default.
 | `c2puml transform` | Raw model and rules | `model_transformed.json` |
 | `c2puml generate` | Most recently modified model, preferring the transformed model on a tie | Diagrams only |
 
-`check` requires all source folders and every configured `render.roots` pattern
-to match. Regular builds still allow optional patterns in configuration.
+`check` requires every source directory and every configured `render.roots`
+pattern to match. Regular builds can skip missing directories from configuration
+with a warning. In the development version, every explicit `-s` directory
+must exist for builds and parsing.
 Explicit `--root` arguments always have to match. Add `--up-to-date` to
 compare the expected diagram files and `--json` for machine-readable output.
 See the [CI guide](ci.md) for examples and exit codes.

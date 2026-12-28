@@ -60,3 +60,35 @@ def test_explicit_jobs_in_daemonic_host_fall_back_to_serial(tmp_path, monkeypatc
         lambda **kw: pytest.fail("daemon attempted to start a child"),
     )
     assert Project.load(sources=tmp_path, jobs=4).run() == expected
+
+
+@pytest.mark.parametrize("stage", ["build", "parse", "check"])
+def test_explicit_sources_cannot_publish_partial_outputs(tmp_path, stage):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "app.c").write_text('#include "api.h"\n', encoding="utf-8")
+    headers = tmp_path / "headers"
+    headers.mkdir()
+    (headers / "api.h").write_text("int run(void);", encoding="utf-8")
+    out = tmp_path / "out"
+    project = Project.load(sources=[src, headers], output=out)
+    assert "APP --> HEADER_API" in project.run(write=True).single()
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    headers.rename(tmp_path / "moved")
+    with pytest.raises(ValueError, match="headers"):
+        project.run(stage, write=stage != "check")
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+    assert "APP --> HEADER_API" in project.run("generate").single()
+
+
+def test_cli_source_typo_does_not_emit_incomplete_diagram(
+    tmp_path, monkeypatch, capsys
+):
+    from c2puml.main import main
+
+    monkeypatch.chdir(tmp_path)
+    Path("app.c").write_text("int run(void);", encoding="utf-8")
+    assert main(["-s", ".", "-s", "app.c", "--stdout"]) == 1
+    streams = capsys.readouterr()
+    assert streams.out == ""
+    assert "directory" in streams.err and "app.c" in streams.err

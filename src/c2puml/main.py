@@ -74,7 +74,7 @@ def _arguments(argv):
         "--source",
         type=_nonempty,
         action="append",
-        help="Source directory, repeat for more",
+        help="Source directory, repeat for more. All supplied directories must exist",
     )
     inputs.add_argument(
         "--stdin",
