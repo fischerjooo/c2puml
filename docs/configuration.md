@@ -203,9 +203,10 @@ when the same file defines `#define API(T) T`. Start the wrapper on its
 own line. The function name can follow on the next line.
 Wrappers from other files or with extra attributes retain their spelling.
 
-A fixed-width integer macro such as `#define STATUS int8_t` also resolves
-in callback signatures and fields. For a guarded default, override it with
-`defines: {STATUS: int16_t}`. Arbitrary typedef names remain opaque.
+Integer macros also resolve in callback signatures and fields. Override
+a guarded `#define STATUS int8_t` with `defines: {STATUS: "signed char"}`
+or `-DSTATUS=int16_t`. Supply the type in every build that needs it across
+files. Arbitrary typedef names remain opaque.
 
 For register fields, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
 `volatile uint32_t CTRL;`. Lists such as `#define READ __IO const`

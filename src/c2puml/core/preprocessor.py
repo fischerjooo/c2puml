@@ -50,6 +50,11 @@ _SPECIFIER = (
     r"|u?int(?:8|16|32|64)_t)"
 )
 _SPECIFIERS = re.compile(rf"{_SPECIFIER}(?:\s+{_SPECIFIER}){{0,2}}")
+# Whole integer types only. Do not guess typedef names or combine partial types.
+_INTEGER_TYPE = re.compile(
+    r"(?:signed|unsigned|_Bool|(?:(?:signed|unsigned)\s+)?"
+    r"(?:char|int|(?:short|long(?:\s+long)?)(?:\s+int)?))"
+)
 # C preprocessing evaluates integer expressions as intmax_t or uintmax_t.
 _BITS = 64
 _MASK = (1 << _BITS) - 1
@@ -260,7 +265,11 @@ class _MacroTable:
             not value or (_NAME.match(value) and "(" not in value)
         ):
             self._candidates.add(name)
-            if not self._has_specifiers and (not value or _SPECIFIERS.fullmatch(value)):
+            if not self._has_specifiers and (
+                not value
+                or _SPECIFIERS.fullmatch(value)
+                or _INTEGER_TYPE.fullmatch(value)
+            ):
                 self._has_specifiers = True
         else:
             self._candidates.discard(name)
@@ -296,6 +305,10 @@ class _MacroTable:
         value = self._values.get(name)
         if not value:
             return value
+        if _INTEGER_TYPE.fullmatch(value):
+            parts = value.split()
+            if not any(part in self._values for part in parts):
+                return " ".join(parts)
         words = value.split(None, 3)
         if not 1 <= len(words) <= 3:
             return None
@@ -303,8 +316,8 @@ class _MacroTable:
         for word in words:
             if word in self._values:
                 nested = self._specifiers(word, depth + 1)
-                if not nested:
-                    # Follow empty aliases without branching into repeated empty lists.
+                if not nested or _INTEGER_TYPE.fullmatch(nested):
+                    # Empty annotations and integer types require a whole alias.
                     return nested if len(words) == 1 else None
                 result.extend(nested.split())
             elif _SPECIFIERS.fullmatch(word):
@@ -315,7 +328,7 @@ class _MacroTable:
                 return None
         if result.count("extern") + result.count("static") > 1:
             return None
-        # The fixed-width names are the only supported type specifiers.
+        # Only fixed-width names can appear in a composed specifier list.
         if len(result) > 1 and sum(word.endswith("_t") for word in result) > 1:
             return None
         return " ".join(result)

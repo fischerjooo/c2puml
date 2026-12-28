@@ -862,9 +862,15 @@ def test_split_return_wrapper_preserves_function_location():
 
 
 @pytest.mark.parametrize(
-    "defines, expected", [({}, "int8_t"), ({"STATUS": "int16_t"}, "int16_t")]
+    "defines, expected",
+    [
+        ({}, "int8_t"),
+        ({"STATUS": "int16_t"}, "int16_t"),
+        ({"STATUS": "signed char"}, "signed char"),
+        ({"STATUS": "int"}, "int"),
+    ],
 )
-def test_fixed_width_interface_types(defines, expected):
+def test_integer_interface_types(defines, expected):
     source = """#ifndef STATUS
 #define STATUS int8_t
 #endif
@@ -888,3 +894,10 @@ def test_fixed_width_specifier_limits():
     assert PreprocessorManager().prepare(source, macros)[0] == source.replace(
         "REG", "volatile uint32_t", 1
     )
+
+
+def test_whole_integer_aliases_do_not_resolve_partial_types():
+    macros = {"WORD": "unsigned long long int", "BAD": "WORD char", "LOOP": "LOOP"}
+    source = "#define RESULT WORD\nRESULT a; BAD b; LOOP c;\n#undef WORD\nRESULT d;"
+    text = PreprocessorManager().prepare(source, macros)[0]
+    assert text.strip() == "unsigned long long int a; BAD b; LOOP c;\n\nRESULT d;"
