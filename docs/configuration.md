@@ -174,6 +174,13 @@ Use a whole header name. Macro substitution inside an angle-bracketed
 replacement such as `#define DRIVER <NAME.h>` is unsupported when `NAME`
 is itself a macro.
 
+In explicit builds, object-like macros that resolve to one to three
+`const`, `volatile` or `restrict` qualifiers expand in C declarations.
+For example, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
+`volatile uint32_t CTRL;`. Whole-name aliases and local redefinitions
+follow source order. Supply definitions from other headers explicitly
+because macro state is file-local.
+
 Definitions accept integers, strings and booleans. In explicit builds,
 conditions support integer literals, object-like macro expansion, `defined`,
 parentheses, arithmetic, bitwise operators, shifts, comparisons, logical

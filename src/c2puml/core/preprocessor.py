@@ -8,7 +8,14 @@ from dataclasses import dataclass
 from enum import Enum
 
 from ..literals import STRING
-from .parser_tokenizer import Token, TokenType, has_directive_marker, source_regions
+from .parse_utils import SPLICE
+from .parser_tokenizer import (
+    CODE_WORDS,
+    Token,
+    TokenType,
+    has_directive_marker,
+    source_regions,
+)
 
 
 class ConditionalError(ValueError):
@@ -25,6 +32,8 @@ _LITERAL = re.compile(
     r"([uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?"
 )
 _MAX_MACRO_DEPTH = 64
+_QUALIFIER = r"(?:const|volatile|restrict)"
+_QUALIFIERS = re.compile(rf"{_QUALIFIER}(?:\s+{_QUALIFIER}){{0,2}}")
 # C preprocessing evaluates integer expressions as intmax_t or uintmax_t.
 _BITS = 64
 _MASK = (1 << _BITS) - 1
@@ -220,6 +229,9 @@ class _MacroTable:
             for name, value in defines.items()
         }
         self._conditions: dict[str, bool] = {}
+        self._has_qualifiers = any(
+            _QUALIFIERS.fullmatch(v.strip()) for v in self._values.values() if v
+        )
 
     def condition(self, directive: str, body: str) -> bool:
         if directive.endswith("def"):
@@ -234,23 +246,56 @@ class _MacroTable:
             self._conditions[body] = result
         return result
 
+    def _replacement(self, name: str) -> str | None:
+        """Follow whole object-like aliases only, bounded even for cycles."""
+        for _ in range(_MAX_MACRO_DEPTH):
+            value = self._values.get(name)
+            if value is None:
+                return None
+            name = value.strip()
+            if name not in self._values:
+                return name
+        return None
+
+    def qualify(self, source: str) -> str:
+        """Expand only short qualifier lists, leaving literals and comments intact."""
+        if not self._has_qualifiers:
+            return source
+
+        # A code region cannot contain a directive that changes a definition.
+        resolved: dict[str, str] = {}
+
+        def replace(match: re.Match[str]) -> str:
+            raw = match[0]
+            if match.lastgroup:
+                return raw
+            # C joins continued identifiers before looking up macro names.
+            word = re.sub(SPLICE, "", raw) if "\\" in raw else raw
+            if word not in self._values:
+                return raw
+            if word not in resolved:
+                value = self._replacement(word)
+                resolved[word] = (
+                    " ".join(value.split())
+                    if value and _QUALIFIERS.fullmatch(value)
+                    else word
+                )
+            if raw != word and resolved[word] != word:
+                return resolved[word] + "\n" * raw.count("\n")
+            return raw if raw != word else resolved[word]
+
+        return CODE_WORDS.sub(replace, source)
+
     def resolve_include(self, token: Token) -> Token:
         """Resolve only whole header names, using definitions at this include."""
         if token.value.startswith(('#include "', "#include <")):
             return token
         command = _directive(token)
-        if not command:
+        operand = self._replacement(command[1]) if command else None
+        if not operand:
             return token
-        operand = command[1]
-        seen: set[str] = set()
-        while _NAME.fullmatch(operand):
-            value = self._values.get(operand)
-            if value is None or operand in seen or len(seen) >= _MAX_MACRO_DEPTH:
-                return token
-            seen.add(operand)
-            operand = value.strip()
         expanded = "#include " + operand
-        if not seen or not _INCLUDE.fullmatch(expanded):
+        if not _INCLUDE.fullmatch(expanded):
             return token
         # Unlike a direct <header>, angle tokens in a replacement list
         # undergo further expansion. Don't invent an edge for a partial name.
@@ -272,7 +317,10 @@ class _MacroTable:
                 raise ConditionalError("expected a single macro name")
             self._values.pop(name, None)
         else:
-            self._values[name] = None if rest.startswith("(") else rest.strip()
+            value = None if rest.startswith("(") else rest.strip()
+            self._values[name] = value
+            if value and _QUALIFIERS.fullmatch(value):
+                self._has_qualifiers = True
         self._conditions.clear()
         return name
 
@@ -446,6 +494,8 @@ class PreprocessorManager:
         """Select active text, includes and macros before parsing any declarations."""
         source = source.replace("\r\n", "\n").replace("\r", "\n")
         if not has_directive_marker(source):
+            if defines:
+                source = _MacroTable(defines).qualify(source)
             return source, set(), []
         regions = source_regions(source)
         includes: set[str] = set()
@@ -485,6 +535,10 @@ class PreprocessorManager:
                 if active:
                     if token.type is TokenType.INCLUDE:
                         token = macros.resolve_include(token)
+                    elif token.type is TokenType.CODE:
+                        text = macros.qualify(token.value)
+                        if text is not token.value:
+                            token = Token(token.type, text, token.line, token.column)
                     output.append(token)
                 continue
 

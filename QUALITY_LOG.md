@@ -454,11 +454,25 @@ seeds. Six alternating pairs on EPYC 9V45, one worker, 600 files, 300
 diagrams. Median render run 203.35 → 203.87 ms, peak RSS medians 20,636 →
 20,764 KiB. Ranges overlapped. Typedefs in other headers remain ambiguous.
 
+## Register qualifiers · baseline 87b4d1f
+
+Explicit builds now expand short const, volatile and restrict qualifier
+lists through active object-like aliases. In 300 GCC-checked UART modules,
+CTRL fields and Channel links went from zero to 300 each. Nested fields,
+bit widths, spliced identifiers and overrides matched GCC 14 C11 checks. Definitions remain
+file-local. Supplying __IO in YAML cleared the consumer's syntax warning.
+
+664 installed tests passed. Chromium matched native output for 137 unchanged
+diagrams and three register variants. Six alternating pairs, EPYC 9V45,
+one worker, 601 files, 300 diagrams. Median run 129.63 → 133.73 ms, peak
+RSS medians 20,000 → 20,126 KiB. Timing ranges overlapped.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
 tags and typedefs, callbacks and array bounds. Same-file function typedefs
-now classify handler declarations correctly. Active include order and
+now classify handler declarations correctly. Explicit builds recognize
+object-like register qualifiers such as __IO defined as volatile. Active include order and
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
