@@ -295,3 +295,31 @@ def test_visible_values_in_bounds_survive_tag_rename(declaration, expression):
     row = model.files["main.c"].aliases["Row"]
     assert row.uses == []
     assert expression in "".join(row.original_type.split())
+
+
+@pytest.mark.parametrize(
+    "category,declaration,expression",
+    [
+        ("globals", "extern int State;", "sizeof(State)"),
+        ("functions", "int State(void);", "sizeof(&State)"),
+        ("includes", "enum {State=3};", "State"),
+    ],
+)
+def test_same_stage_filters_preserve_bound_value_identity(
+    category, declaration, expression
+):
+    sources = {
+        "defs.h": declaration,
+        "main.c": '#include "defs.h"\nstruct State {int x;}; '
+        + f"typedef char Row[{expression}];",
+    }
+    config = Config(
+        include_depth=1,
+        transformations={
+            "rename": {"structs": {"^State$": "Mode"}},
+            "remove": {category: [".*"]},
+        },
+    )
+    file = Project(config).render_sources(sources).model.files["main.c"]
+    assert "Mode" in file.structs
+    assert expression in "".join(file.aliases["Row"].original_type.split())

@@ -205,10 +205,11 @@ The shared type index now checks visible enum constants, objects and
 functions before linking or renaming ordinary names. Explicit tags remain
 distinct. Reused the include graph without extra array parsing or caching.
 
-- 611 tests passed. Clean wheel from sdist, metadata, pip check and controller
+- 614 tests passed. Clean wheel from sdist, metadata, pip check and controller
   golden passed. Strict C11 struct, union and enum fixtures matched CLI and
   API across two orders and three hash seeds. Split-header renames, JSON
-  recomputation, object and function controls passed.
+  recomputation, object and function controls passed. Review added checks
+  for tag renames combined with value and include filtering in one stage.
 - Same EPYC 300-file eight-round protocol. Each group declares a status tag,
   an enum constant and Code, then a Run array of Code bounded by the constant
   plus one, and Pair using Code and Run. Colliding names produced 400 → 300

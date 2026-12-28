@@ -314,6 +314,9 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
         for name in stage.get(action, {})
     }
     rules = {name: _Rule(stage, name) for name in categories}
+    # Bind against this stage's input before filtering values or include edges.
+    if categories.intersection(_TYPES):
+        _update_types(model.files, targets, rules)
     for key in sorted(targets):
         file = model.files[key]
         for attr in ("functions", "globals", "macros"):
@@ -326,8 +329,6 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
                 for item in file.includes
                 if (name := rules["includes"].apply(item)) is not None
             }
-    if categories.intersection(_TYPES):
-        _update_types(model.files, targets, rules)
     if "files" in rules:
         _rename_files(model, targets, rules["files"])
 
