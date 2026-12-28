@@ -6,7 +6,7 @@ import os
 import re
 import shutil
 import stat
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -118,14 +118,55 @@ def validate_destinations(
     return existing
 
 
+def _require_writable(path: Path, *, directory: bool = False) -> None:
+    # POSIX rename can replace a read-only file in a writable directory.
+    if directory:
+        while not path.exists() and path != path.parent:
+            path = path.parent
+        # Windows directory read-only attributes do not prohibit creating files.
+        if os.name != "nt" and not os.access(path, os.W_OK | os.X_OK):
+            raise PermissionError(f"Output directory is not writable: {path}")
+    elif not path.stat().st_mode & 0o222 or not os.access(path, os.W_OK):
+        raise PermissionError(f"Output is read-only: {path}")
+
+
+def plan_writes(
+    output: Path,
+    contents: Mapping[str, str | bytes],
+    inputs: Collection[Path],
+    *,
+    models: tuple[str, ...] = (),
+) -> tuple[set[str], set[str]]:
+    """Preflight replacements and skip unchanged diagrams, even on read-only media."""
+    names = (*models, *contents) if models else contents
+    existing = validate_destinations(output, names, inputs)
+    unchanged = set()
+    directories = set()
+    for name in names:
+        target = output / name
+        if name in existing:
+            if name.endswith(".puml"):
+                data = contents[name]
+                if target.read_bytes() == (
+                    data.encode("utf-8") if isinstance(data, str) else data
+                ):
+                    unchanged.add(name)
+                    continue
+            _require_writable(target)
+        directories.add(target.parent)
+    if directories:
+        directories.add(output)  # Staging also needs a writable base.
+        for directory in sorted(directories):
+            _require_writable(directory, directory=True)
+    return existing, unchanged
+
+
 def write_model(path: Path, data: bytes) -> None:
     """Replace one model at its resolved path, retaining custom output names."""
     target = path.resolve()
     existing = _exists(target, directory=False)
-    if existing and (
-        not target.stat().st_mode & 0o222 or not os.access(target, os.W_OK)
-    ):
-        raise PermissionError(f"Model is read-only: {target}")
+    if existing:
+        _require_writable(target)
     _commit(target.parent, {target.name: data}, {target.name} if existing else set())
 
 
@@ -133,7 +174,11 @@ def write_outputs(
     output: Path, contents: dict[str, bytes], inputs: Collection[Path]
 ) -> None:
     """Stage a complete batch. Restore prior files if a later replacement fails."""
-    existing = validate_destinations(output, contents, inputs)
+    existing, unchanged = plan_writes(output, contents, inputs)
+    if unchanged:
+        contents = {
+            name: data for name, data in contents.items() if name not in unchanged
+        }
     if not contents:
         return
     output.mkdir(parents=True, exist_ok=True)
@@ -147,12 +192,6 @@ def _commit(output: Path, contents: dict[str, bytes], existing: set[str]) -> Non
         changes = []
         for i, (name, data) in enumerate(contents.items()):
             target = output / name
-            if (
-                name.endswith(".puml")
-                and name in existing
-                and target.read_bytes() == data
-            ):
-                continue
             staged = stage / str(i)
             if staged.write_bytes(data) != len(data):
                 raise OSError(f"Incomplete write for {target}")

@@ -233,3 +233,56 @@ def test_bad_component_filter_cannot_pass_ci_or_replace_diagrams(
     )
     assert main(args) == 1
     assert diagram.read_bytes() == before
+
+
+@pytest.mark.parametrize("name", ["model.json", "model_transformed.json", "api.puml"])
+def test_read_only_destinations_block_the_whole_batch(project, capsys, name):
+    assert main(project) == 0
+    capsys.readouterr()
+    output = Path("views")
+    target = output / name
+    target.chmod(0o444)
+    try:
+
+        def snapshot():
+            return {
+                p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in output.iterdir()
+            }
+
+        before = snapshot()
+        api = Project.load(sources="src", roots="*", output=output)
+        # Diagrams with identical bytes need no replacement. Models are excluded.
+        api.run("check", diagrams_only=True)
+        api.run(write=True, diagrams_only=True)
+        Path("src/api.h").write_text("int updated(void);")
+        with pytest.raises(PermissionError, match=name):
+            api.run("check")
+        with pytest.raises(PermissionError, match=name):
+            api.run(write=True)
+        assert main(["check", *project, "--json"]) == 1
+        assert name in json.loads(capsys.readouterr().out)["error"]
+        assert main(project) == 1
+        capsys.readouterr()
+        assert main(["check", *project, "--up-to-date", "--json"]) == 1
+        assert json.loads(capsys.readouterr().out)["outdated"]["api.puml"] == "changed"
+        assert snapshot() == before
+    finally:
+        target.chmod(0o644)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+def test_missing_subdirectory_under_unwritable_parent(project):
+    parent = Path("views")
+    parent.mkdir()
+    parent.chmod(0o555)
+    try:
+        if os.access(parent, os.W_OK):
+            pytest.skip("User can write despite permission bits")
+        api = Project.load(sources="src", output=parent / "new")
+        with pytest.raises(PermissionError, match="views"):
+            api.run("check")
+        with pytest.raises(PermissionError, match="views"):
+            api.run(write=True)
+        assert not list(parent.iterdir())
+    finally:
+        parent.chmod(0o755)
