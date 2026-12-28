@@ -236,6 +236,14 @@ def _init(args):
     path = Path(args.config or "c2puml.yaml")
     if path.suffix.lower() not in (".yaml", ".yml", ".json"):
         raise ValueError("Choose a .yaml, .yml or .json file for init")
+    for folder in args.source or ():
+        try:
+            source_directory(folder)
+        except ValueError as exc:
+            raise ValueError(
+                f"{exc}. Use -s for an existing directory and --root for a file "
+                "(for example, c2puml init -s . --root api.h)."
+            ) from exc
     base = Path.cwd() if path.suffix.lower() == ".json" else path.parent
     output = _relative(args.output or "output", base)
     settings = {

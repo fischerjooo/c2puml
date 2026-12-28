@@ -190,3 +190,25 @@ def test_filtered_literal_root_cannot_select_a_different_file(tree):
     )
     with pytest.raises(ValueError, match="No file matches"):
         Project.load(tree, roots="src/api/motor.h").run()
+
+
+@pytest.mark.parametrize("source", ["src/api/motor.h", "src/missing"])
+def test_init_checks_all_sources_before_creating_files(tree, capsys, source):
+    args = ["init", "-c", "settings/view.yaml", "--template", "styles/view.j2"]
+    assert main([*args, "-s", "src", "--source", source]) == 1
+    message = capsys.readouterr().out
+    assert Path(source).name in message and "--root" in message
+    assert not Path("settings").exists()
+    assert not Path("styles").exists()
+
+
+@pytest.mark.parametrize("ext", ["yaml", "json"])
+def test_init_single_header_in_nested_directory(tree, ext):
+    path = Path(f"settings/view.{ext}")
+    args = ["init", "-c", str(path), "-s", "src/api", "--root", "motor.h"]
+    assert main(args) == 0
+    assert main(["check", "-c", str(path)]) == 0
+    assert "Motor_start" in Project.load(path).run().single()
+    saved = path.read_bytes()
+    assert main(args) == 1
+    assert path.read_bytes() == saved

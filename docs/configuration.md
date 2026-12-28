@@ -234,7 +234,9 @@ c2puml -c local.yaml --profile api
 
 `init` defaults to `c2puml.yaml`. Use `-c project.json` for JSON. Its
 `api` profile selects public operations while keeping the configured roots.
-Pass `--root '*.h'` at initialization to start from headers by default.
+Use `-s` for an existing directory and `--root` to select files within it.
+For one header, run `c2puml init -s include --root api.h`. Use `--root '*.h'`
+to start from all headers.
 
 | Command | What it reads | What it writes |
 | --- | --- | --- |
