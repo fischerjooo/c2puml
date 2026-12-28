@@ -464,7 +464,9 @@ typedef int __IO; __IO field;
     assert prepare(opaque, {**defines, "X": "volatile"})[0] == opaque
     mixed = "A B MIX EMPTY CALL(RO_FLAG) OTHER"
     macros = {**defines, "A": "B", "B": "A", "MIX": "volatile int", "EMPTY": ""}
-    assert prepare("#define CALL(x) volatile\n" + mixed, macros)[0].strip() == mixed
+    assert prepare("#define CALL(x) volatile\n" + mixed, macros)[
+        0
+    ].strip() == mixed.replace("EMPTY", " ")
 
 
 def test_qualifier_expansion_joins_identifiers_before_macro_lookup():
@@ -738,3 +740,33 @@ def test_unexpanded_include_warning_is_specific_to_active_explicit_builds(caplog
     assert model.includes == {"board.h"}
     assert len(caplog.records) == 1
     assert "main.c:4: Skipped '#include FIRST'" in caplog.text
+
+
+def test_empty_export_annotation_preserves_header_return_type():
+    header = "#ifndef API\n#define API\n#endif\n#define PUBLIC API\nPUBLIC int read_value(void);"
+    for defines in ({}, {"API": ""}):
+        text = (
+            Project.load(roots="api.h", defines=defines)
+            .render_sources({"api.h": header})
+            .single()
+        )
+        assert "+ int read_value()" in text
+
+
+def test_empty_annotation_scope_and_alias_limits():
+    source = '#define API\nAPI int x; "API" /* API */\n#undef API\nAPI int y;'
+    assert (
+        PreprocessorManager().prepare(source, {})[0].strip()
+        == 'int x; "API" /* API */\n\nAPI int y;'
+    )
+    macros = {"A0": ""}
+    for i in range(1, 26):
+        macros[f"A{i}"] = f"A{i - 1} A{i - 1}"
+    assert PreprocessorManager().prepare("A25 int x;", macros)[0] == "A25 int x;"
+
+
+def test_empty_annotation_keeps_adjacent_tokens_separate():
+    source = "int x=8+API+2; int a[8+API+2]; int y=8/API*p;"
+    assert PreprocessorManager().prepare(source, {"API": ""})[0] == source.replace(
+        "API", " "
+    )
