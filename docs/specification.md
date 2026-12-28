@@ -436,6 +436,10 @@ the diagram links the callback to the tag. A field of type `Action` links
 to the callback. Reparse the C source if older JSON has only one ambiguous
 `uses` entry for both types.
 
+Parameter names do not create type links. For example, after
+`typedef int Status;`, a callback taking `int Status` has no dependency
+on the typedef. A callback taking `Status code` does.
+
 ### Limits
 
 The parser recovers recognizable declarations from incomplete input.

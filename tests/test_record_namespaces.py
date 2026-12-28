@@ -158,3 +158,56 @@ def test_callback_and_tag_links_survive_split_headers_and_json():
         result.single()
         == Project(config).render_sources(dict(reversed(sources.items()))).single()
     )
+
+
+@pytest.mark.parametrize(
+    "parameter",
+    [
+        "int Status",
+        "int *Status",
+        "int Status[4]",
+        "int (*Status)[4]",
+        "void Status(int)",
+        "void (*Status)(int)",
+        "void (*cb)(int Status)",
+        "int Status, int values[Status]",
+    ],
+)
+def test_parameter_names_are_not_types(parameter):
+    source = (
+        "typedef int Status; typedef short Code;"
+        f"typedef Code (*Notify)({parameter});"
+        f"struct Ops {{ Code (*run)({parameter}); }};"
+        "typedef Notify Next;"
+    )
+    result = Project.load().render_sources({"main.c": source})
+    model = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    model.update_uses_fields()
+    assert model.to_bytes() == result.model.to_bytes()
+    file = model.files["main.c"]
+    assert file.aliases["Notify"].uses == ["Code"]
+    assert file.structs["Ops"].uses == ["Code"]
+    assert file.aliases["Next"].uses == ["Notify"]
+    assert result.single().count("<<uses>>") == 3
+
+
+def test_callback_rename_distinguishes_parameter_names_from_types():
+    source = (
+        "typedef int Status; typedef void (*Notify)(Status Status);"
+        "typedef void (*Other)(Status, void (*nested)(int Status));"
+        "void submit(void (*Status)(int Status));"
+    )
+    config = Config(
+        transformations={
+            "rename": {"typedef": {"^Status$": "Code", "^Notify$": "Send"}}
+        }
+    )
+    result = Project(config).render_sources({"main.c": source})
+    file = result.model.files["main.c"]
+    assert "(*Send)(CodeStatus)" in "".join(file.aliases["Send"].original_type.split())
+    assert "(Code,void(*nested)(intStatus))" in "".join(
+        file.aliases["Other"].original_type.split()
+    )
+    assert "Code" not in file.functions[0].parameters[0].type
+    result.model.update_uses_fields()
+    assert file.aliases["Send"].uses == file.aliases["Other"].uses == ["Code"]

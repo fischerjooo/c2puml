@@ -176,3 +176,23 @@ No schema change. Reparse older ambiguous uses from C.
 Next fix false dependencies from parameter names. In valid C11
 `typedef int Status; typedef void (*Notify)(int Status);` the diagram
 links Notify to Status even though its parameter type is int.
+
+## Callback parameter names · baseline 396abdb
+
+Use the existing C grammar on parenthesized model spellings to protect
+parameter names and their bound references during dependency lookup and
+renames. The same path handles loaded JSON, nested callbacks and members.
+Ordinary function parameters already store simple names separately.
+
+- 602 tests passed. Built wheel from sdist, checked metadata and clean
+  dependencies. Eleven strict C11 cases matched CLI and API across three
+  hash seeds, including JSON recomputation. Controller golden passed.
+- Same 300-file EPYC protocol as above. Each group defines Status and Code,
+  a Run callback accepting Code *Status and a Pair using Code and Run.
+  Links 400 → 300, median wall 17.5 → 17.4 ms, peak RSS 17584 → 17652 KiB.
+  Control with parameter value retained 300 links, 15.6 → 17.7 ms and
+  17646 → 17742 KiB. Budget for extra parsing on callback-heavy inputs.
+
+Next investigate ordinary array bounds. In strict C11
+`struct State { int n; }; enum { State = 3 }; typedef int A[State];`
+the enumerator still creates a false link to the tag.

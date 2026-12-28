@@ -16,6 +16,49 @@ def parse(source: bytes) -> Tree:
     return Parser(_C).parse(source)
 
 
+def declarator_parts(text: str, *, alias: bool = False) -> list[str]:
+    """Split a model spelling into type fragments and protected names (odd slots).
+
+    A parameter context accepts both named and abstract declarators, including
+    those restored from JSON. An alias's outer name participates in renames.
+    """
+    if "(" not in text:
+        return [text]
+    prefix = b"void f("
+    source = prefix + text.encode() + b");"
+    root = parse(source).root_node
+    parts = []
+    start = len(prefix)
+    stack: list[tuple[Node, set[bytes], bool]] = [(root, set(), False)]
+    while stack:
+        node, names, nested = stack.pop()
+        if node.type == "parameter_list":
+            names = names.copy()
+        if node.type == "identifier":
+            name = source[node.start_byte : node.end_byte]
+            parent = node.parent
+            if (
+                nested
+                and parent
+                and (
+                    parent.type == "parenthesized_declarator"
+                    or parent.child_by_field_name("declarator") == node
+                )
+            ):
+                names.add(name)
+            if name in names:
+                parts.append(source[start : node.start_byte].decode())
+                parts.append(name.decode())
+                start = node.end_byte
+            continue
+        if node.type == "parameter_declaration":
+            # The wrapper's first parameter contains the entire spelling.
+            nested = not alias or node.start_byte > len(prefix)
+        stack.extend((child, names, nested) for child in reversed(node.named_children))
+    parts.append(source[start:-2].decode())
+    return parts
+
+
 # The declaration adapter and block scanner share C lexical boundaries.
 # A block comment ends at its first terminator, even when a following
 # declaration does not match. This avoids backtracking across comments.
