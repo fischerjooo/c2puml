@@ -98,7 +98,8 @@ class Diagnostics(logging.Handler):
             # Replay only files with unresolved names. A raw text search can
             # select a disabled branch or miss a macro-expanded header.
             source = files.get(path, "")
-            if '"' not in source and not defines:
+            # Even an empty explicit profile can stringify a local header name.
+            if '"' not in source and defines is None:
                 continue
             source = source.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
             tokens = PreprocessorManager().process_file(source_regions(source), defines)

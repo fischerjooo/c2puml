@@ -111,6 +111,32 @@ test("reports editable diagnostics then recovers in the same worker", async ({
   const resolved = await generate(page, includes);
   expect(resolved.diagnostics).toEqual([]);
   expect(resolved.diagrams["motor.puml"]).toContain("local_print");
+  // Only wheels supporting two-step stringification record this include.
+  const macro = await generate(page, {
+    config,
+    files: {
+      [config]: "source_folders: [.]\ndefines: {}",
+      "app.c": `#define RAW(x) #x
+#define STR(x) RAW(x)
+#define CONFIG board.h
+#if 0
+#include STR(CONFIG)
+#endif
+#include STR(CONFIG)
+int run(void) { return 1; }
+`,
+    },
+  });
+  const headers = macro.model.files["app.c"].includes;
+  expect(macro.diagnostics).toEqual(
+    headers.map((name) =>
+      expect.objectContaining({
+        path: "app.c",
+        line: 7,
+        message: expect.stringContaining(name),
+      }),
+    ),
+  );
   const yaml = await generate(page, {
     files: { ...source, [config]: "source_folders: [.]\nrender: ]" },
     config,

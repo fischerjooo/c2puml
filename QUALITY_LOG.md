@@ -1018,6 +1018,17 @@ tests passed. Both 2026.3.0 and the 6aa8fcb candidate matched their own
 native outputs on 137 baseline and 12 Bosch diagrams. Compiler search paths
 remain unknown to the browser.
 
+### 63 · Explicit empty profiles in Studio
+
+With no literal quotes, Studio skipped include replay for `defines: {}`.
+Only overview mode can take that shortcut. The candidate now reports
+the missing stringified board.h at GCC line 7, ignores the inactive line 5
+and clears the warning after import. The 2026.3.0 wheel does not resolve
+this macro, so no warning is inferred. Both wheels matched native API/CLI
+for absent, empty and populated profiles with and without the header.
+Desktop and touch import, editing, profile selection and export passed,
+as did 149 baseline and driver diagram comparisons per wheel.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
