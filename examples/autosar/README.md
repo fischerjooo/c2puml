@@ -1,6 +1,6 @@
 # AUTOSAR Classic crypto stack
 
-[Open the example in Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar)
+[Open the example in Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar)
 and select a **Profile** above the preview. Studio parses the C files, runs
 c2puml and renders the diagrams locally. To run the C program itself, use
 the host build below.
@@ -14,11 +14,11 @@ include graph, **api** for individual interfaces, and **types** or
 
 | Studio profile | What to try |
 | --- | --- |
-| [architecture](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar) | Comment out the CryIf include in [Csm.c](Csm/Csm.c) and watch the arrow disappear. Undo the edit before compiling. |
-| [dependencies](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar&profile=dependencies) | Follow the three public headers to [Std_Types.h](Shared/Std_Types.h) and [Platform_Types.h](Shared/Platform_Types.h). |
-| [types](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar&profile=types) | Add a field to `Crypto_JobActionType` in [Rte_Csm_Type.h](Shared/Rte_Csm_Type.h). |
-| [api](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar&profile=api) | Select one of four header diagrams to inspect parameters, configuration types and the scheduler entry point. |
-| [includes](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar&profile=includes) | Trace each direct project include from the four C files through the shared headers. |
+| [architecture](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar) | Comment out the CryIf include in [Csm.c](Csm/Csm.c) and watch the arrow disappear. Undo the edit before compiling. |
+| [dependencies](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar&profile=dependencies) | Follow the three public headers to [Std_Types.h](Shared/Std_Types.h) and [Platform_Types.h](Shared/Platform_Types.h). |
+| [types](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar&profile=types) | Add a field to `Crypto_JobActionType` in [Rte_Csm_Type.h](Shared/Rte_Csm_Type.h). |
+| [api](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar&profile=api) | Select one of four header diagrams to inspect parameters, configuration types and the scheduler entry point. |
+| [includes](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar&profile=includes) | Trace each direct project include from the four C files through the shared headers. |
 
 The [architecture template](templates/modules.puml.j2) formats header
 prototypes and direct include edges extracted from the project. A dependency

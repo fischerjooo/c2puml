@@ -100,8 +100,11 @@ export class Editor {
     const { doc, selection } = this.view.state;
     const pos = selection.main.head,
       line = doc.lineAt(pos);
+    // A tab counts as one character, as does a UTF-16 surrogate pair.
+    const prefix = line.text.slice(0, pos - line.from);
+    const column = prefix.replace(/[\u{10000}-\u{10ffff}]/gu, "_").length + 1;
     $("#position").textContent = this.path
-      ? `Ln ${line.number}, Col ${pos - line.from + 1}`
+      ? `Ln ${line.number}, Col ${column}`
       : "";
   }
   open(path, text, profile = "", budget = 8388608) {
@@ -187,11 +190,16 @@ export class Editor {
       });
     else this.view.requestMeasure();
   }
-  jump(n) {
+  jump(n, column = 1) {
     this.toggle(false);
-    const pos = this.view.state.doc.line(
-      Math.min(Math.max(1, n || 1), this.view.state.doc.lines),
-    ).from;
+    const doc = this.view.state.doc;
+    const line = doc.line(Math.min(Math.max(1, n || 1), doc.lines));
+    // Parser columns count Unicode code points. CodeMirror uses UTF-16 offsets.
+    let pos = line.from;
+    for (const char of line.text) {
+      if (--column <= 0) break;
+      pos += char.length;
+    }
     this.view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
     this.view.focus();
   }

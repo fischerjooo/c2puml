@@ -42,3 +42,21 @@ only directive prefixes. Added five tests and a configuration guide note.
 
 Scope is directive markers only. Keep beta status. Next investigate Studio
 YAML diagnostics that report column 9 but position the caret at column 1.
+
+## Studio 1.1.2 diagnostics · baseline a17b8c5
+
+Desktop and touch Chromium opened `render: ]` at 2:1 despite a YAML mark
+at 2:9. The CLI already reported the column. Studio now carries YAML and
+JSON parser coordinates to CodeMirror, converts Unicode code points to
+UTF-16 offsets, and omits redundant parser filenames and excerpts.
+
+- Tested with released c2puml 2026.3.0. Checked tabs, indentation, inherited
+  configuration, filenames in excerpts, desktop navigation and stale output.
+  At 390×844 with touch emulation, Delete removed the intended character
+  after an emoji at column 18 and Undo restored generation.
+- 561 Python tests passed. Browser wheel output matched native CLI fixtures.
+  No physical device or input latency measurements.
+
+Next address duplicate YAML keys. The CLI rejected a repeated TRACE on line 3
+without a location. The library must retain the duplicate key's mark for
+Studio to navigate reliably.

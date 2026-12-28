@@ -87,7 +87,29 @@ test("reports editable diagnostics then recovers in the same worker", async ({
     severity: "error",
     path: config,
     line: 2,
+    column: 9,
   });
+  for (const [file, text, column] of [
+    [config, "render:\n  roots: ]", 10],
+    [config, "render:\n\troots: []", 1],
+    ["config.json", '{\n  "render": ]}', 13],
+  ]) {
+    const result = await generate(page, {
+      files: { ...source, [file]: text },
+      config: file,
+    });
+    expect(result.diagnostics[0]).toMatchObject({ path: file, line: 2, column });
+  }
+  const nested = await generate(page, {
+    files: {
+      ...source,
+      [config]: "extends: base.yaml",
+      "base.yaml": "render: [very-long-header.h, }",
+      "very-long-header.h": "",
+    },
+    config,
+  });
+  expect(nested.diagnostics[0]).toMatchObject({ path: "base.yaml", line: 1 });
   const jinja = await generate(page, {
     files: { ...source, [template]: "@startuml\n{{ bad %}" },
     template,

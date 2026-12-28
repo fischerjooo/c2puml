@@ -59,7 +59,7 @@ test("real generation, downloads, local rendering and error recovery", async ({
   await page.locator('#tree [title="src/main.c"]').click();
   await page.locator("#problems button").first().click();
   await expect(page.locator("#path")).toContainText("c2puml.yaml");
-  await expect(page.locator("#position")).toContainText("Ln 2");
+  await expect(page.locator("#position")).toHaveText("Ln 2, Col 9");
   await page.locator("#undo").click();
   await ready(page);
   for (const [method, url] of requests) {
@@ -101,6 +101,28 @@ test("all examples render and the template drives the preview", async ({
       await expect(page.locator("#diagramList option")).toHaveCount(120);
   }
 });
+test.describe("touch diagnostics", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("a YAML error opens at the offending character after Unicode", async ({ page }) => {
+    await page.goto("./");
+    await ready(page);
+    await page.locator('button[data-pane="files"]').tap();
+    await page.locator('#tree [title="c2puml.yaml"]').tap();
+    await replace(page, 'source_folders: [include, src]\nrender: [é, "😀", }');
+    await page.locator('button[data-pane="output"]').tap();
+    const problem = page.locator("#problems button").first();
+    await expect(problem).toContainText("c2puml.yaml:2:18  Invalid YAML");
+    await expect(problem).not.toContainText("<unicode string>");
+    await problem.tap();
+    await expect(page.locator("#position")).toHaveText("Ln 2, Col 18");
+    await page.keyboard.press("Delete");
+    await expect(page.locator("#code .cm-content")).not.toContainText("}");
+    await page.locator("#undo").tap();
+    await page.locator("#undo").tap();
+    await ready(page);
+  });
+});
+
 test("phone layout keeps editor and preview operable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("./");

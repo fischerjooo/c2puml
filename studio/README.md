@@ -1,4 +1,4 @@
-# [c2puml Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1)
+# [c2puml Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2)
 
 Edit C files and headers and generate PlantUML diagrams in your browser.
 Start with your own files or open a built-in example. Add a configuration
@@ -88,14 +88,14 @@ Use **Configure** to choose a configuration file, profile or template.
 To build a layout from scratch use **New file → Jinja diagram template**.
 The [template guide](../docs/puml_template.md) describes the available data.
 Turn off **Live** to work manually. **Ctrl/Cmd + Enter** runs the project.
-Click a problem with a file location to jump there. A failed run leaves the
-last valid preview marked as previous. Tree-sitter warnings are best effort.
+Tap a YAML or JSON syntax error to open the file at the reported line and column.
+A failed run leaves the last valid preview marked as previous. Tree-sitter warnings are best effort.
 Use a compiler for complete C validation.
 
 ## Explore the AUTOSAR Crypto Stack
 
-[Open the architecture](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar)
-or [inspect type relationships](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar&profile=types).
+[Open the architecture](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar)
+or [inspect type relationships](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar&profile=types).
 Switch profiles to compare include dependencies, public APIs and data types
 from the same C project. The [example guide](../examples/autosar/) explains
 the individual views. Each public link opens a separate copy. Reloading that
