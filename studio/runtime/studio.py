@@ -153,6 +153,18 @@ tree_sitter.on_parse = diagnostics.parsed
 logging.getLogger("c2puml").addHandler(diagnostics)
 
 
+def has_c_root(config):
+    """Use the parser's discovery rules, including source-relative filters."""
+    return any(
+        relative.endswith(".c") and config.includes_file(relative)
+        for folder in config.source_folders
+        if Path(folder).is_dir()
+        for _, relative in c2puml.CParser._find_c_files(
+            Path(folder), config.recursive_search
+        )
+    )
+
+
 def run(files, config, root, template, profile, transformations):
     for name, text in files.items():
         path = workspace_path(name)
@@ -178,7 +190,7 @@ def run(files, config, root, template, profile, transformations):
     # c2puml normally renders *.c. A project containing only headers should
     # produce a diagram as well, unless the user chose a different selector.
     auto_roots = []
-    if not root and "roots" not in options and not any(p.endswith(".c") for p in files):
+    if not root and "roots" not in options and not has_c_root(project.config):
         auto_roots = ["*"]
         options["roots"] = auto_roots
 
