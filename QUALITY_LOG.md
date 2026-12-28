@@ -426,6 +426,20 @@ matched. Six alternating warm pairs on EPYC 9V45, one worker, 1,000 C
 files plus a header. Median check 76.38 → 79.98 ms, build 95.13 → 96.73 ms.
 Ranges overlapped. Plain check now reads existing diagrams to detect skips.
 
+## Interrupted batch recovery · baseline 4c2098a
+
+SIGINT before the last replacement left new models beside an old diagram.
+The installed CLI now restores all three original files for SIGINT just
+before or after that move. A blocked restore previously discarded backups
+and stopped recovery. The writer now continues, reports both failures and
+retains the staging directory for manual recovery. Crashes or repeated
+interruptions can still leave a partial batch.
+
+657 installed tests passed. All 137 diagrams and three AUTOSAR seeds matched.
+Three runs of six alternating warm pairs on EPYC 9V45, 1,001 files, one
+worker. Build medians ranged 84.59–89.51 ms before and 85.76–94.62 ms
+after, with mixed direction and substantial timing noise.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -437,6 +451,7 @@ Invalid include patterns stop the build instead of dropping components.
 Project and standalone stages protect loaded configuration files from
 output writes. Omit the transform output instead of passing an empty string.
 Check and build reject read-only outputs that need replacement.
+Interrupted batch updates attempt rollback and retain backups if recovery fails.
 Model saves stage before replacement and require a writable directory.
 Generation detects mismatched saved models after artifact restores.
 Reparse C for the new namespace and include-order information.

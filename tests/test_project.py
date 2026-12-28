@@ -198,6 +198,68 @@ def test_failed_replacement_rolls_back_old_and_new_files(tmp_path, monkeypatch):
     assert first.read_bytes() == b"old"
 
 
+@pytest.mark.parametrize("after_move", [False, True])
+def test_interrupted_build_restores_models_and_diagram(folder, monkeypatch, after_move):
+    Project.load(folder).run(write=True)
+    output = Path("out")
+
+    def snapshot():
+        return {p: p.read_bytes() if p.is_file() else None for p in output.rglob("*")}
+
+    original = snapshot()
+    replace = os.replace
+    interrupted = False
+
+    def interrupt(source, target):
+        nonlocal interrupted
+        if target.suffix == ".puml" and not interrupted:
+            interrupted = True
+            if after_move:
+                replace(source, target)
+            raise KeyboardInterrupt
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        Project.load(folder, profile="trace").run(write=True)
+    assert snapshot() == original
+
+
+def test_failed_restore_keeps_backup_and_continues_rollback(tmp_path, monkeypatch):
+    first = tmp_path / "first.puml"
+    second = tmp_path / "second.puml"
+    first.write_bytes(b"first original")
+    second.write_bytes(b"second original")
+    replace = os.replace
+
+    def fail(source, target):
+        if target.name == "last.puml":
+            raise PermissionError("commit blocked")
+        if target == second and second.read_bytes() == b"updated":
+            raise PermissionError("restore blocked")
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError, match="commit blocked.*restore blocked") as error:
+        write_outputs(
+            tmp_path,
+            {
+                name: b"updated"
+                for name in ("first.puml", "new.puml", "second.puml", "last.puml")
+            },
+            set(),
+        )
+    assert first.read_bytes() == b"first original"
+    assert not (tmp_path / "new.puml").exists()
+    assert second.read_bytes() == b"updated"
+    (backup,) = [
+        p for p in tmp_path.glob("*/*") if p.read_bytes() == b"second original"
+    ]
+    assert str(backup) in str(error.value)
+    assert str(second) in str(error.value)
+    assert isinstance(error.value.__cause__, PermissionError)
+
+
 def test_check_rejects_file_in_output_path(folder, capsys):
     Path("blocked").write_text("mine")
     assert main(["check", "-c", str(folder), "-o", "blocked/subdir"]) == 1
