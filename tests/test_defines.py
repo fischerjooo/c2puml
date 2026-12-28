@@ -799,3 +799,47 @@ def test_error_without_conditional_include_context_stays_concise(prefix):
     assert (
         str(exc.value) == f"line {len(prefix.splitlines()) + 1}: #error board disabled"
     )
+
+
+def test_identity_returns_are_local_to_the_selected_build():
+    header = """#ifndef EXPORT
+#define API(T) T
+#else
+#define API(T) T CALL
+#endif
+typedef struct Node { int id; } Node;
+API(Node *) make(void);
+API(const char*) label(void);
+API(void) reset(void);
+"""
+    files = {
+        "api.h": header,
+        "api.c": '#include "api.h"\nAPI(Node *) make(void) { return 0; }',
+    }
+    project = Project.load(defines={})
+    text = project.render_sources(files).single()
+    assert text.count("API(Node *) make(") == 1
+    assert "+ Node * make()" in text
+    assert "+ const char * label()" in text
+    assert "+ void reset()" in text
+    for other in (Project.load(), Project.load(defines={"EXPORT": 1})):
+        assert "API(void) reset(" in other.render_sources(files).single()
+
+
+def test_identity_returns_respect_source_order_and_protected_text():
+    source = """#define API(T) T
+/*
+API(int) comment(void);
+*/
+const char *s = "API(int) literal(void)";
+API(void) (*cb)(int);
+API(const struct Node *)get(void);
+#undef API
+API(int) unknown(void);
+#define API(T) T CALL
+API(int) changed(void);
+"""
+    text = PreprocessorManager().prepare(source, {})[0]
+    assert text.splitlines()[1:6] == source.splitlines()[1:6]
+    assert text.splitlines()[6] == "    const struct Node * get(void);"
+    assert "API(int) unknown" in text and "API(int) changed" in text

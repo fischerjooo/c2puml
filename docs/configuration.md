@@ -198,6 +198,10 @@ keeps source helpers private. With `defines: {API: extern}`, source diagrams
 omit `API int remote;` and retain initialized definitions. An empty annotation
 such as `#define API` or `defines: {API: ""}` leaves the return type intact.
 
+An explicit profile also unwraps simple return types such as `API(Node *) make(void);`
+when the same file defines `#define API(T) T`. Start the declaration on its
+own line. Wrappers from other files or with extra attributes retain their spelling.
+
 For register fields, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
 `volatile uint32_t CTRL;`. Lists such as `#define READ __IO const`
 use the definitions active at each use, including local changes after `#undef`.
