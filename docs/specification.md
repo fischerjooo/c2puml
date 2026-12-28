@@ -10,7 +10,8 @@ Configuration, transformation rules and templates are optional.
 | I have | I need | Call | Returns |
 | --- | --- | --- | --- |
 | One C string | [One diagram](#convert-a-string) | `convert(text, filename="api.h")` | `str` |
-| Named source strings | [Diagrams and declarations](#render-a-set-of-strings) | `Project.load().render_sources(sources)` | `Result` |
+| Named sources including `.c` files | [Diagrams and declarations](#render-a-set-of-strings) | `Project.load().render_sources(sources)` | `Result` |
+| Named `.h` files only | [One diagram per header](#render-a-set-of-strings) | `Project.load(roots="*.h").render_sources(sources)` | `Result` |
 | C with conditional declarations | [One build variant](#select-a-build) | `Project.load(defines={"FEATURE": 1}).render_sources(sources)` | `Result` |
 | Expected diagrams and a folder | [Missing or changed files](ci.md#publish-from-python) | `result.outdated_diagrams("docs/diagrams")` | `dict[str, str]` |
 | Files or a configuration | [A project build](#run-a-project) | `Project.load("c2puml.yaml").run()` | `Result` |

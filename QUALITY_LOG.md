@@ -916,56 +916,41 @@ diagrams and 110 Chromium variants passed. Two ten-pair init trials,
 median ms: 60.6→62.1 and 85.0→94.2. Recheck the packaged starter flow
 before release. Run check with the chosen profile to validate actual outputs.
 
+### 55 · Header-only integration and migration
+
+The two littlefs v2.11.3 headers gave a generic no-diagram error using
+the Python quick reference and CLI defaults. The hint now gives tested
+header selectors only for implicit roots. Their two diagrams matched
+Studio's automatic selection. With the four core files, default, read-only,
+thread-safe and no-malloc profiles covered all 33/21/33/32 exported lfs.c
+function names from GCC/nm. Header declarations can exceed linked symbols.
+801 installed tests, 137 baseline diagrams, 110 previous browser variants
+and five littlefs cases passed. Two sets of eight paired no-malloc builds,
+median ms 24.9→27.6 and 28.3→21.9, peak RSS 20804–20812 KiB. Same bytes.
+Temporary fixture only. Repeat these checks on the versioned wheel.
+
 ### Consolidated release draft
 
-`init` checks the output directory and starter file paths before writing.
-New output directories remain valid.
-
-`init -s` now requires existing directories. Create them first and select
-individual files with `--root`.
-
-CLI snapshot commands reject invalid explicit source directories.
-Omit `-s` for offline snapshot replay.
-
-Unfinished string and character literals detected during C declaration
-recovery now report their opening line before generation.
-
-GCC-style spaces and tabs after continuation backslashes are tolerated
-in literals. For portable C, put the newline immediately after the backslash.
-
-Escapes split across C source lines no longer hide later functions.
-
-Unterminated C block comments now stop generation at the opening line
-before saved models or diagrams are replaced.
-
-More accurate C dependency diagrams for forward declarations, same-name
-tags and typedefs, callbacks and array bounds. Same-file function typedefs
-now classify handler declarations correctly. Explicit builds recognize
-object-like register qualifiers such as __IO defined as volatile. Active include order and
-macro includes improve multi-file builds. Piped input accepts legacy
-encodings and redirected diagrams use UTF-8. YAML diagnostics include
-duplicate-key locations. Explicit source directories must now exist.
-Explicit builds report skipped includes to the caller even with workers.
-Two-step stringification can select a configured include path. Rebuild
-saved models from source on downgrade.
-Numeric build flags no longer force unnecessary declaration scans.
-Explicit builds recognize local extern, static, inline and _Noreturn macros.
-Default overviews honor active #undef in bare feature tests.
-Static declarations no longer export unrelated source symbols, including
-through nested extern declarations.
-Source diagrams omit extern imports and combine matching tentative globals.
-Reused projects honor edits to file filters on the next parse.
-Explicit paths respect filters and recursion in overlapping source folders.
-Invalid include patterns stop the build instead of dropping components.
-Project and standalone stages protect loaded configuration files from
-output writes. Omit the transform output instead of passing an empty string.
-Check and build reject read-only outputs that need replacement.
-Interrupted batch updates attempt rollback and retain backups if recovery fails.
-Model saves stage before replacement and require a writable directory.
-Explicit project names update saved-model views without reparsing.
-Generation detects mismatched saved models after artifact restores.
-CLI stages reject misplaced defines, worker counts, rules and layout options.
-Reparse C for the new namespace and include-order information.
+- **Regenerate saved models from C** after upgrading or downgrading.
+  Rebuild after source or flag changes. Snapshot generation checks paired
+  model integrity and honors project name overrides, but cannot detect
+  source changes. Omit `-s` for offline replay.
+- **Check selectors and stage options.** Explicit source directories must
+  exist. Use `--root '*.h'` for header-only projects. Check filters, roots,
+  template and model destinations with `c2puml check`. Apply defines and
+  jobs during parsing, rules during transformation and layouts during
+  generation, or run a full build.
+- **Review changed diagrams.** C type identity, callback and array links,
+  linkage and global declarations now reflect more of the selected source.
+  Explicit builds handle more local declaration macros and include forms.
+  Macros remain file-local. Supply shared defines or preprocess externally.
+- **Expect earlier diagnostics** for duplicate YAML keys, invalid patterns,
+  unfinished comments and literals, and unsafe output paths. Inspect warnings
+  for skipped includes even with parallel parsing. Piped input uses file
+  decoding rules and redirected diagrams use UTF-8.
+- **Use writable output directories** for staged replacement. Omit the
+  transform destination for in-place updates. Batch recovery attempts
+  rollback and retains backups if recovery fails.
 
 - [ ] Confirm latest GitHub and PyPI pairs, pending uploads and 24-hour gate.
 - [ ] Align package versions, guides and pins. Review exact main CI, wheel,

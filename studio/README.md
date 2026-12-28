@@ -78,7 +78,9 @@ the same selection for local builds.
 
 The root selector overrides configured roots for the run. With no roots set,
 the package normally selects C files. Studio selects all files as roots when the
-source folders and file filters select no `.c` files. Add new files to those
+source folders and file filters select no `.c` files. For a folder of `.h` files,
+use `--root '*.h'` in the CLI or `Project.load(roots="*.h")` in Python.
+Add new files to those
 folders or edit the folders in **Configure → Edit config**. YAML paths are relative to the
 entry file. Use the config file's **Form** and **Code** views interchangeably.
 The form edits the selected profile or base options and only shows local
