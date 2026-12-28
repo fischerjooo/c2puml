@@ -770,3 +770,32 @@ def test_empty_annotation_keeps_adjacent_tokens_separate():
     assert PreprocessorManager().prepare(source, {"API": ""})[0] == source.replace(
         "API", " "
     )
+
+
+def test_header_version_error_explains_file_local_defines():
+    files = {
+        "api.h": "#define API_VERSION 3",
+        "api.c": '#include "api.h"\n#if API_VERSION != 3\n#error version mismatch\n#endif\nint ready(void) { return 1; }',
+    }
+    for defines in ({}, {"API_VERSION": 2}):
+        with pytest.raises(ConditionalError) as exc:
+            Project.load(defines=defines).render_sources(files)
+        assert str(exc.value).endswith(
+            "api.c: line 3: #error version mismatch "
+            "(Check defines for this build. Includes do not import macros.)"
+        )
+    assert (
+        "ready()"
+        in Project.load(defines={"API_VERSION": 3}).render_sources(files).single()
+    )
+
+
+@pytest.mark.parametrize(
+    "prefix", ["", '#if 0\n#include "unused.h"\n#endif\n#if 1\n', '#include "api.h"\n']
+)
+def test_error_without_conditional_include_context_stays_concise(prefix):
+    with pytest.raises(ConditionalError) as exc:
+        PreprocessorManager().prepare(prefix + "#error board disabled", {})
+    assert (
+        str(exc.value) == f"line {len(prefix.splitlines()) + 1}: #error board disabled"
+    )

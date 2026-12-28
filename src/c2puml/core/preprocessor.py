@@ -675,6 +675,15 @@ class PreprocessorManager:
             if not command:
                 continue
             directive, body = command
+            if active and directive == "error":
+                message = (
+                    f"line {token.line}: #error {body or 'active error directive'}"
+                )
+                if stack and any(
+                    t is not None and t.type is TokenType.INCLUDE for t in output
+                ):
+                    message += " (Check defines for this build. Includes do not import macros.)"
+                raise ConditionalError(message)
             try:
                 if directive in ("if", "ifdef", "ifndef"):
                     selected = active and macros.condition(directive, body)
@@ -705,8 +714,6 @@ class PreprocessorManager:
                     if directive == "define":
                         definitions[name] = len(output)
                         output.append(token)
-                elif active and directive == "error":
-                    raise ConditionalError(body or "active error directive")
             except (ConditionalError, RecursionError) as exc:
                 raise ConditionalError(
                     f"line {token.line}: {token.value}: {exc}"

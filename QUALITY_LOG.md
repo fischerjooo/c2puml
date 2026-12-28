@@ -945,6 +945,18 @@ Eight paired single-worker runs against 39f1f94, median ms / peak RSS KiB
 (median) for inih 2.96/18992 → 2.91/19014 and littlefs no-malloc
 20.11/20796 → 19.54/20814. No speed claim. Recheck the versioned wheel.
 
+### 57 · Header-defined build checks
+
+GCC accepts cJSON v1.7.19 and imports the header version 1.7.19. Missing
+or wrong profile values now report the source error once at line 121.
+A conditional error after an active include reminds users to check defines.
+This does not infer the cause or share state between files. Correct flags
+and an empty calling convention restored output in CLI, API and Chromium.
+Failed builds preserved the prior diagram. 808 installed tests and 137
+unchanged baseline diagrams. Against 6293f45, 32 alternating single-worker
+cJSON build pairs gave median 14.36 → 13.95 ms and median peak RSS
+19636 → 19666 KiB, identical output. Shorter samples reversed direction.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
