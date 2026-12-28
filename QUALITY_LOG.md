@@ -536,6 +536,22 @@ explicit roots in overlapping folders. Median load and run 180.34 → 171.85
 ms, peak RSS medians 20,524 → 20,590 KiB. Timing ranges overlapped and
 output hashes matched.
 
+## Saved-stage overrides · baseline 6904e3b
+
+After saving DMA=0, `generate -DDMA=1` silently returned Poll instead of
+StartDMA. The CLI now rejects explicit defines on transform/generate and
+external transformation rules on generate (exit 2, no output changes).
+Shared configs still work. A changed project_name still requires a full
+build, as verified with Alpha → Beta. Ten alternating installed CLI pairs
+for unchanged generate --stdout on a three-file project measured medians
+63.64 → 65.96 ms (ranges 60–77 and 58–75 ms).
+
+675 installed tests passed. Candidate wheel SHA-256
+`944883e87e584abf9dbb12274e2a89a884fb7284223efa54bf789a09c15eb81b`
+matched native output in Chromium on 137 baseline diagrams, two GCC-checked
+DMA builds, four overlapping-root and three register variants. Unconfigured
+qualifiers still warn. This local wheel has the development version label.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -553,10 +569,14 @@ Check and build reject read-only outputs that need replacement.
 Interrupted batch updates attempt rollback and retain backups if recovery fails.
 Model saves stage before replacement and require a writable directory.
 Generation detects mismatched saved models after artifact restores.
+Saved CLI stages reject build flags or rule files they cannot apply.
 Reparse C for the new namespace and include-order information.
 
 - [ ] Confirm latest GitHub and PyPI pairs, pending uploads and 24-hour gate.
 - [ ] Align package versions, guides and pins. Review exact main CI, wheel,
       source distribution, CLI/API, golden examples and compatibility.
+- [ ] Repeat native and Studio parity on the exact versioned wheel, including
+      qualifier aliases, conditional builds, overlapping roots, header
+      discovery, released configurations and legacy saved models.
 - [ ] Use workflow 10, verify tag and checksums, then workflow 11 on those
       same assets. Verify PyPI hashes, fresh install and deployed Studio wheel.

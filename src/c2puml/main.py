@@ -109,7 +109,7 @@ def _arguments(argv):
         "--define",
         action="append",
         metavar="NAME[=VALUE]",
-        help="Set a C macro (repeatable)",
+        help="Set a C macro when parsing source (repeatable)",
     )
     add(
         "--var",
@@ -165,6 +165,17 @@ def _arguments(argv):
         args.command != "check" or args.print_config or args.list_profiles
     ):
         parser.error("--json and --up-to-date require check without other report modes")
+    if not (args.print_config or args.list_profiles):
+        if args.define and args.command in ("transform", "generate"):
+            parser.error(
+                f"{args.command} reads a saved model. Use -D/--define with parse "
+                "or a full build to select active declarations."
+            )
+        if args.transformations and args.command == "generate":
+            parser.error(
+                "generate reads a saved model. Use --transform with the transform "
+                "command or run a full build to apply new rules."
+            )
     if args.root and (args.stdin is not None or args.command == "parse"):
         parser.error(
             "--root selects diagram files and cannot be used with --stdin or parse"

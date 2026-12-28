@@ -357,3 +357,41 @@ def test_saved_model_legacy_and_bad_metadata(tmp_path, caplog):
         saved.write_text(json.dumps(dict(data, raw_sha256=bad)), encoding="utf-8")
         with pytest.raises(ValueError, match="raw_sha256"):
             project.run("generate")
+
+
+@pytest.mark.parametrize(
+    "options, hint",
+    [
+        (["generate", "-DTRACE", "--stdout"], "parse"),
+        (["transform", "--define", "TRACE=1"], "parse"),
+        (["generate", "--transform", "rules.yaml"], "transform command"),
+    ],
+)
+def test_snapshot_commands_reject_ignored_overrides(folder, capsys, options, hint):
+    Path("rules.yaml").write_text(
+        "transformations: {rename: {functions: {'^run$': start}}}\n"
+    )
+    assert main([str(folder)]) == 0
+    saved = {p: p.read_bytes() for p in Path("out").rglob("*") if p.is_file()}
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as exc:
+        main([str(folder), *options])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "saved model" in captured.err and hint in captured.err
+    assert {p: p.read_bytes() for p in Path("out").rglob("*") if p.is_file()} == saved
+
+
+def test_snapshot_overrides_apply_in_their_own_stages(folder, capsys):
+    Path("rules.yaml").write_text(
+        "transformations: {rename: {functions: {'^trace$': report}}}\n"
+    )
+    args = [str(folder)]
+    assert main([*args, "generate", "--print-config", "-DTRACE"]) == 0
+    assert json.loads(capsys.readouterr().out)["defines"]["TRACE"] == 1
+    assert main([*args, "parse", "-DTRACE"]) == 0
+    assert main([*args, "transform", "--transform", "rules.yaml"]) == 0
+    capsys.readouterr()
+    assert main([*args, "generate", "--stdout"]) == 0
+    assert "report()" in capsys.readouterr().out
