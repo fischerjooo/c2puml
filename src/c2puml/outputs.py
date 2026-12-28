@@ -7,6 +7,7 @@ import re
 import shutil
 import stat
 from collections.abc import Collection, Iterable
+from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -44,6 +45,33 @@ def _exists(path: Path, *, directory: bool) -> bool:
     if not expected(info.st_mode):
         raise ValueError(f"Output file and directory conflict: {path}")
     return True
+
+
+def protect_inputs(
+    target: Path,
+    inputs: Collection[Path],
+    sources: Iterable[str | Path] = (),
+    *,
+    replace: bool = False,
+) -> None:
+    """Direct saves follow links and truncate files. Staged writes replace entries."""
+    if not replace:
+        target = target.resolve()
+    if target in inputs:
+        raise ValueError(f"Output would overwrite an input file: {target}")
+    if replace:
+        return
+    try:
+        destination = target.stat()
+    except FileNotFoundError:
+        return
+    for source in chain(inputs, sources):
+        try:
+            same = os.path.samestat(destination, os.stat(source))
+        except FileNotFoundError:
+            continue
+        if same:
+            raise ValueError(f"Output would overwrite an input file: {source}")
 
 
 def validate_destinations(
@@ -84,8 +112,7 @@ def validate_destinations(
             checked.add(parent)
 
         target = base / name
-        if target in inputs:
-            raise ValueError(f"Output would overwrite an input file: {target}")
+        protect_inputs(target, inputs, replace=True)
         if _exists(target, directory=False):
             existing.add(name)
     return existing

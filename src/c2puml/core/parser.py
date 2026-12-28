@@ -11,6 +11,7 @@ from typing import Optional
 
 from ..config import Config
 from ..models import FileModel, ProjectModel
+from ..outputs import protect_inputs
 from ..references import qualify_shared_tags
 from ..utils import read_source
 from .declarations import extract_declarations
@@ -203,6 +204,11 @@ class Parser:
         config: Optional[Config] = None,
     ) -> str:
         model = self.parse_model(source_folders, recursive_search, config)
+        protect_inputs(
+            Path(output_file),
+            config._inputs if config else (),
+            (file.file_path for file in model.files.values()),
+        )
         try:
             model.save(output_file)
         except (OSError, ValueError) as exc:

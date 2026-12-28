@@ -1,11 +1,12 @@
 """Public stage boundaries must agree for files, strings and saved models."""
 
+import os
 from pathlib import Path
 from typing import get_type_hints
 
 import pytest
 
-from c2puml import Config, Parser, Project, ProjectModel
+from c2puml import Config, Parser, Project, ProjectModel, Transformer
 from c2puml.core.parser import DuplicateFilenameError
 from c2puml.outputs import validate_destinations, write_outputs
 
@@ -181,3 +182,56 @@ def test_saved_graph_is_preserved_unless_an_include_option_is_supplied(
     direct = Project(Config(output_dir=str(tmp_path), include_depth=1))
     assert "HEADER_API" in direct.run("generate").single()
     assert "HEADER_SHARED" not in direct.run("generate").single()
+
+
+@pytest.mark.parametrize("alias", ["direct", "symlink", "hardlink"])
+def test_standalone_stages_preserve_loaded_inputs(tmp_path, alias):
+    source = tmp_path / "main.c"
+    source.write_text("void Api_Run(void);")
+    layers = tmp_path / "settings"
+    layers.mkdir()
+    rules = layers / "rules.json"
+    original = b'{"source_folders":["."],"transformations":{"rename":{"functions":{"^Api_":""}}}}'
+    rules.write_bytes(original)
+    child = tmp_path / "child.yaml"
+    child.write_text("extends: settings/rules.json")
+    target = rules
+    if alias != "direct":
+        target = tmp_path / "alias.json"
+        try:
+            if alias == "symlink":
+                target.symlink_to(rules)
+            else:
+                os.link(rules, target)
+        except OSError as exc:
+            pytest.skip(f"Cannot create {alias}: {exc}")
+
+    parser = Parser()
+    folders = [str(tmp_path)]
+    model = tmp_path / ".snapshot"
+    parser.parse(folders, str(model))
+    config = Config.load(child)
+    with pytest.raises(ValueError, match="overwrite an input"):
+        parser.parse(folders, str(target), config=config)
+    for settings in (config, child, layers):
+        with pytest.raises(ValueError, match="overwrite an input"):
+            Transformer().transform(model, settings, target)
+    assert rules.read_bytes() == target.read_bytes() == original
+
+
+def test_standalone_saves_preserve_sources_and_allow_in_place_transform(tmp_path):
+    source = tmp_path / "main.c"
+    source.write_text("void Api_Run(void);")
+    folders = [str(tmp_path)]
+    parser = Parser()
+    with pytest.raises(ValueError, match="overwrite an input"):
+        parser.parse(folders, str(source))
+    assert source.read_text() == "void Api_Run(void);"
+    model = tmp_path / ".snapshot"
+    parser.parse(folders, str(model))
+    config = {"transformations": {"rename": {"functions": {"^Api_": ""}}}}
+    with pytest.raises(ValueError, match="non-empty output"):
+        Transformer().transform(model, config, "")
+    assert ProjectModel.load(model).files["main.c"].functions[0].name == "Api_Run"
+    assert Transformer().transform(model, config) == model
+    assert ProjectModel.load(model).files["main.c"].functions[0].name == "Run"
