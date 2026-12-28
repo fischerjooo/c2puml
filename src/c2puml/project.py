@@ -247,6 +247,15 @@ class Project:
             self._generator = None
         diagrams = generator.render_project(model)
         if not diagrams:
+            if (
+                "roots" not in self.config.render
+                and model.files
+                and all(file.name.endswith(".h") for file in model.files.values())
+            ):
+                raise ValueError(
+                    "No diagrams. Only headers were selected. render.roots defaults to *.c. "
+                    "Use --root '*.h' or Project.load(roots='*.h')."
+                )
             raise ValueError(
                 "No diagrams. Check source_folders, file_filters and render.roots."
             )

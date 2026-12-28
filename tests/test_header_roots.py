@@ -212,3 +212,25 @@ def test_init_single_header_in_nested_directory(tree, ext):
     saved = path.read_bytes()
     assert main(args) == 1
     assert path.read_bytes() == saved
+
+
+def test_default_header_only_hint_and_recovery(tree, capsys):
+    headers = {name: text for name, text in SOURCES.items() if name.endswith(".h")}
+    with pytest.raises(ValueError, match=r"Project.load\(roots='\*\.h'\)"):
+        Project.load().render_sources(headers)
+    assert main(["-s", "src/api", "--diagrams-only"]) == 1
+    assert "--root '*.h'" in capsys.readouterr().out
+    assert not Path("output").exists()
+    assert main(["-s", "src/api", "--root", "*.h", "--diagrams-only"]) == 0
+    result = Project.load(roots="*.h").render_sources(headers)
+    assert len(result.diagrams) == 3
+    for name, text in result.diagrams.items():
+        assert (Path("output") / name).read_text() == text
+
+
+def test_header_hint_respects_configured_roots(tree):
+    with pytest.raises(ValueError, match="render.roots") as exc:
+        Project.load(tree, profile="public").render_sources(
+            {"api.h": "void run(void);"}
+        )
+    assert "--root '*.h'" not in str(exc.value)
