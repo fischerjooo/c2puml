@@ -203,3 +203,33 @@ test("preserves UTF-8 positions and isolates virtual projects", async ({
     requests.every((url) => new URL(url).origin === new URL(page.url()).origin),
   ).toBe(true);
 });
+
+test("distinguishes ambiguous field prefixes from missing semicolons", async ({
+  page,
+}) => {
+  const fields = (body) =>
+    generate(page, {
+      files: { "regs.h": `typedef struct {\n${body}\n} Registers;` },
+    });
+  const result = await fields("  IO uint32_t CTRL;\n  READ Channel STATUS;");
+  expect(result.diagnostics).toMatchObject(
+    ["IO", "READ"].map((name, index) => ({
+      path: "regs.h",
+      line: index + 2,
+      severity: "warning",
+      message: expect.stringContaining(`near '${name}'`),
+    })),
+  );
+  expect(result.diagnostics[0].message).toContain("defines");
+  for (const body of ["Word a\nWord b;", "Word a Word b;", "int a"]) {
+    expect((await fields(body)).diagnostics).toMatchObject([
+      { line: 2, message: "Missing ;" },
+    ]);
+  }
+  expect((await fields("int a b;")).diagnostics[0].message).toBe(
+    "Unrecognized C syntax",
+  );
+  expect(
+    (await fields("volatile uint32_t CTRL;\nconst Channel STATUS;")).diagnostics,
+  ).toEqual([]);
+});

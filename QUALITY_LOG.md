@@ -481,6 +481,22 @@ one worker, 601 GCC-checked files, 300 diagrams. STATUS and Channel links
 each rose from 0 to 300. Median time 106.32 → 107.15 ms, peak RSS medians
 20,126 → 20,128 KiB. Timing ranges overlapped.
 
+## Studio field warnings · baseline 950d357
+
+Studio now flags ambiguous fields by prefix and source line, suggesting
+a semicolon check and conditional qualifier guidance. Three genuine missing
+semicolons and an unrelated syntax error kept their diagnostics. Five
+Chromium runtime tests passed on the published wheel. GCC C11 accepted
+both targets. Candidate wheel API, CLI and Chromium matched on three UART
+variants. Configuring IO cleared both warnings on the candidate. The
+published wheel still needs expanded C. Native parsing remains unchanged
+and does not emit Studio syntax warnings.
+
+All 137 diagrams matched. Twelve alternating warm Chromium pairs over 15
+examples with the released wheel, swapping worker order halfway, measured
+median 229.7 → 242.7 ms (ranges 214–310 and 215–391 ms). The new check only
+runs on parser errors. No speedup claimed.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name

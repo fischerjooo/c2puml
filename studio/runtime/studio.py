@@ -28,6 +28,37 @@ def workspace_path(path):
     return resolved
 
 
+def ambiguous_field(node):
+    """Recognize two parser recoveries for a field like IO Word CTRL;."""
+    field = node.parent
+    if not field or field.type != "field_declaration":
+        return None
+    prefix = field.child_by_field_name("type")
+    if not prefix or prefix.type != "type_identifier":
+        return None
+    if node.is_missing and node.type == ";" and field.child_count == 3:
+        # The last word can become a separate, type-only field. A following
+        # declaration with its own declarator is a real semicolon candidate.
+        tail = field.next_named_sibling
+        if (
+            tail
+            and tail.type == "field_declaration"
+            and not tail.has_error
+            and tail.named_child_count == 1
+            and tail.named_children[0].type == "type_identifier"
+            and tail.start_point[0] == node.start_point[0]
+        ):
+            return prefix
+    elif (
+        node.is_error
+        and field.child_count == 4
+        and node.child_count == 1
+        and node.children[0].type in ("identifier", "field_identifier")
+    ):
+        return prefix
+    return None
+
+
 class Diagnostics(logging.Handler):
     def __init__(self):
         super().__init__(logging.WARNING)
@@ -96,6 +127,16 @@ class Diagnostics(logging.Handler):
         while stack and len(self.items) < MAX_WARNINGS:
             node = stack.pop()
             if node.is_error or node.is_missing:
+                prefix = ambiguous_field(node)
+                if prefix:
+                    name = prefix.text.decode("utf-8")
+                    self.add(
+                        f"Check the field declaration and semicolon near '{name}'. "
+                        "For a qualifier macro, check defines or use expanded C.",
+                        path,
+                        prefix.start_point[0] + 1,
+                    )
+                    continue
                 message = (
                     f"Missing {node.type}"
                     if node.is_missing
