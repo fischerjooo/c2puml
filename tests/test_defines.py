@@ -578,3 +578,58 @@ def test_storage_aliases_match_literal_declarations_and_parameter_bounds():
     assert result.diagrams == literal.diagrams
     assert "+ int read(" in result.single()
     assert result.model.files["app.c"].globals == literal.model.files["app.c"].globals
+
+
+@pytest.mark.parametrize(
+    "specifiers",
+    [
+        "static inline",
+        "inline static",
+        "extern inline",
+        "inline",
+        "static __inline",
+        "static __inline__",
+        "extern",
+        "static",
+    ],
+)
+def test_function_specifier_macros_match_literal_linkage(specifiers):
+    files = {"api.h": "int add(int);", "app.c": "LOCAL int add(int i){return i+1;}"}
+    result = Project.load(defines={"LOCAL": specifiers}).render_sources(files)
+    files["app.c"] = files["app.c"].replace("LOCAL", specifiers)
+    literal = Project.load(defines={}).render_sources(files)
+    assert result.diagrams == literal.diagrams
+    assert (
+        result.model.files["app.c"].functions == literal.model.files["app.c"].functions
+    )
+    assert ("+ " in result.single()) == ("static" not in specifiers)
+
+
+def test_function_specifier_aliases_follow_active_definitions():
+    source = """#if ENABLE
+#ifndef STORAGE
+#define STORAGE static
+#endif
+#define ACCESS STORAGE inline const
+ACCESS int *get(void){return 0;}
+#undef STORAGE
+#define STORAGE extern
+ACCESS int *fetch(void){return 0;}
+#define STOP static _Noreturn
+STOP void halt(void){for (;;) {}}
+#endif
+"""
+    parser = CParser()
+    file = parser.parse_source(source, defines={"ENABLE": 1})
+    assert [(f.name, f.return_type) for f in file.functions] == [
+        ("get", "static inline const int *"),
+        ("fetch", "extern inline const int *"),
+        ("halt", "static _Noreturn void"),
+    ]
+    assert not parser.parse_source(source, defines={}).functions
+    assert not file.functions[-1].is_inline
+    header = Project.load(roots=["api.h"], defines={"ENABLE": 1}).render_sources(
+        {"api.h": source}
+    )
+    assert "get(" in header.single() and "fetch(" in header.single()
+    assert "halt(" not in header.single()
