@@ -90,7 +90,8 @@ The [template guide](../docs/puml_template.md) describes the available data.
 Turn off **Live** to work manually. **Ctrl/Cmd + Enter** runs the project.
 Tap a YAML or JSON syntax error to open the file at the reported line and column.
 A failed run leaves the last valid preview marked as previous. Tree-sitter warnings are best effort.
-Use a compiler for complete C validation.
+For ambiguous fields, check the semicolon and any qualifier macros. If the
+installed version cannot expand them, use preprocessed C. Verify with a compiler.
 
 ## Explore the AUTOSAR Crypto Stack
 
