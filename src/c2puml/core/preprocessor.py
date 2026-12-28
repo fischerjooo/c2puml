@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
+from ..literals import STRING
 from .parser_tokenizer import Token, TokenType, has_directive_marker, source_regions
 
 
@@ -23,6 +24,7 @@ _LITERAL = re.compile(
     r"(0[xX][a-fA-F0-9]+|0[bB][01]+|[0-9]+)"
     r"([uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?"
 )
+_MAX_MACRO_DEPTH = 64
 # C preprocessing evaluates integer expressions as intmax_t or uintmax_t.
 _BITS = 64
 _MASK = (1 << _BITS) - 1
@@ -104,7 +106,7 @@ def _expand(expression, macros):
             elif word == "defined":
                 raise ConditionalError("expected an identifier after defined")
             elif _NAME.fullmatch(word):
-                if word in ancestors or len(ancestors) >= 64:
+                if word in ancestors or len(ancestors) >= _MAX_MACRO_DEPTH:
                     raise ConditionalError(
                         f"recursive or too deeply nested macro {word}"
                     )
@@ -231,6 +233,26 @@ class _MacroTable:
         if len(self._conditions) < 128 and len(body) <= 1024:
             self._conditions[body] = result
         return result
+
+    def resolve_include(self, token: Token) -> Token:
+        """Resolve only whole header names, using definitions at this include."""
+        if token.value.startswith(('#include "', "#include <")):
+            return token
+        command = _directive(token)
+        if not command:
+            return token
+        operand = command[1]
+        seen: set[str] = set()
+        while _NAME.fullmatch(operand):
+            value = self._values.get(operand)
+            if value is None or operand in seen or len(seen) >= _MAX_MACRO_DEPTH:
+                return token
+            seen.add(operand)
+            operand = value.strip()
+        expanded = "#include " + operand
+        if seen and _INCLUDE.fullmatch(expanded):
+            return Token(TokenType.INCLUDE, expanded, token.line, token.column)
+        return token
 
     def update(self, directive: str, body: str) -> str:
         """Apply an active #define or #undef and invalidate dependent guards."""
@@ -388,7 +410,7 @@ class PreprocessorEvaluator:
 _INCLUDE = re.compile(
     r'#include\s*(?:/\*(?:[^*]|\*(?!/))*\*/\s*)*(?:"([^"]+)"|<([^>]+)>)'
 )
-_COMMENTS = re.compile(r"/\*.*?\*/|//.*")
+_COMMENTS = re.compile(rf"({STRING})|/\*.*?\*/|//.*")
 _COMMAND = re.compile(r"#\s*(\w+)(.*)")
 
 
@@ -396,7 +418,9 @@ def _directive(token):
     # Token values retain continued lines for display. In expressions C splices
     # them before recognizing comments, including a continued // comment.
     text = token.value.replace("\n", "")
-    command = _COMMAND.match(_COMMENTS.sub(" ", text) if "/" in text else text)
+    command = _COMMAND.match(
+        _COMMENTS.sub(lambda m: m[1] or " ", text) if "/" in text else text
+    )
     return (command[1], command[2].strip()) if command else None
 
 
@@ -446,6 +470,8 @@ class PreprocessorManager:
         for token in tokens:
             if token.type not in (TokenType.PREPROCESSOR, TokenType.DEFINE):
                 if active:
+                    if token.type is TokenType.INCLUDE:
+                        token = macros.resolve_include(token)
                     output.append(token)
                 continue
 

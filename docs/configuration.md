@@ -154,6 +154,20 @@ Each file starts with a fresh copy of the supplied definitions. Active
 order. An `#include` records a dependency without importing the header's
 macros. Supply shared feature flags explicitly if they live in another file.
 
+In an explicit build, an include can use an object-like macro that expands
+to one quoted or angle-bracketed header name. For example, this records
+a dependency on `driver.h` when `FEATURE` is enabled.
+
+```c
+#define DRIVER "driver.h"
+#if FEATURE
+#include DRIVER
+#endif
+```
+
+Aliases follow the definitions in effect at the include, up to 64 levels.
+Unresolved names, cycles and function-like macros add no dependency.
+
 Definitions accept integers, strings and booleans. In explicit builds,
 conditions support integer literals, object-like macro expansion, `defined`,
 parentheses, arithmetic, bitwise operators, shifts, comparisons, logical
@@ -295,7 +309,8 @@ or vice versa. Setting both in one layer, duplicate keys within a mapping
 and circular inheritance produce errors. For a duplicate YAML key, the
 location points to the repeated key. In Python, catch `ConfigError` and
 check `filename`, `lineno` and `colno`. Positions start at 1. Unavailable
-fields are `None`.
+fields are `None`. Duplicate JSON keys are rejected by name. Python's JSON
+decoder supplies no line or column for duplicates.
 
 ## Select files and includes
 

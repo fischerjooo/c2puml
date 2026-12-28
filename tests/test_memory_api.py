@@ -140,3 +140,18 @@ def test_public_api_reports_invalid_inputs():
         Project.load().render_sources("int x;")
     with pytest.raises(TypeError, match="filenames"):
         Project.load().render_sources({Path("app.c"): "int x;"})
+
+
+def test_explicit_macro_include_matches_literal_diagram():
+    sources = {
+        "app.c": '#define DRIVER "driver.h"\n#if FEATURE\n#include DRIVER\n#endif\nvoid run(void) {}',
+        "driver.h": "void Driver_Start(void);",
+    }
+    project = Project.load(defines={"FEATURE": 1})
+    result = project.render_sources(sources)
+    assert result.model.files["app.c"].includes == {"driver.h"}
+    assert "APP --> HEADER_DRIVER" in result.single()
+    sources["app.c"] = sources["app.c"].replace(
+        "#include DRIVER", '#include "driver.h"'
+    )
+    assert project.render_sources(sources).single() == result.single()
