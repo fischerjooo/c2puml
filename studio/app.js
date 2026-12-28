@@ -139,10 +139,10 @@ const editor = new Editor((text) => {
 });
 const out = output(
   () => p,
-  (path, line) => {
+  (path, line, column) => {
     if (exists(path)) {
       openFile(path);
-      editor.jump(line);
+      editor.jump(line, column);
     }
   },
   pane,

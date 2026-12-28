@@ -9,7 +9,7 @@ transformation files control what the diagram shows without editing your C code.
 [![Tests](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml/badge.svg)](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml)
 [![Python versions](https://img.shields.io/pypi/pyversions/c2puml)](https://pypi.org/project/c2puml/)
 
-**[Open c2puml Studio 1.1.1](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1)** ·
+**[Open c2puml Studio 1.1.2](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2)** ·
 [PyPI 2026.3.0](https://pypi.org/project/c2puml/2026.3.0/) ·
 [Documentation](https://fischerjooo.github.io/c2puml/) ·
 [CLI and configuration](https://fischerjooo.github.io/c2puml/configuration.html) ·
@@ -59,7 +59,7 @@ only needed locally to render images, for example with
 | Select a build variant | `c2puml -s src -s include -DFEATURE=1 -DAPI_LEVEL=2 -o diagrams/v2` |
 | Validate inputs and output paths without writing files | `c2puml check -s src -s include` |
 
-**In the browser**, [open Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1)
+**In the browser**, [open Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2)
 and choose **New project** or **Examples**. Add individual files, folders or
 a ZIP at any time. Edit the sources, inspect the model and download the
 diagram or project. Processing stays in your browser.
@@ -165,7 +165,7 @@ for parallel parsing and file selection.
 ## Examples
 
 - [Compare build variants and API views](https://fischerjooo.github.io/c2puml/examples.html) with the same C sources.
-- [Explore a multi-module AUTOSAR project](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar) in Studio. Switch to [type relationships](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar&profile=types) or [shared dependencies](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar&profile=dependencies).
+- [Explore a multi-module AUTOSAR project](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar) in Studio. Switch to [type relationships](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar&profile=types) or [shared dependencies](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar&profile=dependencies).
 - [Browse generated diagrams](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html) and download the PlantUML source.
 
 ## Scope and compatibility

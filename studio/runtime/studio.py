@@ -71,10 +71,11 @@ class Diagnostics(logging.Handler):
         if len(self.items) < MAX_WARNINGS:
             self.add(record.getMessage())
 
-    def add(self, message, path="", line=1, severity="warning"):
-        self.items.append(
-            dict(message=message, path=path, line=line, severity=severity)
-        )
+    def add(self, message, path="", line=1, severity="warning", column=None):
+        item = dict(message=message, path=path, line=line, severity=severity)
+        if column is not None:
+            item["column"] = column
+        self.items.append(item)
 
     def parsed(self, root):
         # Only the first parse after opening a source file represents a complete
@@ -142,24 +143,34 @@ def run(files, config, root, template, profile, transformations):
 
 def failure(error, request):
     message = str(error).replace("/project/", "")
+    # A parser excerpt can mention another workspace file.
+    header = message.partition("\n")[0]
     path = max(
-        (name for name in request["files"] if name in message), key=len, default=None
+        (name for name in request["files"] if name in header), key=len, default=None
     )
     if not path:
         hint = "template" if "template" in message.lower() else "config"
         path = request.get(hint) or request.get("config") or request.get("root") or ""
     line_match = re.search(r"line (\d+)", message)
     line = int(line_match[1]) if line_match else 1
+    column = None
     while error:
         filename = getattr(error, "filename", None)
         if filename and filename.removeprefix("/project/") in request["files"]:
             path = filename.removeprefix("/project/")
         if getattr(error, "lineno", None):
             line = error.lineno
-        if getattr(error, "problem_mark", None):
-            line = error.problem_mark.line + 1
+        if isinstance(error, json.JSONDecodeError):
+            column = error.colno
+            message = f"Invalid JSON: {error.msg}"
+            break
+        mark = getattr(error, "problem_mark", None)
+        if mark is not None:
+            line, column = mark.line + 1, mark.column + 1
+            message = f"Invalid YAML: {error.problem or error.context}"
+            break
         error = error.__cause__
-    diagnostics.add(message, path, line, "error")
+    diagnostics.add(message, path, line, "error", column)
     return {"error": message}
 
 

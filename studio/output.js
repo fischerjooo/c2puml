@@ -52,12 +52,13 @@ export function output(project, jump, pane, saveZip) {
     const panel = $("#problems");
     panel.replaceChildren();
     panel.hidden = !items.length || !open;
-    for (const { message, path, line, severity } of items) {
+    for (const { message, path, line, column, severity } of items) {
+      const location = [path, line || 1, column].filter(Boolean).join(":");
       const b = button(
-        (path ? path + ":" + (line || 1) + "  " : "") + message,
+        (path ? location + "  " : "") + message,
         severity === "error" ? "CircleX" : "TriangleAlert",
         () => {
-          if (path) jump(path, line);
+          if (path) jump(path, line, column);
         },
         severity,
       );

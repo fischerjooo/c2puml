@@ -16,7 +16,7 @@ Run these commands from the repository root or the unpacked source distribution.
 They need c2puml and Python 3.9 or later. To see the finished images without
 installing PlantUML, open the [diagram gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html).
 
-For a larger project, [open the AUTOSAR Crypto Stack in Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.1&example=autosar)
+For a larger project, [open the AUTOSAR Crypto Stack in Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar)
 and switch between file dependencies, job structures and public APIs.
 
 ## Map the firmware
