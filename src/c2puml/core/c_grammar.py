@@ -29,32 +29,37 @@ def declarator_parts(text: str, *, alias: bool = False) -> list[str]:
     root = parse(source).root_node
     parts = []
     start = len(prefix)
-    stack: list[tuple[Node, set[bytes], bool]] = [(root, set(), False)]
+    stack: list[tuple[Node, dict[bytes, int], int]] = [(root, {}, 0)]
     while stack:
-        node, names, nested = stack.pop()
+        node, names, scope_start = stack.pop()
         if node.type == "parameter_list":
             names = names.copy()
         if node.type == "identifier":
             name = source[node.start_byte : node.end_byte]
             parent = node.parent
-            if (
-                nested
+            declared = (
+                scope_start
                 and parent
                 and (
                     parent.type == "parenthesized_declarator"
                     or parent.child_by_field_name("declarator") == node
                 )
-            ):
-                names.add(name)
-            if name in names:
+            )
+            if declared:
+                # In int T[sizeof(T)], the parameter hides T only after ']'.
+                names[name] = scope_start
+            if declared or (name in names and node.start_byte >= names[name]):
                 parts.append(source[start : node.start_byte].decode())
                 parts.append(name.decode())
                 start = node.end_byte
             continue
         if node.type == "parameter_declaration":
             # The wrapper's first parameter contains the entire spelling.
-            nested = not alias or node.start_byte > len(prefix)
-        stack.extend((child, names, nested) for child in reversed(node.named_children))
+            if not alias or node.start_byte > len(prefix):
+                scope_start = node.end_byte
+        stack.extend(
+            (child, names, scope_start) for child in reversed(node.named_children)
+        )
     parts.append(source[start:-2].decode())
     return parts
 

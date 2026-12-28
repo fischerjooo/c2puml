@@ -211,3 +211,20 @@ def test_callback_rename_distinguishes_parameter_names_from_types():
     assert "Code" not in file.functions[0].parameters[0].type
     result.model.update_uses_fields()
     assert file.aliases["Send"].uses == file.aliases["Other"].uses == ["Code"]
+
+
+@pytest.mark.parametrize("declarator", ["T", "(*T)"])
+def test_parameter_scope_starts_after_its_own_array_bound(declarator):
+    source = (
+        "typedef int T;"
+        f"typedef void (*Fn)(int {declarator}[sizeof(T)], int later[sizeof(T)]);"
+    )
+    config = Config(transformations={"rename": {"typedef": {"^T$": "Code"}}})
+    model = Project(config).render_sources({"main.c": source}).model
+    alias = model.files["main.c"].aliases["Fn"]
+    assert alias.uses == ["Code"]
+    assert f"int{declarator}[sizeof(Code)],intlater[sizeof(T)]" in "".join(
+        alias.original_type.split()
+    )
+    model.update_uses_fields()
+    assert alias.uses == ["Code"]
