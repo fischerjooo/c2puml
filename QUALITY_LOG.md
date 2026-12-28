@@ -979,6 +979,19 @@ single-worker pairs the median libyaml build took 18.54 → 18.06 ms,
 median peak RSS 19992 → 19864 KiB. No speed claim. Comments between the
 wrapper and name still leave the wrapper opaque.
 
+### 60 · Embedded driver profiles
+
+Bosch BME280 v3.5.1 retained both includes, all five device type links
+and 11 exported functions. Explicit profiles now resolve fixed-width
+integer macros in both callbacks and the status field. GCC agreed on
+int8_t, int16_t and uint32_t. Select compensation flags explicitly since
+headers do not supply flags to source files. Installed CLI/API and Chromium
+matched across three profiles. 814 tests passed, 137 diagrams unchanged.
+Skipping call replacements and distinguishing Doxygen from splices removed
+an initial ~1 ms penalty. Two sets of 32 alternating 64-bit profile pairs
+against 3bdb2dc gave median ms 7.92 → 7.79 and 8.23 → 8.16, median peak RSS
+19244–19262 KiB. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
