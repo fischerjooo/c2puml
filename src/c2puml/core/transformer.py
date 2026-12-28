@@ -434,6 +434,7 @@ class Transformer:
     ) -> ProjectModel:
         """Apply validated rules to the supplied model in place and return it."""
         settings = config if isinstance(config, Config) else Config(dict(config))
+        model.project_name = settings._name_override or model.project_name
         if settings.file_filters:
             model.files = {
                 key: file

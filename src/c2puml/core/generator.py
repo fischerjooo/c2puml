@@ -86,6 +86,7 @@ class Generator:
     ) -> None:
         """Snapshot settings, optionally reusing identical inline snippets."""
         config = config or Config()
+        self._name_override = config._name_override
         self.options = RenderOptions.load(deepcopy(config.render))
         self.templates: Templates = Templates(
             self.options,
@@ -152,10 +153,11 @@ class Generator:
     ) -> tuple[str, str]:
         diagram = Diagram(index, roots, self.options)
         root = None if self.options.scope == "project" else roots[0]
-        stem = identifier(index.name) if root is None else index.stem(root.name)
+        project_name = self._name_override or index.name
+        stem = identifier(project_name) if root is None else index.stem(root.name)
         path = relative_path(root) if root else ""
         context = {
-            "project_name": index.name,
+            "project_name": project_name,
             "stem": stem,
             "relative_path": path,
             "source_dir": path[: path.rfind("/") + 1],

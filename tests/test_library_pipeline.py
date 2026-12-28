@@ -298,3 +298,59 @@ def test_model_save_follows_symlink(tmp_path):
     model.save(link)
     assert link.is_symlink()
     assert target.read_bytes() == model.to_bytes()
+
+
+@pytest.mark.parametrize("stage", ["parse", "build"])
+def test_saved_name_override_is_a_view_until_transformed(tmp_path, stage):
+    from c2puml import Generator
+
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "main.c").write_text("int run(void);")
+    config = tmp_path / "project.yaml"
+    config.write_text(
+        "project_name: Alpha\nsource_folders: [src]\noutput_dir: out\n"
+        "render: {scope: project, header: 'title {{ project_name }}'}\n"
+        "profiles: {renamed: {project_name: Beta}}\n"
+    )
+    Project.load(config).run(stage, write=True)
+    view = Project.load(config, profile="renamed")
+    expected = view.run().diagrams
+    assert "@startuml Beta" in expected["Beta.puml"]
+    assert "title Beta" in expected["Beta.puml"]
+    source.rename(tmp_path / "offline")
+    out = tmp_path / "out"
+    saved = {p: p.read_bytes() for p in out.glob("*.json")}
+    result = view.run("generate", write=True)
+    assert result.model.project_name == "Beta"
+    assert result.diagrams == expected
+    assert {p: p.read_bytes() for p in out.glob("*.json")} == saved
+
+    raw = out / "model.json"
+    original = ProjectModel.load(raw)
+    assert Generator(view.config).render_project(original) == expected
+    assert original.project_name == "Alpha"
+    assert Project.load(output=out).run("generate").model.project_name == "Alpha"
+    view.run("transform", write=True)
+    assert raw.read_bytes() == saved[raw]
+    assert Project.load(output=out).run("generate").model.project_name == "Beta"
+    assert view.run("generate").diagrams == expected
+
+
+def test_explicit_default_name_and_unsafe_filename_on_saved_model(tmp_path):
+    settings = Config(
+        output_dir=str(tmp_path), render={"filename": "{{ project_name }}.puml"}
+    )
+    saved = tmp_path / "model.json"
+    model = Parser().parse_sources(SOURCES, Config(project_name="Original"))
+    model.save(saved)
+    project = Project(settings)
+    assert "Original.puml" in project.run("generate").diagrams
+    explicit = Config(output_dir=str(tmp_path), project_name=Config().project_name)
+    assert Project(explicit).run("generate").model.project_name == "Unknown_Project"
+    settings.project_name = "../outside"
+    before = saved.read_bytes()
+    with pytest.raises(ValueError, match="render.filename"):
+        project.run("generate", write=True)
+    assert saved.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [saved]

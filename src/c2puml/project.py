@@ -187,6 +187,8 @@ class Project:
 
         try:
             config = Config(data)
+            if path is None:
+                config._implicit_name = config.project_name  # inferred from cwd
             config.source_folders = list(
                 dict.fromkeys(str((base / p).resolve()) for p in config.source_folders)
             )
@@ -278,6 +280,7 @@ class Project:
         inputs = self.inputs | self.config._inputs
         if stage == "generate":
             model = _latest_model(output, raw, transformed)
+            model.project_name = config._name_override or model.project_name
             if config.has_include_overrides():
                 # The saved graph may have been computed for different roots.
                 # Preserve the saved declarations and never replay rename rules.
