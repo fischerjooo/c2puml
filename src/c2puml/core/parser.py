@@ -15,6 +15,7 @@ from ..outputs import protect_inputs
 from ..references import qualify_shared_tags
 from ..utils import read_source
 from .declarations import extract_declarations
+from .parser_tokenizer import SourceError
 from .preprocessor import (
     ConditionalError,
     IncludeWarning,
@@ -134,7 +135,7 @@ class CParser:
         token = include_warnings.set(notices)
         try:
             return self.parse_file(path, relative, defines=defines), notices
-        except ConditionalError:
+        except SourceError:
             raise
         except (OSError, ValueError) as exc:
             raise RuntimeError(f"Failed to parse {path}: {exc}") from exc

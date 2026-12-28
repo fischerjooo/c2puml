@@ -111,6 +111,26 @@ _COMMAND = re.compile(r"#(?:\s|/\n*\*(?:[^*]|\*(?!\n*/))*\*\n*/)*([a-zA-Z_](?:\n
 _KINDS = {"define": TokenType.DEFINE, "include": TokenType.INCLUDE}
 
 
+class SourceError(ValueError):
+    """A source diagnostic with its own file and line context."""
+
+
+def check_block_comments(source: str, filename: str) -> None:
+    """Reject a comment reaching EOF before it can hide declarations."""
+    # Only a final opener can be unmatched. Allow overlap (/*/) and
+    # delimiters joined across physical lines before consulting the lexer.
+    if "/\\" not in source and source.find("/*", max(0, source.rfind("*/") - 1)) < 0:
+        return
+    for match in _MARKERS.finditer(source):
+        if match.lastgroup == "COMMENT" and match.end() == len(source):
+            text = _SPLICE.sub("", match[0])
+            if text.startswith("/*") and not text[2:].endswith("*/"):
+                line = source.count("\n", 0, match.start()) + 1
+                raise SourceError(
+                    f"{filename}: line {line}: unterminated block comment"
+                )
+
+
 def _directive_token(text: str, line: int, column: int) -> Token:
     # Preserve line breaks in displayed macros. Evaluation removes splices.
     value = _SPLICE.sub("\n", text) if "\\" in text else text
