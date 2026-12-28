@@ -519,6 +519,11 @@ Inside a daemonic process, even explicit worker requests run serially.
 If worker startup fails or a pool breaks, parsing resumes serially at the
 first outstanding file. Source errors still identify the failing path.
 
+In development builds, successful folder parses report skipped includes
+through the caller's `c2puml` logger in file discovery and source order.
+Each file reports up to 50 locations, then one suppression notice. A failed
+batch may stop before all warnings are delivered.
+
 ## Format the output
 
 Set `hide_macro_values: true` to hide object-like macro values. A positive

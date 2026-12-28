@@ -15,7 +15,13 @@ from ..outputs import protect_inputs
 from ..references import qualify_shared_tags
 from ..utils import read_source
 from .declarations import extract_declarations
-from .preprocessor import ConditionalError, PreprocessorManager
+from .preprocessor import (
+    ConditionalError,
+    IncludeWarning,
+    PreprocessorManager,
+    include_warnings,
+    log_include_warning,
+)
 from .verifier import ModelVerifier
 from .workers import Source, parse_files
 
@@ -113,20 +119,27 @@ class CParser:
         # Custom parsers may own non-picklable state or depend on local side effects.
         if jobs == "auto" and type(self) is not CParser:
             jobs = 1
-        yield from parse_files(
+        for model, notices in parse_files(
             partial(self._parse_input, defines=defines), sources(), jobs
-        )
+        ):
+            for notice in notices:
+                log_include_warning(*notice)
+            yield model
 
     def _parse_input(
         self, source: Source, defines: dict[str, str | int | bool] | None
-    ) -> FileModel:
+    ) -> tuple[FileModel, list[IncludeWarning]]:
         path, relative = source
+        notices: list[IncludeWarning] = []
+        token = include_warnings.set(notices)
         try:
-            return self.parse_file(path, relative, defines=defines)
+            return self.parse_file(path, relative, defines=defines), notices
         except ConditionalError:
             raise
         except (OSError, ValueError) as exc:
             raise RuntimeError(f"Failed to parse {path}: {exc}") from exc
+        finally:
+            include_warnings.reset(token)
 
     @staticmethod
     def _find_c_files(root: Path, recursive: bool) -> Iterator[Source]:

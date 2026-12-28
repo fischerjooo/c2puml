@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import operator
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import Enum
 
@@ -561,6 +562,25 @@ def _directive(token):
     return (command[1], command[2].strip()) if command else None
 
 
+# Folder parsing returns these small notices alongside each file. Direct
+# parsing has no collector and reports to the caller immediately.
+_MAX_INCLUDE_WARNINGS = 50
+IncludeWarning = tuple[str, int, str]
+include_warnings: ContextVar[list[IncludeWarning] | None] = ContextVar(
+    "include_warnings", default=None
+)
+
+
+def log_include_warning(filename: str, line: int, message: str) -> None:
+    logging.getLogger(__name__).warning(
+        "%s:%d: %s",
+        filename,
+        line,
+        message,
+        extra={"c2puml_location": (filename, line)},
+    )
+
+
 class PreprocessorManager:
     """Choose compatibility scanning or source-order conditional evaluation."""
 
@@ -586,6 +606,7 @@ class PreprocessorManager:
         macros: dict[str, None] = {}
         parts = []
         line = 1
+        skipped = 0
         for region in self.process_file(regions, defines):
             if region.type is TokenType.CODE:
                 # Restore physical line numbers across excluded text for diagnostics.
@@ -601,14 +622,20 @@ class PreprocessorManager:
                     includes.add(path)
                 elif defines is not None:
                     # Only explicit builds select active nested branches.
-                    logging.getLogger(__name__).warning(
-                        "%s:%d: Skipped %r (cannot determine header name). "
-                        "Check defines or use a literal include path.",
-                        filename,
-                        region.line,
-                        region.value[:160],
-                        extra={"c2puml_location": (filename, region.line)},
+                    skipped += 1
+                    if skipped > _MAX_INCLUDE_WARNINGS + 1:
+                        continue
+                    message = (
+                        f"Skipped {region.value[:160]!r} (cannot determine header name). "
+                        "Check defines or use a literal include path."
+                        if skipped <= _MAX_INCLUDE_WARNINGS
+                        else "Further skipped includes in this file suppressed."
                     )
+                    notices = include_warnings.get()
+                    if notices is None:
+                        log_include_warning(filename, region.line, message)
+                    else:
+                        notices.append((filename, region.line, message))
             elif region.type is TokenType.DEFINE:
                 macros[region.value.strip()] = None
         parts.append("\n" * (source.count("\n") + 1 - line))
