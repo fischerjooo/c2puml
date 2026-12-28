@@ -201,6 +201,7 @@ class Diagram:
         self._aliases: dict[str, int] = {}
         self._file_ids: dict[str, str] = {}
         self._types: defaultdict[str, dict[str, str | None]] = defaultdict(dict)
+        self._opaque: dict[tuple[str, str], set[str]] = {}
         self._nodes(index, roots)
         # The default groups types by file. An explicit alternative order
         # can put e.g. enums before records or headers before sources.
@@ -274,7 +275,14 @@ class Diagram:
                     key = (filename, name)
                     if targets.setdefault(key, target) != target:
                         targets[key] = None
-        return {key: target for key, target in targets.items() if target is not None}
+        bound = {}
+        for (filename, name), target in targets.items():
+            if target is None:
+                kind = forwards[filename][name]
+                self._opaque[filename, name] = definitions[kind, name]
+            else:
+                bound[filename, name] = target
+        return bound
 
     def _nodes(self, index: ProjectIndex, roots: list[DiagramFile]) -> None:
         for kind in ("source", "header"):
@@ -364,7 +372,13 @@ class Diagram:
         # A project diagram may contain independent definitions with the same
         # spelling. Only walk selected includes for ambiguous names.
         matches = self._graph.visible(filename, candidates)
-        targets = {candidates[path] for path in matches}
+        # Keep an opaque alias for consumers that cannot see a completion.
+        # Where both are visible, only the completed type is a candidate.
+        targets = {
+            candidates[path]
+            for path in matches
+            if matches.isdisjoint(self._opaque.get((path, name), ()))
+        }
         return targets.pop() if len(targets) == 1 else None
 
     def _edges(self):

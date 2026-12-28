@@ -267,3 +267,22 @@ def test_nonidentical_typedef_and_tag_are_preserved(declaration):
     )
     assert diagram.count('class "Node"') == 2
     assert "<<typedef>>" in diagram
+
+
+def test_project_resolves_split_completion_per_consumer():
+    config = Config(include_depth=2, render={"scope": "project"})
+    diagram = (
+        Project(config)
+        .render_sources(
+            {
+                "fwd.h": "typedef struct Node Node;",
+                "node.h": '#include "fwd.h"\nstruct Node { Node *next; };',
+                "app.c": '#include "node.h"\nstruct List { Node *head; };',
+                "client.c": '#include "fwd.h"\nstruct Client { Node *opaque; };',
+            }
+        )
+        .single()
+    )
+    assert "TYPEDEF_LIST ..> TYPEDEF_NODE_2 : <<uses>>" in diagram
+    assert "TYPEDEF_CLIENT ..> TYPEDEF_NODE : <<uses>>" in diagram
+    assert "TYPEDEF_NODE_2 ..> TYPEDEF_NODE_2 : <<uses>>" in diagram
