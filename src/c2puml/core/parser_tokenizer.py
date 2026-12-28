@@ -90,6 +90,15 @@ _PROTECTED = (
 )
 CODE_WORDS = re.compile(_PROTECTED + rf"|\b\w+(?:(?:{SPLICE})+\w+)*")
 
+# A simple wrapped return followed by a function name. Stay on one
+# physical line and skip protected spans, including multiline comments.
+WRAPPED_RETURN = re.compile(
+    _PROTECTED + r"|(?<!\\\n)^[ \t]*(?P<wrapper>[A-Za-z_]\w*)[ \t]*"
+    r"\((?P<result>[ \t]*[A-Za-z_]\w*(?:[ \t]+[A-Za-z_]\w*)*[ \t*]*)\)"
+    r"(?=[ \t]*[A-Za-z_]\w*[ \t]*\()",
+    re.MULTILINE,
+)
+
 # C permits %: in place of #, even across physical line splices.
 _HASH = rf"(?:#|%(?:{SPLICE})*:)"
 

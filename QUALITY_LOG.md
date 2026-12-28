@@ -957,6 +957,17 @@ unchanged baseline diagrams. Against 6293f45, 32 alternating single-worker
 cJSON build pairs gave median 14.36 → 13.95 ms and median peak RSS
 19636 → 19666 KiB, identical output. Shorter samples reversed direction.
 
+### 58 · Identity return wrappers
+
+Explicit builds unwrap simple line-leading return types under an active
+same-file `#define API(T) T`. All 78 cJSON v1.7.19 header returns matched
+GCC. Source definitions retain the spelling from the unseen provider.
+The overview, visibility-attribute profile and inih r58 control stayed
+unchanged. Installed CLI/API and Chromium agreed, 810 tests passed and
+137 baseline diagrams matched. Against 50bbba7, 16 paired single-worker
+runs gave median ms / peak RSS KiB (median) for cJSON 14.02/19672 →
+14.26/19666 and inih 2.90/19012 → 3.15/19010. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

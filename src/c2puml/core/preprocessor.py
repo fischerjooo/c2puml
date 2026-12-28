@@ -13,6 +13,7 @@ from ..literals import STRING
 from .parse_utils import SPLICE
 from .parser_tokenizer import (
     CODE_WORDS,
+    WRAPPED_RETURN,
     SourceError,
     Token,
     TokenType,
@@ -40,6 +41,7 @@ _LITERAL = re.compile(
 _STRINGIZER = re.compile(
     r"\(\s*([A-Za-z_]\w*)\s*\)\s*(?:#\s*\1|([A-Za-z_]\w*)\s*\(\s*\1\s*\))"
 )
+_IDENTITY = re.compile(r"\(\s*([A-Za-z_]\w*)\s*\)\s*\1")
 _INCLUDE_CALL = re.compile(r"([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*)\s*\)")
 _HEADER_PATH = re.compile(r"[A-Za-z0-9_./-]+")
 _MAX_MACRO_DEPTH = 64
@@ -240,6 +242,7 @@ class _MacroTable:
         self._values: dict[str, str | None] = {}
         self._conditions: dict[str, bool] = {}
         self._candidates: set[str] = set()
+        self._identities: set[str] = set()
         self._stringizers: dict[str, str] = {}
         self._has_specifiers = False
         for name, value in defines.items():
@@ -312,7 +315,16 @@ class _MacroTable:
         return " ".join(result)
 
     def expand_specifiers(self, source: str) -> str:
-        """Expand only short specifier lists, leaving literals and comments intact."""
+        """Expand simple return wrappers and declaration specifiers."""
+        if self._identities:
+
+            def unwrap(match: re.Match[str]) -> str:
+                if match["wrapper"] not in self._identities:
+                    return match[0]
+                # Keep the function name at its original offset.
+                return match["result"].rjust(len(match[0]) - 1) + " "
+
+            source = WRAPPED_RETURN.sub(unwrap, source)
         if not self._has_specifiers:
             return source
 
@@ -390,6 +402,7 @@ class _MacroTable:
             raise ConditionalError("missing macro name")
         name = identifier[0]
         rest = body[identifier.end() :]
+        self._identities.discard(name)
         self._stringizers.pop(name, None)
         if directive == "undef":
             if rest.strip():
@@ -399,7 +412,9 @@ class _MacroTable:
         else:
             value = None if rest.startswith("(") else rest.strip()
             self._define(name, value)
-            if (
+            if value is None and _IDENTITY.fullmatch(rest):
+                self._identities.add(name)
+            elif (
                 value is None
                 and (match := _STRINGIZER.fullmatch(rest))
                 and match[1] != match[2]
