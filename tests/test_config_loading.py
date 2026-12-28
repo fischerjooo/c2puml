@@ -4,7 +4,8 @@ import json
 
 import pytest
 
-from c2puml.config import Config, load_config_from_path
+from c2puml import Config, ConfigError, Project
+from c2puml.config import load_config_from_path
 
 
 def test_directory_merges_nested_settings_and_replaces_lists_in_name_order(tmp_path):
@@ -277,3 +278,48 @@ def test_layout_exclusivity_does_not_change_template_variables(tmp_path):
 def test_signature_length_must_be_nonnegative():
     with pytest.raises(ValueError, match="max_function_signature_chars"):
         Config(max_function_signature_chars=-1)
+
+
+@pytest.mark.parametrize(
+    "source, line, column",
+    [
+        ("defines:\n  TRACE: 1\n  TRACE: 2", 3, 3),
+        ('defines: {"😀": 1, ON: 1, ON: 2}', 1, 26),
+        ("defines:\n  &key TRACE: 1\n  *key : 2", 3, 3),
+        ("project_name: &key TRACE\ndefines: {*key : 1, *key : 2}", 2, 21),
+        ("defines:\n  TRACE: ]", 2, 10),
+    ],
+)
+def test_yaml_error_points_to_inherited_file(tmp_path, source, line, column):
+    base = tmp_path / "base.yaml"
+    base.write_text(source, encoding="utf-8")
+    child = tmp_path / "child.yaml"
+    child.write_text("extends: base.yaml")
+    with pytest.raises(ConfigError) as caught:
+        Project.load(child)
+    error = caught.value
+    assert (error.filename, error.lineno, error.colno) == (str(base), line, column)
+    assert f"line {line}, column {column}" in str(error)
+    assert "<unicode string>" not in str(error)
+
+
+@pytest.mark.parametrize(
+    "suffix, source, column",
+    [
+        ("yaml", "transformations:\n  rename: {functions: {a: b, a: c}}", 30),
+        ("json", '{\n  "transformations": ]}', 22),
+    ],
+)
+def test_transform_error_location(tmp_path, suffix, source, column):
+    rules = tmp_path / f"rules.{suffix}"
+    rules.write_text(source)
+    with pytest.raises(ConfigError) as caught:
+        Project.load(sources=tmp_path, transformations=rules)
+    error = caught.value
+    assert (error.filename, error.lineno, error.colno) == (str(rules), 2, column)
+
+
+def test_alias_key_does_not_change_anchor_or_value(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text("project_name: &key TRACE\ndefines: {*key : 1, LABEL: *key}")
+    assert load_config_from_path(path)["defines"] == {"TRACE": 1, "LABEL": "TRACE"}

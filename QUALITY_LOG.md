@@ -60,3 +60,25 @@ UTF-16 offsets, and omits redundant parser filenames and excerpts.
 Next address duplicate YAML keys. The CLI rejected a repeated TRACE on line 3
 without a location. The library must retain the duplicate key's mark for
 Studio to navigate reliably.
+
+## YAML key locations · baseline 4c8557f
+
+Repeated keys now raise a marked PyYAML error at the second occurrence.
+For potential aliases, use PyYAML's Python composer to retain the location
+of a key alias without moving its anchor. ConfigError carries the filename
+and available 1-based line and column for configuration and rules files.
+
+- 569 tests passed. Built wheel from sdist, checked metadata and dependencies.
+  Clean Project.load, check, check --json and --stdout reported 3:3 for the
+  repeated TRACE. Verified controller golden output and CLI/API stdin parity.
+- Local Chromium, Studio 1.1.2. With the published 2026.3.0 wheel a duplicate
+  named very-long-header.h opened that header at 1:1. Substituting only the
+  candidate wheel selected p.yaml at 3:3 for that key and an aliased key.
+  Both wheels generated Ready from C after correction. Public Studio still
+  uses the released wheel.
+- Python 3.12, same shared host. Six alternating pairs of 200 warmed loads.
+  Median microseconds per load for controller config 170 → 150, duplicate
+  TRACE 39 → 38. Different source paths, no speed claim.
+
+Next investigate duplicate JSON keys. The standard pairs hook identifies
+the duplicate but supplies no coordinates. Do not guess a location.

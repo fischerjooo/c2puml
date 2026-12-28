@@ -161,7 +161,9 @@ class Project:
             if variables:
                 config.render.setdefault("variables", {}).update(variables)
         except ValueError as exc:
-            raise ConfigError(f"{path or 'configuration'}: {exc}") from exc
+            if path is not None:
+                raise ConfigError._in_file(path, exc) from exc
+            raise ConfigError(f"configuration: {exc}") from exc
         if transformations is not None:
             rules = _override_path(transformations, "transformations").resolve()
             config._append_transformations(rules)
