@@ -54,7 +54,7 @@ def protect_inputs(
     *,
     replace: bool = False,
 ) -> None:
-    """Direct saves follow links and truncate files. Staged writes replace entries."""
+    """Standalone paths follow links. Batch destinations already exclude symlinks."""
     if not replace:
         target = target.resolve()
     if target in inputs:
@@ -118,6 +118,17 @@ def validate_destinations(
     return existing
 
 
+def write_model(path: Path, data: bytes) -> None:
+    """Replace one model at its resolved path, retaining custom output names."""
+    target = path.resolve()
+    existing = _exists(target, directory=False)
+    if existing and (
+        not target.stat().st_mode & 0o222 or not os.access(target, os.W_OK)
+    ):
+        raise PermissionError(f"Model is read-only: {target}")
+    _commit(target.parent, {target.name: data}, {target.name} if existing else set())
+
+
 def write_outputs(
     output: Path, contents: dict[str, bytes], inputs: Collection[Path]
 ) -> None:
@@ -126,6 +137,11 @@ def write_outputs(
     if not contents:
         return
     output.mkdir(parents=True, exist_ok=True)
+    _commit(output, contents, existing)
+
+
+def _commit(output: Path, contents: dict[str, bytes], existing: set[str]) -> None:
+    """Stage on the destination filesystem and close files before replacement."""
     with TemporaryDirectory(dir=output) as temp:
         stage = Path(temp)
         changes = []
@@ -138,12 +154,14 @@ def write_outputs(
             ):
                 continue
             staged = stage / str(i)
-            staged.write_bytes(data)
+            if staged.write_bytes(data) != len(data):
+                raise OSError(f"Incomplete write for {target}")
             backup = None
             if name in existing:
-                backup = stage / f"old-{i}"
-                shutil.copy2(target, backup)
-                shutil.copymode(target, staged)
+                if len(contents) > 1:
+                    backup = stage / f"old-{i}"
+                    shutil.copy2(target, backup)
+                staged.chmod(target.stat().st_mode & 0o777)
             changes.append((staged, target, backup))
 
         applied = []
