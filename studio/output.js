@@ -83,6 +83,8 @@ export function output(project, jump, pane, saveZip) {
     $("#surface").hidden = !image;
     $("#waiting").hidden = (!!result && !show) || image;
     $("#raw").hidden = show || !result;
+    // Rendering an old selection would replace the current run’s diagnostics.
+    list.disabled = !current;
     list.hidden =
       !result || list.options.length < 2 || !["diagram", "puml"].includes(view);
     $("#stale").hidden = !(

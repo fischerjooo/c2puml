@@ -39,6 +39,18 @@ test("AUTOSAR profiles switch views without leaving the example", async ({
     await page.locator("#diagramList").selectOption(component + "-api.puml");
     await checkView(page, "api", [method]);
   }
+  // A failed edit must not let an old diagram erase the error.
+  await page.locator('#tree [title="c2puml.yaml"]').click();
+  await page.locator("#code .cm-content").click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.insertText("broken: ]\n");
+  await expect(page.locator("#status")).toHaveText("Generation failed");
+  await expect(page.locator("#diagramList")).toBeDisabled();
+  await expect(page.locator("#problems")).toContainText("Invalid YAML");
+  await page.locator("#undo").click();
+  await checkView(page, "api", ["Crypto_MainFunction"]);
+  await expect(page.locator("#diagramList")).toBeEnabled();
+
   for (const [profile, labels] of [
     [
       "types",
