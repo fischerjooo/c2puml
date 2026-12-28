@@ -70,6 +70,17 @@ def _assemble(
     return model
 
 
+def source_directory(source: str) -> Path:
+    if not isinstance(source, str) or not source.strip():
+        raise ValueError("Source folder must be a non-empty string")
+    root = Path(source).resolve()
+    if not root.exists():
+        raise ValueError(f"Source folder not found: {root}")
+    if not root.is_dir():
+        raise ValueError(f"Source folder must be a directory, got: {root}")
+    return root
+
+
 class CParser:
     """Extract file-scope declarations from C sources and headers."""
 
@@ -83,20 +94,9 @@ class CParser:
         config: Optional[Config] = None,
     ) -> ProjectModel:
         """Read a single folder and resolve references across its files."""
-        root = self._folder(source_folder)
+        root = source_directory(source_folder)
         files = self._parse_folders([root], recursive_search, config)
         return _assemble(root.name or "project", str(root), files, sort=False)
-
-    @staticmethod
-    def _folder(source: str) -> Path:
-        if not isinstance(source, str) or not source.strip():
-            raise ValueError("Source folder must be a non-empty string")
-        root = Path(source).resolve()
-        if not root.exists():
-            raise ValueError(f"Source folder not found: {root}")
-        if not root.is_dir():
-            raise ValueError(f"Source folder must be a directory, got: {root}")
-        return root
 
     def _parse_folders(
         self, roots: list[Path], recursive: bool, config: Optional[Config]
@@ -255,7 +255,7 @@ class Parser:
         roots = []
         for folder in source_folders:
             try:
-                roots.append(self.c_parser._folder(folder))
+                roots.append(source_directory(folder))
             except (ValueError, OSError) as exc:
                 if len(source_folders) == 1:
                     raise

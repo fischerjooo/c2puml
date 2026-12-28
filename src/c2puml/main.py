@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from .config import Jobs, read_config
+from .core.parser import source_directory
 from .core.rendering import RenderOptions
 from .project import STAGES, Project, Result, convert
 from .utils import decode_source
@@ -74,7 +75,8 @@ def _arguments(argv):
         "--source",
         type=_nonempty,
         action="append",
-        help="Source directory, repeat for more. All supplied directories must exist",
+        help="Source directory, repeat for more. All supplied directories must exist. "
+        "transform and generate use saved models and do not reread C files.",
     )
     inputs.add_argument(
         "--stdin",
@@ -384,6 +386,14 @@ def _run(args):
         settings["render"] = vars(RenderOptions.load(config.render))
         print(json.dumps(settings, indent=2, ensure_ascii=False))
         return
+    if args.command in ("transform", "generate") and args.source:
+        for folder in config.source_folders:
+            try:
+                source_directory(folder)
+            except ValueError as exc:
+                raise ValueError(
+                    f"{exc}. Omit --source to use the saved model offline."
+                ) from exc
     result = project.run(
         args.command or "build",
         write=not args.stdout and args.command != "check",

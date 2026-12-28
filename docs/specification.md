@@ -392,7 +392,9 @@ With multiple configured folders, a regular build can log a warning and
 continue with valid folders. Use `run("check")` to require all of them.
 The development version also requires every explicit `Project.load(sources=...)`
 directory when building or parsing. Rendering in-memory sources and reading
-saved models do not require those directories.
+saved models do not require those directories. The CLI checks directories
+explicitly passed with `-s` even for `transform` and `generate`. Omit `-s`
+to use a snapshot offline. Neither command reparses C files.
 
 ## C parser
 

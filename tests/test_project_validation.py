@@ -92,3 +92,39 @@ def test_cli_source_typo_does_not_emit_incomplete_diagram(
     streams = capsys.readouterr()
     assert streams.out == ""
     assert "directory" in streams.err and "app.c" in streams.err
+
+
+@pytest.mark.parametrize("stage", ["transform", "generate"])
+def test_snapshot_cli_checks_only_explicit_directories(
+    tmp_path, monkeypatch, capsys, stage
+):
+    from c2puml.main import main
+
+    monkeypatch.chdir(tmp_path)
+    src = Path("src")
+    src.mkdir()
+    (src / "api.c").write_text("int saved(void) {return 1;}")
+    Path("project.yaml").write_text("source_folders: [src]\n")
+    args = ["-c", "project.yaml"]
+    assert main(args) == 0
+    (src / "api.c").write_text("int changed(void) {return 2;}")
+    assert main([stage, *args, "-s", "src"]) == 0
+    out = Path("output")
+    target = out / ("api.puml" if stage == "generate" else "model_transformed.json")
+    original = target.read_bytes()
+    target.write_bytes(original + b"  ")
+    before = {p: p.read_bytes() for p in out.iterdir()}
+    assert b"saved()" in before[out / "api.puml"]
+    capsys.readouterr()
+    for invalid in ("missing", "src/api.c"):
+        flags = [stage, *args, "-s", "src", "--source", invalid]
+        assert main(flags) == 1
+        assert "Omit --source" in capsys.readouterr().out
+        if stage == "generate":
+            assert main([*flags, "--stdout"]) == 1
+            streams = capsys.readouterr()
+            assert not streams.out and "Omit --source" in streams.err
+        assert {p: p.read_bytes() for p in out.iterdir()} == before
+    target.write_bytes(original)
+    src.rename("offline")
+    assert main([stage, *args]) == 0
