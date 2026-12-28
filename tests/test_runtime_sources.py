@@ -186,3 +186,10 @@ const char *raw = R"tag(first "
 second)tag";
 /* " */ int unfinished("""
     assert CParser().parse_source(source).globals[0].name == "before"
+
+
+def test_spliced_number_separator_during_annotation_recovery():
+    source = "#define API\nAPI int run(void);\nint n = 1\\\n'000;\n"
+    CParser().parse_source(source)
+    with pytest.raises(ValueError, match="line 5: unterminated string"):
+        CParser().parse_source(source + 'char *s = "unfinished;')

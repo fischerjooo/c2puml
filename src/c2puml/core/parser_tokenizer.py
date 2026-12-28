@@ -115,6 +115,15 @@ class SourceError(ValueError):
     """A source diagnostic with its own file and line context."""
 
 
+def _physical_line(source: str, offset: int) -> int:
+    """Map an offset in joined text back to the original source line."""
+    for splice in _SPLICE.finditer(source):
+        if splice.start() > offset:
+            break
+        offset += splice.end() - splice.start()
+    return source.count("\n", 0, offset) + 1
+
+
 # Match complete tokens first. C23 number separators are not character quotes.
 _LITERAL_CHECK = re.compile(
     r'\b(?:u8|[LuU])?R"(?P<delimiter>[^\s()\\]{0,16})\([\s\S]*?\)(?P=delimiter)"|'
@@ -124,10 +133,11 @@ _LITERAL_CHECK = re.compile(
 
 def check_literals(source: str, filename: str) -> None:
     """Locate unmatched quotes in selected code when the grammar recovers."""
-    for match in _LITERAL_CHECK.finditer(source):
+    joined = _SPLICE.sub("", source) if "\\" in source else source
+    for match in _LITERAL_CHECK.finditer(joined):
         if match.lastgroup == "opening":
             kind = "string" if match[0] == '"' else "character"
-            line = source.count("\n", 0, match.start()) + 1
+            line = _physical_line(source, match.start())
             raise SourceError(f"{filename}: line {line}: unterminated {kind} literal")
 
 
@@ -143,12 +153,7 @@ def check_block_comments(source: str, filename: str) -> None:
         if match.lastgroup == "COMMENT" and match.end() == len(joined):
             text = match[0]
             if text.startswith("/*") and not text[2:].endswith("*/"):
-                offset = match.start()
-                for splice in _SPLICE.finditer(source):
-                    if splice.start() > offset:
-                        break
-                    offset += splice.end() - splice.start()
-                line = source.count("\n", 0, offset) + 1
+                line = _physical_line(source, match.start())
                 raise SourceError(
                     f"{filename}: line {line}: unterminated block comment"
                 )

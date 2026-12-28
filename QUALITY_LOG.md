@@ -872,11 +872,11 @@ GCC rejected three sensor edits that the prior CLI published. On grammar
 errors, check selected C text for unmatched string or character quotes.
 The installed API and CLI report the opening line and preserve prior CLI
 models and diagram. Disabled branches still build. Candidate Chromium
-at 390×844 navigated to line 2 and recovered after both edits. 781 installed
+at 390×844 navigated to line 2 and recovered after both edits. 782 installed
 tests passed. All 137 baseline diagrams and 108 browser variants matched.
-Two sets of eight paired 200-file builds (median ms): 25.6→27.4 and
-28.7→27.2, peak RSS 19176 KiB both. With 2000 warnings: 51.2→47.2 and
-51.2→46.5. Identical hashes. This does not validate discarded directives
+Two sets of eight paired 200-file builds (median ms): 36.9→37.8 and
+42.4→44.2, peak RSS 19170–19176 KiB. With 2000 warnings: 62.8→62.6 and
+62.9→63.6. Identical hashes. This does not validate discarded directives
 or opaque function bodies. Repeat editing checks on the released wheel.
 
 ### Consolidated release draft
