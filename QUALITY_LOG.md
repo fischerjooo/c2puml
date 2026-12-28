@@ -385,6 +385,20 @@ output elsewhere. AUTOSAR architecture matched across three hash seeds.
 All 137 native and Chromium diagrams matched the prior candidate. Plain
 settings dictionaries carry no file history.
 
+## Standalone model writes · baseline bdae96f
+
+Parser.parse and Transformer.transform overwrote loaded settings through
+direct paths, symlinks and hard links in all six POSIX probes. All now
+preserve the inputs. Direct writes check file identity because they can
+truncate linked files. Parsing also protects source files. Omit the output
+for in-place transformation. An empty string now fails.
+
+645 installed tests passed. All 137 native diagrams and AUTOSAR CLI output
+at three hash seeds matched baseline. Six alternating warm pairs on EPYC
+9V45, one worker, 1,000 C files plus shared header, parse and transform
+in place, median 94.08 → 89.93 ms. Ranges overlapped, model bytes matched.
+Preflight assumes paths stay stable during the write.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -393,7 +407,8 @@ macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
 Invalid include patterns stop the build instead of dropping components.
-Reusing loaded settings protects configuration files from output writes.
+Project and standalone stages protect loaded configuration files from
+output writes. Omit the transform output instead of passing an empty string.
 Generation detects mismatched saved models after artifact restores.
 Reparse C for the new namespace and include-order information.
 

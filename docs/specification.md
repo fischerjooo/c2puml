@@ -353,6 +353,9 @@ assert any(f.name == "Api_Init" for f in raw.files["api.h"].functions)
   changing them. `render_project` returns an empty mapping for no matching
   roots. `generate(model_file, output_dir)` raises `ValueError` in that
   case and writes nothing.
+- `Parser.parse()` and `Transformer.transform()` reject outputs that alias
+  loaded configuration files. Parsing also protects the C files it reads.
+  Omit `output_file` to transform a saved model in place.
 - `model.save("review.json", indent=2)` and `ProjectModel.load("review.json")`
   round-trip the model. `model.to_bytes()` returns compact UTF-8 JSON.
   Lists keep their existing order, including in older saved models. Use

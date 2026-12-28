@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 from ..config import Config, load_config_from_path
 from ..literals import sub_unquoted
 from ..models import FileModel, IncludeRelation, ProjectModel
+from ..outputs import protect_inputs
 from ..references import TYPE_REFERENCE, TypeIndex, include_paths, is_bare_tag
 from .c_grammar import declarator_parts
 from .rendering import RenderOptions, macro_definition, relative_path, select_roots
@@ -408,12 +409,18 @@ class Transformer:
         output_file: str | Path | None = None,
     ) -> str | Path:
         logger.info("Step 2: Transforming model: %s", model_file)
-        if not isinstance(config_file, (Mapping, Config)):
-            config_file = load_config_from_path(config_file)
+        inputs: set[Path] = set()
+        if isinstance(config_file, Config):
+            inputs.update(config_file._inputs)
+        elif not isinstance(config_file, Mapping):
+            config_file = load_config_from_path(config_file, inputs=inputs)
+        output_path = model_file if output_file is None else output_file
+        if output_path == "":
+            raise ValueError("Expected a non-empty output path")
+        protect_inputs(Path(output_path), inputs)
         model = self.transform_model(
             ProjectModel.load(model_file, as_raw=True), config_file
         )
-        output_path = output_file or model_file
         model.save(output_path)
         logger.info("Step 2 complete! Transformed model saved to: %s", output_path)
         return output_path
