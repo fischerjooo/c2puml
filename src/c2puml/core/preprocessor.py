@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
-from .parser_tokenizer import Token, TokenType, source_regions
+from .parser_tokenizer import Token, TokenType, has_directive_marker, source_regions
 
 
 class ConditionalError(ValueError):
@@ -411,7 +411,7 @@ class PreprocessorManager:
     ) -> tuple[str, set[str], list[str]]:
         """Select active text, includes and macros before parsing any declarations."""
         source = source.replace("\r\n", "\n").replace("\r", "\n")
-        if "#" not in source:
+        if not has_directive_marker(source):
             return source, set(), []
         regions = source_regions(source)
         includes: set[str] = set()

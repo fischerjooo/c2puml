@@ -88,13 +88,21 @@ _PROTECTED = (
     rf"|(?P<STRING>(?:u8|[LuU])?{STRING}?)"
     rf"|(?P<CHAR_LITERAL>(?:u8|[LuU])?{CHARACTER}?)"
 )
+# C permits %: in place of #, even across physical line splices.
+_HASH = rf"(?:#|%(?:{SPLICE})*:)"
+
+
+def has_directive_marker(source: str) -> bool:
+    return "#" in source or "%:" in source or "%\\" in source
+
+
 # Consume complete runs of ordinary lines in bounded chunks. A slash, quote,
-# splice or hash always returns control to the lexical scanner.
+# splice, percent or hash always returns control to the lexical scanner.
 _MARKERS = re.compile(
-    r"""(?=[/"'\\#\n])(?:"""
+    r"""(?=[/"'\\#%\n])(?:"""
     + _PROTECTED
-    + rf"|(?P<SPLICE>{SPLICE})|(?P<HASH>#)"
-    + r"""|(?P<EOL>\n(?:[^/"'\\#\n]{0,256}\n){0,128}))"""
+    + rf"|(?P<SPLICE>{SPLICE})|(?P<HASH>{_HASH})"
+    + r"""|(?P<EOL>\n(?:[^/"'\\#%\n]{0,256}\n){0,128}))"""
 )
 _SPLICE = re.compile(SPLICE)
 _COMMAND = re.compile(r"#(?:\s|/\n*\*(?:[^*]|\*(?!\n*/))*\*\n*/)*([a-zA-Z_](?:\n*\w)*)")
@@ -104,6 +112,8 @@ _KINDS = {"define": TokenType.DEFINE, "include": TokenType.INCLUDE}
 def _directive_token(text: str, line: int, column: int) -> Token:
     # Preserve line breaks in displayed macros. Evaluation removes splices.
     value = _SPLICE.sub("\n", text) if "\\" in text else text
+    if value.startswith("%"):
+        value = "#" + value[value.index(":") + 1 :]
     command = _COMMAND.match(value)
     kind = TokenType.PREPROCESSOR
     if command:
@@ -120,7 +130,7 @@ def source_regions(source: str) -> list[Token]:
     pos = start = 0
     line = first = 1
     leading = True
-    last_hash = source.rfind("#")
+    last_hash = max(source.rfind("#"), source.rfind("%:"), source.rfind("%\\"))
     directive = None
     for match in _MARKERS.finditer(source):
         if leading and source[pos : match.start()].strip():
@@ -174,7 +184,7 @@ def _mask_bodies(source: str) -> str:
         left, right = body.start_byte + 1, body.end_byte - 1
         content = data[left:right].decode()
         # A local #define can still affect declarations after this function.
-        if "#" in content and any(
+        if has_directive_marker(content) and any(
             t.type is not TokenType.CODE for t in source_regions(content)
         ):
             continue
@@ -231,7 +241,7 @@ class CTokenizer:
     _scanner = re.compile(
         _PROTECTED + r"|(?P<WHITESPACE>[ \t\f\v]+|\\\n)"
         r"|(?P<NEWLINE>\n)"
-        r"|(?P<PREPROCESSOR>\#[ \t]*[a-zA-Z_]\w*(?:[^\n]*\\[ \t]*\n)*[^\n]*)"
+        rf"|(?P<PREPROCESSOR>{_HASH}[ \t]*[a-zA-Z_]\w*(?:[^\n]*\\[ \t]*\n)*[^\n]*)"
         r"|(?P<IDENTIFIER>[a-zA-Z_]\w*)"
         r"|(?P<NUMBER>0[xX][\da-fA-F]+[uUlL]*|0[bB][01]+[uUlL]*|"
         r"(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[uUlLfF]*)"

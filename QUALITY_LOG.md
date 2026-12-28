@@ -21,3 +21,24 @@ encoding cases and documented the fallback order.
 
 Keep beta status. Next investigate silent loss of declarations under C
 digraph directives (`%:if`, `%:else`, `%:endif`) against a C preprocessor.
+
+## Directive digraphs · baseline 44cd2c1
+
+The CLI and Python API silently omitted both declarations for `%:if FEATURE`
+with FEATURE=0. GCC cpp and the equivalent `#if` selected the fallback.
+Recognize the marker in the existing scanner, including splices, and normalize
+only directive prefixes. Added five tests and a configuration guide note.
+
+- 561 tests passed. Clean wheel, dependency and metadata checks passed.
+  For TRACE=0 and 1, three repeated CLI runs per spelling (hash, digraph,
+  spliced digraph) matched Python output and selected the cpp declaration.
+  An active digraph error returned 1 with the correct file and line.
+- Same hardware and benchmark arguments as above. Same interpreter and
+  dependencies, PYTHONHASHSEED=0, alternate source trees and reverse order
+  each pair. Two batches of ten pairs after two warm-up pairs each.
+  Median process wall ms 358 → 375 and 321 → 317. Median parse ms
+  24.39 → 24.93 and 22.47 → 22.56. Median peak RSS 17126–17128 KiB.
+  Shared host variability precludes a speed claim.
+
+Scope is directive markers only. Keep beta status. Next investigate Studio
+YAML diagnostics that report column 9 but position the caret at column 1.

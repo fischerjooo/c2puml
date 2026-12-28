@@ -300,3 +300,33 @@ def test_prepare_uses_fresh_macro_tables_for_each_file():
         text, _, _ = manager.prepare("#ifdef FEATURE\nint ok;\n#endif", profile)
         assert text.strip() == "int ok;"
     assert defines == {"FEATURE": 1}
+
+
+@pytest.mark.parametrize("defines", [None, {}, {"FEATURE": 1}])
+def test_digraph_directives_match_hash_without_rewriting_source(defines):
+    prefix = 'const char *s = "%:if";\n// %:error\nint n;\n'
+    source = """\
+/* leading */ {marker} if FEATURE
+{marker}define LABEL "%:value"
+{marker}include "active.h"
+int enabled(void);
+{marker}else
+int disabled(void);
+{marker}endif"""
+    manager = PreprocessorManager()
+    expected = manager.prepare(prefix + source.format(marker="#"), defines)
+    assert manager.prepare(prefix + source.format(marker="%:"), defines) == expected
+    assert expected[0].startswith(prefix)
+
+
+def test_spliced_digraph_and_mixed_directives():
+    source = "%\\\n:if 1\nint ready(void);\n#endif\n%:error stop"
+    with pytest.raises(ConditionalError, match="line 5: #error.*stop"):
+        PreprocessorManager().prepare(source, {})
+
+
+def test_digraph_define_tokens():
+    for compact in (False, True):
+        tokens = CTokenizer().tokenize("%:define X 1", compact=compact)
+        assert tokens[0].type is TokenType.DEFINE
+        assert tokens[0].value == "#define X 1"
