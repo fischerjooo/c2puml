@@ -552,6 +552,21 @@ matched native output in Chromium on 137 baseline diagrams, two GCC-checked
 DMA builds, four overlapping-root and three register variants. Unconfigured
 qualifiers still warn. This local wheel has the development version label.
 
+## Saved project names · baseline db0b121
+
+Offline generate after Alpha → Beta previously kept Alpha in the filename,
+start directive and title. Explicit names now match a fresh build on raw
+and transformed snapshots. Omitted names retain saved metadata. Generate
+leaves both JSON inputs intact. Transform persists the override and keeps
+the raw input. Unsafe template output paths still fail before writes.
+Ten alternating offline CLI pairs on a two-file project measured medians
+106.40 → 108.53 ms (ranges 99–119 and 95–133 ms).
+
+678 installed tests passed. Candidate wheel SHA-256
+`b47b70bab502079557930f482561462469e4d0782777b78cd9deb50ee2affc7c`
+matched native diagrams in Chromium for 137 baseline diagrams and 11
+variants including both names. Studio runs full builds only.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -568,6 +583,7 @@ output writes. Omit the transform output instead of passing an empty string.
 Check and build reject read-only outputs that need replacement.
 Interrupted batch updates attempt rollback and retain backups if recovery fails.
 Model saves stage before replacement and require a writable directory.
+Explicit project names update saved-model views without reparsing.
 Generation detects mismatched saved models after artifact restores.
 Saved CLI stages reject build flags or rule files they cannot apply.
 Reparse C for the new namespace and include-order information.
@@ -577,6 +593,7 @@ Reparse C for the new namespace and include-order information.
       source distribution, CLI/API, golden examples and compatibility.
 - [ ] Repeat native and Studio parity on the exact versioned wheel, including
       qualifier aliases, conditional builds, overlapping roots, header
-      discovery, released configurations and legacy saved models.
+      discovery, released configurations and offline model name overrides.
+      Verify legacy saved models with omitted project names.
 - [ ] Use workflow 10, verify tag and checksums, then workflow 11 on those
       same assets. Verify PyPI hashes, fresh install and deployed Studio wheel.

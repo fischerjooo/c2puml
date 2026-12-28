@@ -360,6 +360,7 @@ class Config(_Options):
         # File provenance belongs to this instance, outside serializable settings.
         self._inputs: frozenset[Path] = frozenset()
         self._stages = stages
+        self._implicit_name = None if "project_name" in options else self.project_name
         # A saved model can carry an include graph without the original settings.
         # An explicitly supplied default (e.g. depth 1) still overrides that graph.
         self._include_overrides = not {
@@ -492,6 +493,11 @@ class Config(_Options):
         else:
             content = json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n"
         path.write_text(content, encoding="utf-8")
+
+    @property
+    def _name_override(self) -> str | None:
+        """Only an explicit or subsequently edited name supersedes saved metadata."""
+        return self.project_name if self.project_name != self._implicit_name else None
 
     def has_include_overrides(self) -> bool:
         """Whether to recompute the saved include graph for the requested view."""
