@@ -126,7 +126,7 @@ def _arguments(argv):
         dest="transformations",
         metavar="FILE",
         type=_nonempty,
-        help="Apply a YAML or JSON file of transformation stages after configured rules",
+        help="Apply additional YAML or JSON rules during transformation",
     )
     add("-v", "--verbose", action="store_true", help="Show detailed logs")
     mode = parser.add_mutually_exclusive_group()
@@ -166,21 +166,34 @@ def _arguments(argv):
     ):
         parser.error("--json and --up-to-date require check without other report modes")
     if not (args.print_config or args.list_profiles):
-        if args.define and args.command in ("transform", "generate"):
+        if args.command in ("transform", "generate") and (
+            args.define or args.jobs is not None
+        ):
+            option = "-D/--define" if args.define else "-j/--jobs"
             parser.error(
-                f"{args.command} reads a saved model. Use -D/--define with parse "
-                "or a full build to select active declarations."
+                f"{args.command} reads a saved model. Use {option} with parse "
+                "or a full build."
             )
-        if args.transformations and args.command == "generate":
+        if args.transformations and args.command in ("parse", "generate"):
             parser.error(
-                "generate reads a saved model. Use --transform with the transform "
-                "command or run a full build to apply new rules."
+                f"{args.command} does not apply rules. Use --transform/--transformations "
+                "with the transform command or a full build."
+            )
+        if args.command in ("parse", "transform") and (args.template or args.var):
+            option = "--template" if args.template else "--var"
+            parser.error(
+                f"{args.command} does not render diagrams. Use {option} with "
+                "generate or a full build."
             )
     if args.root and (args.stdin is not None or args.command == "parse"):
         parser.error(
             "--root selects diagram files and cannot be used with --stdin or parse"
         )
     if args.stdin is not None:
+        if args.jobs is not None:
+            parser.error(
+                "--stdin reads one file. Use -j/--jobs with a source directory."
+            )
         if (
             args.command
             or args.diagrams_only

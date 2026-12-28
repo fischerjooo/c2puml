@@ -365,9 +365,20 @@ def test_saved_model_legacy_and_bad_metadata(tmp_path, caplog):
         (["generate", "-DTRACE", "--stdout"], "parse"),
         (["transform", "--define", "TRACE=1"], "parse"),
         (["generate", "--transform", "rules.yaml"], "transform command"),
+        (["generate", "--transformations", "missing.yaml"], "transform command"),
+        (["parse", "--transform", "rules.yaml"], "transform command"),
+        (["parse", "--transformations", "invalid.yaml"], "transform command"),
+        (["parse", "--template", "layout.j2"], "generate"),
+        (["parse", "--var", "label=api"], "generate"),
+        (["transform", "--template", "layout.j2"], "generate"),
+        (["transform", "--var", "label=api"], "generate"),
+        (["transform", "-j", "2"], "parse"),
+        (["generate", "--jobs", "auto"], "parse"),
+        (["--stdin", "app.c", "-j1"], "source directory"),
     ],
 )
-def test_snapshot_commands_reject_ignored_overrides(folder, capsys, options, hint):
+def test_commands_reject_ignored_overrides(folder, capsys, options, hint):
+    Path("invalid.yaml").write_text("transformations: [")
     Path("rules.yaml").write_text(
         "transformations: {rename: {functions: {'^run$': start}}}\n"
     )
@@ -379,7 +390,7 @@ def test_snapshot_commands_reject_ignored_overrides(folder, capsys, options, hin
     assert exc.value.code == 2
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert "saved model" in captured.err and hint in captured.err
+    assert options[0] in captured.err and hint in captured.err
     assert {p: p.read_bytes() for p in Path("out").rglob("*") if p.is_file()} == saved
 
 
@@ -390,7 +401,10 @@ def test_snapshot_overrides_apply_in_their_own_stages(folder, capsys):
     args = [str(folder)]
     assert main([*args, "generate", "--print-config", "-DTRACE"]) == 0
     assert json.loads(capsys.readouterr().out)["defines"]["TRACE"] == 1
-    assert main([*args, "parse", "-DTRACE"]) == 0
+    rules = ["--transformations", "rules.yaml"]
+    assert main([*args, "parse", "--print-config", *rules]) == 0
+    assert "report" in capsys.readouterr().out
+    assert main([*args, "parse", "-DTRACE", "-j1"]) == 0
     assert main([*args, "transform", "--transform", "rules.yaml"]) == 0
     capsys.readouterr()
     assert main([*args, "generate", "--stdout"]) == 0

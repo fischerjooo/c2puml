@@ -251,9 +251,19 @@ run that can see the change.
   `project_name` without rewriting either model. Omit it to keep the saved
   name. Run `transform` to persist the name in the transformed model.
 - **Sources, file filters or build flags** — run the full pipeline. A saved
-  model cannot recover excluded declarations. The development CLI rejects
-  `-D` on `transform` and `generate`, and `--transform` on `generate`.
-  In Python, use `Project.run()` to apply changed build flags.
+  model cannot recover excluded declarations. In Python, use `Project.run()`
+  to apply changed build flags.
+
+For separate stages, use the `local.yaml` created above and the
+[rules file](#ordered-transformations) below. Pass each override to the stage that applies it.
+The development CLI rejects misplaced stage options. A single configuration
+file can still supply settings for all stages.
+
+```sh
+c2puml parse -c local.yaml -DTRACE -j 2
+c2puml transform -c local.yaml --transform rules.yaml
+c2puml generate -c local.yaml --template layout.j2 --var team=Firmware
+```
 
 Use `--stdout` on a full run or `generate` for a single diagram. Use
 `--diagrams-only` on a full run to leave any existing models untouched.
