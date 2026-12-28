@@ -839,7 +839,22 @@ on 100 device pairs (median ms, peak RSS KiB): ordinary 24.0→25.4,
 This catches incomplete comments, not arbitrary C syntax errors. Recheck
 the released Studio wheel after publication.
 
+### 49 · Escapes across physical lines
+
+The previous wheel lost ok() in 12 GCC C11 cases (escaped quotes and
+comment markers, LF/CRLF, legacy and explicit builds). Shared literal
+matching now handles a splice inside an escape. The grammar receives
+the logical literal with line padding for later diagnostics. Ordinary
+continuations retain their spelling. All 12 passed via installed API,
+CLI and candidate Chromium. 748 installed tests passed, 137 baseline
+diagrams and 48 prior browser variants matched. Two sets of eight paired
+200-file builds, median ms: 40.2→39.4 and 40.5→41.2, peak RSS 19176 KiB
+both. With 2000 warnings: 97.6→84.8 and 68.3→69.6. Identical hashes,
+no consistent speed change. Recheck the release wheel in Studio.
+
 ### Consolidated release draft
+
+Escapes split across C source lines no longer hide later functions.
 
 Unterminated C block comments now stop generation at the opening line
 before saved models or diagrams are replaced.

@@ -74,6 +74,8 @@ _COMMENT = _BLOCK_COMMENT + b"|" + _LINE_COMMENT
 _TRIVIA = rb"\s*(?:(?:" + _COMMENT + rb")\s*)*"
 _OPAQUE = _COMMENT + f"|{STRING}?|{CHARACTER}?".encode("ascii")
 _JOIN = re.compile(SPLICE.encode("ascii"))
+# Only even runs leave an escape pending after the final slash is removed.
+_SPLIT_ESCAPE = re.compile(rb"(?<!\\)(?:\\\\)*\\" + _JOIN.pattern)
 _SPLICES = re.compile(
     rf"{STRING}?|{CHARACTER}?|(?P<comment>{COMMENT})|(?P<splice>{SPLICE})".encode(
         "ascii"
@@ -138,6 +140,10 @@ def _splice(match: re.Match[bytes]) -> bytes:
         # Removing just the splice can leave another backslash at end of line,
         # causing the grammar to consume the following line a second time.
         return b"\n" * text.count(b"\n")
+    if match.lastgroup is None and b"\\\\" in text and _SPLIT_ESCAPE.search(text):
+        # Tree-sitter pairs backslashes before joining lines. Give it the
+        # logical literal and keep later diagnostics on their physical lines.
+        return _JOIN.sub(b"", text) + b"\n" * text.count(b"\n")
     return text
 
 
