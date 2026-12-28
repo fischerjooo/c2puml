@@ -160,3 +160,48 @@ def test_custom_parser_can_keep_non_picklable_state(
     _headers(tmp_path, 64, 4096)
     assert len(CustomParser().parse_project(str(tmp_path)).files) == 64
     assert pools == []
+
+
+def test_parallel_include_warnings_reach_the_caller_in_order(
+    tmp_path, monkeypatch, caplog
+):
+    from c2puml.core import workers
+
+    monkeypatch.setattr(workers, "_cpu_count", lambda: 2)
+    for name in ("z.c", "a.c"):
+        (tmp_path / name).write_text(
+            "#include UNKNOWN\n#if 0\n#include NO\n#endif\n#include NEXT\n"
+        )
+    results = []
+    for jobs in (1, 2):
+        caplog.clear()
+        results.append(
+            Project.load(sources=tmp_path, defines={}, jobs=jobs).run().diagrams
+        )
+        assert [
+            record.c2puml_location
+            for record in caplog.records
+            if hasattr(record, "c2puml_location")
+        ] == [
+            (str(tmp_path / name), line) for name in ("a.c", "z.c") for line in (1, 5)
+        ]
+    assert results[0] == results[1]
+
+
+def test_pool_retry_discards_unreturned_warnings(tmp_path, pools, monkeypatch, caplog):
+    class FailedPool(concurrent.futures.ProcessPoolExecutor):
+        def map(self, fn, paths, **kwargs):
+            yield fn(paths[0])
+            fn(paths[1])
+            raise BrokenProcessPool("lost process")
+
+    monkeypatch.setattr(concurrent.futures, "ProcessPoolExecutor", FailedPool)
+    for name in ("a.c", "b.c"):
+        (tmp_path / name).write_text("#include UNKNOWN\n" * 55)
+    Project.load(sources=tmp_path, defines={}, jobs=2).run()
+    assert pools == [2]
+    assert caplog.text.count("Skipped '") == 100
+    assert caplog.text.count("suppressed") == 2
+    caplog.clear()
+    CParser().parse_source("#include NEXT", defines={})
+    assert "main.c:1: Skipped" in caplog.text

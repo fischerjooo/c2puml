@@ -775,6 +775,29 @@ pairs on EPYC 9V45 CPU 5, median 17.10 → 16.30 ms and median peak RSS
 20,056 → 20,058 KiB. Unchanged hash, no speed claim. Next check warning
 delivery across parallel worker start methods.
 
+## Worker diagnostics · baseline 2b1407c
+
+Skipped includes travel with each file result. The caller logs in discovery
+order without changing handlers. Per file, 50 details then one suppression
+notice. Failed chunks can lose pending notices. 723 installed tests passed.
+Two workers, fork and spawn: parent received 2,000 ordered warnings versus
+zero before. Sandbox denied forkserver startup, serial recovery delivered
+all 2,000. CLI JSON, diagram stdout and warning streams matched jobs=1.
+Chromium matched 137 baselines and 48 variants plus warning recovery.
+
+Project.run on 100 device pairs as above, 0 or 20 skipped includes per C
+file. EPYC 9V45 CPUs 4–6, two eight-pair series with reversed starts.
+Same diagram hash 5c801805…1507e3. Median ms before → after, both series:
+
+| Workload | Serial | Two fork workers |
+| --- | --- | --- |
+| Ordinary | 33.8 → 37.0, 36.3 → 38.1 | 51.3 → 53.5, 40.5 → 39.6 |
+| Warnings | 59.7 → 63.2, 49.3 → 49.2 | 66.7 → 61.1, 52.9 → 50.6 |
+
+Median peak parent RSS rose by up to 382 KiB and largest child by up to
+82 KiB. Timing varied, no speed claim. Next verify real forkserver delivery
+in an environment that supports it.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -784,7 +807,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
-Explicit builds warn about skipped include expressions.
+Explicit builds report skipped includes to the caller even with workers.
 Two-step stringification can select a configured include path. Rebuild
 saved models from source on downgrade.
 Numeric build flags no longer force unnecessary declaration scans.
