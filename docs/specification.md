@@ -127,7 +127,9 @@ assert "- static void helper()" in result.single()
 ```
 
 - `result.model` holds the transformed declarations. File keys are unique
-  basenames. File filters apply before duplicate detection.
+  basenames. File filters apply before duplicate detection. In the development
+  version, edits to `project.config.file_filters` take effect on the next
+  parse. Reparse to restore files excluded from a saved model.
 - `result.diagrams` maps relative output names to PlantUML strings. Use
   `result.single()` when you expect exactly one diagram. It raises
   `ValueError` for zero or multiple diagrams.

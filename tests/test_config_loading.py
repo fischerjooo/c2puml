@@ -339,3 +339,37 @@ def test_quoted_globs_keep_the_installed_yaml_parser(tmp_path):
     path = tmp_path / "project.yaml"
     path.write_text("project_name:\t'A & B'\nrender:\n  roots: ['*.h']")
     assert load_config_from_path(path)["project_name"] == "A & B"
+
+
+def test_reused_project_sees_filter_edits_and_recovers_from_invalid_regex(tmp_path):
+    sources = {
+        "app.c": '#include "api.h"\nvoid run(void) {}',
+        "api.h": "void run(void);",
+        "internal.c": "void internal(void) {}",
+    }
+    for name, text in sources.items():
+        (tmp_path / name).write_text(text)
+    project = Project.load(sources=tmp_path, output=tmp_path / "out")
+    original = project.run().diagrams
+    assert set(original) == {"app.puml", "internal.puml"}
+    config = project.config
+    config.file_filters = {"exclude": ["^internal"]}
+    expected = {"app.puml": original["app.puml"]}
+    assert project.run().diagrams == expected
+    assert project.render_sources(sources).diagrams == expected
+
+    exclude = config.file_filters["exclude"]
+    exclude.append("*.h")
+    assert "HEADER_API" not in project.render_sources(sources).single()
+    exclude.pop()
+    assert project.run().diagrams == expected
+    config.file_filters["include"] = ["*.h"]
+    exclude.append("[")
+    with pytest.raises(ConfigError, match="file_filters.exclude"):
+        project.run(write=True)
+    assert not (tmp_path / "out").exists()
+    exclude.pop()
+    del config.file_filters["include"]
+    assert project.run().diagrams == expected
+    config.file_filters.clear()
+    assert project.render_sources(sources).diagrams == original

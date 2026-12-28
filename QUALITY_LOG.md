@@ -567,6 +567,21 @@ Ten alternating offline CLI pairs on a two-file project measured medians
 matched native diagrams in Chromium for 137 baseline diagrams and 11
 variants including both names. Studio runs full builds only.
 
+## Reused file filters · baseline b88640d
+
+A reused Project kept rendering internal.c after exclusion. The matcher
+now refreshes both compiled lists on edits and rejects invalid patterns
+before writing. Disk and memory matched fresh runs through four changes.
+679 installed tests passed. CLI bytes matched across three hash seeds.
+Candidate Chromium matched native output on all 137 baseline diagrams
+and 15 further variants. The deliberately excluded header warned as expected.
+
+EPYC 9V45, one worker, 601 GCC-checked files, 300 explicit roots, identical
+hashes. Six alternating pairs measured medians 117.22 → 127.95 ms, a
+20-pair repeat 111.38 → 107.45 ms (median peak RSS 22,062 → 22,076 KiB).
+No consistent speed change. Next issue: parse accepts --transform but
+does not persist its rules for the later transform command.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -576,6 +591,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Reused projects honor edits to file filters on the next parse.
 Explicit paths respect filters and recursion in overlapping source folders.
 Invalid include patterns stop the build instead of dropping components.
 Project and standalone stages protect loaded configuration files from
