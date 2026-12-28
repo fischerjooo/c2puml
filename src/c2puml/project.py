@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -12,7 +11,7 @@ from pathlib import Path
 from .config import Config, ConfigError, Jobs, load_config_from_path
 from .core import Generator, Parser, Transformer
 from .core.transformer import resolve_includes
-from .models import ProjectModel
+from .models import ProjectModel, _raw_digest
 from .outputs import safe_relative_path, validate_destinations, write_outputs
 
 STAGES = ("parse", "transform", "generate")
@@ -23,15 +22,6 @@ def _override_path(value: str | Path, key: str) -> Path:
     if not isinstance(value, (str, Path)) or not str(value).strip():
         raise ConfigError(f"{key} must be a non-empty path")
     return Path.cwd() / value
-
-
-def _raw_digest(source: Path) -> str:
-    """Verify the pair without keeping another full model in memory."""
-    digest = hashlib.sha256()
-    with source.open("rb") as stream:
-        while block := stream.read(128 * 1024):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _latest_model(output: Path, raw: str, transformed: str) -> ProjectModel:
@@ -282,7 +272,7 @@ class Project:
             self._transform(model, check=stage == "check")
             if save_models:
                 if raw in files:
-                    model.raw_sha256 = hashlib.sha256(files[raw]).hexdigest()
+                    model.raw_sha256 = _raw_digest(files[raw])
                 files[transformed] = model.to_bytes()
                 model.raw_sha256 = None
 

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 from pathlib import Path
 
 import pytest
@@ -164,3 +165,43 @@ def test_invalid_scalars_are_reported_consistently(tmp_path, capsys, name, text)
         "schema_version": 1,
         "error": str(exc.value),
     }
+
+
+@pytest.mark.parametrize("edit", ["header", "config"])
+def test_check_uses_live_inputs_even_with_matching_snapshots(project, capsys, edit):
+    header = Path("src/api.h")
+    config = Path("project.yaml")
+    config.write_text(
+        "source_folders: [src]\noutput_dir: views\nrender: {header: 'title Old'}\n"
+    )
+    args = ["-c", str(config)]
+    assert main(args) == 0
+    capsys.readouterr()
+    output = Path("views")
+    saved = {path.name: path.read_bytes() for path in output.iterdir()}
+    path, old, new = (
+        (header, "status", "update") if edit == "header" else (config, "Old", "New")
+    )
+    stamp = path.stat().st_mtime_ns
+    path.write_text(path.read_text().replace(old, new))
+    os.utime(path, ns=(stamp, stamp))
+
+    assert main(["check", *args, "--up-to-date", "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["outdated"] == {"main.puml": "changed"}
+    loaded = Project.load(config)
+    assert new in loaded.run("check").single()
+    if edit == "header":
+        assert old in loaded.run("generate").single()
+    assert {path.name: path.read_bytes() for path in output.iterdir()} == saved
+
+
+def test_diagram_only_operations_skip_snapshot_serialization(project, monkeypatch):
+    from c2puml import ProjectModel
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("diagram-only operation serialized a model")
+
+    monkeypatch.setattr(ProjectModel, "to_bytes", unexpected)
+    assert main([*project, "--diagrams-only"]) == 0
+    assert main(["check", *project, "--up-to-date"]) == 0
+    assert not list(Path("views").glob("*.json"))
