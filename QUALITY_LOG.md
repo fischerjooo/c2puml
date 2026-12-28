@@ -758,6 +758,23 @@ read-only rename Project.run median 24.83 → 23.87 ms, median peak RSS
 20,040 → 20,054 KiB, unchanged hash. No speed claim. Next assess diagnostics
 for active includes outside the supported subset.
 
+## Skipped includes · baseline 9fd56e3
+
+GCC -MM resolved a function macro returning "board.h". The installed CLI
+silently omitted it. Explicit builds now log skipped active operands with
+source and line during existing include collection. No extra scan. Unresolved
+literal headers keep their previous behavior. Overview mode cannot reliably
+select nested branches. Studio uses the location when the package supplies it.
+
+721 installed tests passed. API logs, CLI JSON and diagram stdout verified.
+Chromium placed separate unsupported and missing warnings on lines 6 and 7
+of src/é.c and cleared them after correction. 137 baseline diagrams and 48
+variants matched, including eight littlefs cases. Released wheel retained
+the four ordinary littlefs variants. Ten alternating littlefs read-only rename
+pairs on EPYC 9V45 CPU 5, median 17.10 → 16.30 ms and median peak RSS
+20,056 → 20,058 KiB. Unchanged hash, no speed claim. Next check warning
+delivery across parallel worker start methods.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -767,6 +784,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Explicit builds warn about skipped include expressions.
 Two-step stringification can select a configured include path. Rebuild
 saved models from source on downgrade.
 Numeric build flags no longer force unnecessary declaration scans.

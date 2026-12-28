@@ -175,7 +175,10 @@ class CParser:
         order: list[str] = []
         try:
             active, includes, macros = self.preprocessor.prepare(
-                source.removeprefix("\ufeff"), defines, include_order=order
+                source.removeprefix("\ufeff"),
+                defines,
+                include_order=order,
+                filename=filename,
             )
         except ConditionalError as exc:
             raise ConditionalError(f"{filename}: {exc}") from exc

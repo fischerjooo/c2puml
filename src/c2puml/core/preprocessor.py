@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import operator
 import re
 from dataclasses import dataclass
@@ -572,6 +573,7 @@ class PreprocessorManager:
         defines: dict[str, str | int | bool] | None = None,
         *,
         include_order: list[str] | None = None,
+        filename: str = "<source>",
     ) -> tuple[str, set[str], list[str]]:
         """Select active text, includes and macros before parsing any declarations."""
         source = source.replace("\r\n", "\n").replace("\r", "\n")
@@ -597,6 +599,16 @@ class PreprocessorManager:
                     if include_order is not None and path not in includes:
                         include_order.append(path)
                     includes.add(path)
+                elif defines is not None:
+                    # Only explicit builds select active nested branches.
+                    logging.getLogger(__name__).warning(
+                        "%s:%d: Skipped %r (cannot determine header name). "
+                        "Check defines or use a literal include path.",
+                        filename,
+                        region.line,
+                        region.value[:160],
+                        extra={"c2puml_location": (filename, region.line)},
+                    )
             elif region.type is TokenType.DEFINE:
                 macros[region.value.strip()] = None
         parts.append("\n" * (source.count("\n") + 1 - line))

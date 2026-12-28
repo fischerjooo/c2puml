@@ -109,7 +109,9 @@ class Diagnostics(logging.Handler):
 
     def emit(self, record):
         if len(self.items) < MAX_WARNINGS:
-            self.add(record.getMessage())
+            path, line = getattr(record, "c2puml_location", ("", 1))
+            message = record.getMessage().removeprefix(f"{path}:{line}: ")
+            self.add(message, path.removeprefix("/project/"), line)
 
     def add(self, message, path="", line=1, severity="warning", column=None):
         item = dict(message=message, path=path, line=line, severity=severity)
