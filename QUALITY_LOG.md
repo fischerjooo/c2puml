@@ -929,28 +929,15 @@ and five littlefs cases passed. Two sets of eight paired no-malloc builds,
 median ms 24.9→27.6 and 28.3→21.9, peak RSS 20804–20812 KiB. Same bytes.
 Temporary fixture only. Repeat these checks on the versioned wheel.
 
-### Consolidated release draft
+### 2026.4.0 candidate release notes
 
-- **Regenerate saved models from C** after upgrading or downgrading.
-  Rebuild after source or flag changes. Snapshot generation checks paired
-  model integrity and honors project name overrides, but cannot detect
-  source changes. Omit `-s` for offline replay.
-- **Check selectors and stage options.** Explicit source directories must
-  exist. Use `--root '*.h'` for header-only projects. Check filters, roots,
-  template and model destinations with `c2puml check`. Apply defines and
-  jobs during parsing, rules during transformation and layouts during
-  generation, or run a full build.
-- **Review changed diagrams.** C type identity, callback and array links,
-  linkage and global declarations now reflect more of the selected source.
-  Explicit builds handle more local declaration macros and include forms.
-  Macros remain file-local. Supply shared defines or preprocess externally.
-- **Expect earlier diagnostics** for duplicate YAML keys, invalid patterns,
-  unfinished comments and literals, and unsafe output paths. Inspect warnings
-  for skipped includes even with parallel parsing. Piped input uses file
-  decoding rules and redirected diagrams use UTF-8.
-- **Use writable output directories** for staged replacement. Omit the
-  transform destination for in-place updates. Batch recovery attempts
-  rollback and retains backups if recovery fails.
+c2puml 2026.4.0 improves C type links, function visibility and include selection. Explicit builds recognize more local declaration macros and include forms. Shared macro definitions still need to be supplied per build.
+
+- Rebuild saved models from C after upgrading. Keep separate output directories for different build profiles. Use `check --up-to-date` to compare diagrams with current sources.
+- Pass existing directories to `-s` and select headers with `--root '*.h'`. Use a full build after changing defines. Omit `-s` for offline snapshot replay.
+- Check diagnostics for invalid filters, duplicate YAML keys, unfinished literals and skipped includes. Output replacement requires writable directories and protects input files.
+
+### Publication checklist
 
 - [ ] Confirm latest GitHub and PyPI pairs, pending uploads and 24-hour gate.
 - [ ] Align package versions, guides and pins. Review exact main CI, wheel,

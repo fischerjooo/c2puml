@@ -10,7 +10,7 @@ transformation files control what the diagram shows without editing your C code.
 [![Python versions](https://img.shields.io/pypi/pyversions/c2puml)](https://pypi.org/project/c2puml/)
 
 **[Open c2puml Studio 1.1.2](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2)** ·
-[PyPI 2026.3.0](https://pypi.org/project/c2puml/2026.3.0/) ·
+[PyPI](https://pypi.org/project/c2puml/) ·
 [Documentation](https://fischerjooo.github.io/c2puml/) ·
 [CLI and configuration](https://fischerjooo.github.io/c2puml/configuration.html) ·
 [Python API](https://fischerjooo.github.io/c2puml/specification.html) ·
@@ -34,8 +34,7 @@ python -m pip install --upgrade c2puml
 echo 'int Api_Init(void);' | c2puml --stdin api.h
 ```
 
-Use UTF-8 for piped input with 2026.3.0. The development version also
-accepts UTF-16 and UTF-32 with a byte order mark and falls back to
+Use UTF-8 for piped input. c2puml 2026.4.0 also accepts UTF-16 and UTF-32 with a byte order mark and falls back to
 Windows-1252 or Latin-1, just like file input.
 
 For a project with headers in `include/` and implementations in `src/`,

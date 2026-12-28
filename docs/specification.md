@@ -287,7 +287,7 @@ without applying rename rules again. With no override, saved relationships
 carry over. Rebuild fully after changing sources, file filters or definitions.
 Keep separate output directories for different builds.
 
-In the development version, a transformed snapshot records `raw_sha256`
+A transformed snapshot records `raw_sha256`
 for the exact raw JSON bytes, including formatting. When both files exist
 and the transformed one is at least as new, `generate` rejects a mismatched
 pair. A strictly newer raw file still selects the parse-only view. A single
@@ -391,7 +391,7 @@ When a model fails validation, regenerate it with the original build flags.
 
 With multiple configured folders, a regular build can log a warning and
 continue with valid folders. Use `run("check")` to require all of them.
-The development version also requires every explicit `Project.load(sources=...)`
+c2puml also requires every explicit `Project.load(sources=...)`
 directory when building or parsing. Rendering in-memory sources and reading
 saved models do not require those directories. The CLI checks directories
 explicitly passed with `-s` even for `transform` and `generate`. Omit `-s`

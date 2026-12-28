@@ -160,8 +160,7 @@ macros. Supply shared feature flags explicitly, for example `-DENABLE=1`.
 If targets use different values in a shared header, diagram each target
 separately with its own definitions and source selection.
 
-Use literal include paths with 2026.3.0. In the development version,
-an explicit build also accepts an object-like include macro that expands
+An explicit build accepts an object-like include macro that expands
 to one quoted or angle-bracketed header name. For example, this records
 a dependency on `driver.h` when `FEATURE` is enabled.
 
@@ -249,8 +248,7 @@ to start from all headers.
 
 `check` requires every source directory and every configured `render.roots`
 pattern to match. Regular builds can skip missing directories from configuration
-with a warning. In the development version, every explicit `-s` directory
-must exist for builds and parsing.
+with a warning. Every directory supplied with `-s` must exist.
 Explicit `--root` arguments always have to match. Add `--up-to-date` to
 compare the expected diagram files and `--json` for machine-readable output.
 See the [CI guide](ci.md) for examples and exit codes.
@@ -258,7 +256,7 @@ See the [CI guide](ci.md) for examples and exit codes.
 When restoring CI artifacts, keep both JSON files from the same build.
 Include the c2puml version in cache keys. After a downgrade, rebuild from
 source because older versions may reject newer model fields.
-In the development version, `generate` checks the raw file against the
+`generate` checks the raw file against the
 fingerprint in the transformed model when that model wins. A mismatch
 stops generation, even on tied timestamps. Run `transform` if the raw
 model is current, or rebuild if inputs changed. Legacy pairs warn and
@@ -272,7 +270,7 @@ run that can see the change.
   include graph. Otherwise the saved relationships carry over.
 - **Rename or removal rules** — run `transform`, then `generate`. A render
   never reapplies transformation rules.
-- **Project name** — in the development version, `generate` uses an explicit
+- **Project name** — `generate` uses an explicit
   `project_name` without rewriting either model. Omit it to keep the saved
   name. Run `transform` to persist the name in the transformed model.
 - **Sources, file filters or build flags** — run the full pipeline. A saved
@@ -390,9 +388,8 @@ If two directories contain the same basename, select one with
 `file_filters` before parsing. A root selector alone cannot resolve the
 collision.
 
-Check every include pattern. Version 2026.3.0 can skip an invalid expression
-when another one is valid. The development version rejects the whole list
-and reports each invalid index, so a typo cannot silently drop a component.
+If an include pattern is invalid, c2puml rejects the list and reports
+each invalid index.
 
 **`module.yaml`**
 
