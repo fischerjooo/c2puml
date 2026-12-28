@@ -214,8 +214,10 @@ class Parser:
         source_folders: list[str],
         recursive_search: bool = True,
         config: Optional[Config] = None,
+        *,
+        require_all: bool = False,
     ) -> ProjectModel:
-        """Resolve types across all source folders before verifying the model."""
+        """Resolve types across folders. Set require_all to reject partial input."""
         if not isinstance(source_folders, list):
             raise TypeError("source_folders must be a list of strings")
         if not source_folders:
@@ -235,6 +237,8 @@ class Parser:
                     raise
                 errors.append(str(exc))
 
+        if errors and require_all:
+            raise ValueError("\n".join(errors))
         if len(errors) == len(source_folders):
             raise RuntimeError(
                 "All source folders failed to parse:\n" + "\n".join(errors)

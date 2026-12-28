@@ -243,3 +243,25 @@ Next address mixed consumers of one header. When sizeof(State) names a value
 in one root and a typedef in another, one saved spelling cannot carry both
 bindings. We preserve it and omit the ordinary edge in both. Separate builds
 retain the type edge. Include order does not encode declaration positions.
+
+## Explicit source directories · baseline 2b4bdae
+
+An AUTOSAR Demo build with a mistyped second -s path exited 0 without its
+Csm edge. Explicit CLI and Project.load sources now fail during discovery
+before partial output. Configured folders retain the tested warning policy
+for regular builds. Use check to require them all. Saved stages stay offline.
+
+- 624 tests passed, including the new consumer-selection guide. File filters
+  isolate type/value builds before parsing. Roots alone act too late.
+  Clean wheel from sdist, metadata, pip check, strict C11, API/CLI across
+  three hash seeds, JSON replay and controller golden passed. AUTOSAR typo
+  failed in build, parse, check, diagrams-only and stdout with outputs intact.
+- Linux EPYC, Python 3.12, jobs 1, seed 0. Six alternating disk check pairs,
+  median of three warm calls after one warm-up. Two source folders with
+  indexed tag/array headers and Pair consumers. 100 roots / 300 files,
+  300 links, 18.65 → 19.1 ms, peak RSS 18294 → 18270 KiB. One root / 1001
+  files, 1500 links, 80.3 → 79.15 ms, 28082 → 28024 KiB. Both wide profiles
+  made 500 visible calls. Ranges overlap.
+
+Next verify release parity. Published 2026.3.0 still misses macro includes
+and legacy piped encodings. Guides distinguish development behavior.

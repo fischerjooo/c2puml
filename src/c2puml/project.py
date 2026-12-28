@@ -88,6 +88,7 @@ class Project:
     config: Config
     inputs: set[Path] = field(default_factory=set)
     _explicit_roots: bool = field(default=False, repr=False)
+    _explicit_sources: bool = field(default=False, repr=False)
     _generator: Generator | None = field(
         default=None, init=False, repr=False, compare=False
     )
@@ -176,7 +177,12 @@ class Project:
             target = (directory / config.render["template"]).resolve()
             config.render["template"] = str(target)
             inputs.add(target)
-        return cls(config, inputs, _explicit_roots=roots is not None)
+        return cls(
+            config,
+            inputs,
+            _explicit_roots=roots is not None,
+            _explicit_sources=bool(sources),
+        )
 
     def render_sources(self, sources: Mapping[str, str]) -> Result:
         """Build from logical filenames and C text. Do not read source directories or write outputs."""
@@ -219,10 +225,6 @@ class Project:
         transformed = safe_relative_path(config.model_transformed_output_path, ".json")
         if raw.casefold() == transformed.casefold():
             raise ValueError("Raw and transformed models must have different filenames")
-        if stage == "check":
-            missing = [p for p in config.source_folders if not Path(p).is_dir()]
-            if missing:
-                raise ValueError(f"Source folder not found: {', '.join(missing)}")
 
         files = {}
         save_models = write and not diagrams_only
@@ -237,7 +239,10 @@ class Project:
             model = ProjectModel.load(output / raw)
         else:
             model = Parser().parse_model(
-                config.source_folders, config.recursive_search, config
+                config.source_folders,
+                config.recursive_search,
+                config,
+                require_all=self._explicit_sources or stage == "check",
             )
             if save_models:
                 files[raw] = model.to_bytes()
