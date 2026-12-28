@@ -93,6 +93,9 @@ Turn off **Live** to work manually. **Ctrl/Cmd + Enter** runs the project.
 Tap a YAML or JSON syntax error to open the file at the reported line and column.
 **50+ warnings** means Studio shows the first 50. Fix the listed issues and run again.
 A failed run leaves the last valid preview marked as previous. Tree-sitter warnings are best effort.
+Studio checks quoted includes against selected project files. Your compiler
+may also search system directories. Import project headers and check source
+folders and filters if you need their declarations in the diagram.
 For ambiguous fields, check the semicolon and any qualifier macros. If the
 installed version cannot expand them, use preprocessed C. Verify with a compiler.
 

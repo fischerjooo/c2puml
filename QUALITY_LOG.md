@@ -1006,6 +1006,18 @@ stdio.h as absent from the workspace even when GCC finds it on the host.
 single-worker pairs gave median 13.11 → 13.03 ms and median peak RSS
 19242 → 19230 KiB on the double profile. No speed claim.
 
+### 62 · Studio quoted includes
+
+Bosch examples quote stdio.h. GCC finds it on the host, while Studio can
+only check project files. Warnings now distinguish an absent project name
+from a matching name outside the model. No header whitelist or suppression.
+Importing local headers and correcting source folders cleared the warnings.
+375×812 touch and 1440×900 Chromium passed import, profile selection,
+navigation to the active line, editing and PlantUML export. Seven worker
+tests passed. Both 2026.3.0 and the 6aa8fcb candidate matched their own
+native outputs on 137 baseline and 12 Bosch diagrams. Compiler search paths
+remain unknown to the browser.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
