@@ -177,9 +177,11 @@ is itself a macro.
 In explicit builds, object-like macros that resolve to one to three
 `const`, `volatile` or `restrict` qualifiers expand in C declarations.
 For example, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
-`volatile uint32_t CTRL;`. Whole-name aliases and local redefinitions
-follow source order. Supply definitions from other headers explicitly
-because macro state is file-local.
+`volatile uint32_t CTRL;`. Lists such as `#define READ __IO const`
+use the definitions active at each use, including local changes after `#undef`.
+Each file starts with the configured definitions. Includes add dependencies
+without importing macros. If a platform header supplies `__IO`, set it as
+above and run separate profiles for targets with different definitions.
 
 Definitions accept integers, strings and booleans. In explicit builds,
 conditions support integer literals, object-like macro expansion, `defined`,

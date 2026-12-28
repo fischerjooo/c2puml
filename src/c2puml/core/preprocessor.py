@@ -257,6 +257,31 @@ class _MacroTable:
                 return name
         return None
 
+    def _qualifiers(self, name: str, depth: int = 0) -> str | None:
+        """Resolve at most three qualifiers, including aliases within lists."""
+        if depth >= _MAX_MACRO_DEPTH:
+            return None
+        value = self._values.get(name)
+        if not value:
+            return None
+        words = value.split(None, 3)
+        if not 1 <= len(words) <= 3:
+            return None
+        result: list[str] = []
+        for word in words:
+            if word in self._values:
+                nested = self._qualifiers(word, depth + 1)
+                if not nested:
+                    return None
+                result.extend(nested.split())
+            elif _QUALIFIERS.fullmatch(word):
+                result.append(word)
+            else:
+                return None
+            if len(result) > 3:
+                return None
+        return " ".join(result)
+
     def qualify(self, source: str) -> str:
         """Expand only short qualifier lists, leaving literals and comments intact."""
         if not self._has_qualifiers:
@@ -274,12 +299,7 @@ class _MacroTable:
             if word not in self._values:
                 return raw
             if word not in resolved:
-                value = self._replacement(word)
-                resolved[word] = (
-                    " ".join(value.split())
-                    if value and _QUALIFIERS.fullmatch(value)
-                    else word
-                )
+                resolved[word] = self._qualifiers(word) or word
             if raw != word and resolved[word] != word:
                 return resolved[word] + "\n" * raw.count("\n")
             return raw if raw != word else resolved[word]
