@@ -195,3 +195,75 @@ def test_literal_text_survives_linking_renaming_and_rendering() -> None:
     assert '"(*)[3]"' in text
     assert "(*nums)" not in text and "(*row)" not in text
     assert "] nums\n" in text and "] row\n" in text
+
+
+@pytest.mark.parametrize("kind", ["struct", "union"])
+def test_forward_typedef_matches_inline_definition(kind):
+    body = f"{kind} Node {{ {kind} Node *next; }}"
+    owner = "typedef struct { Node *head; } List;"
+    expected = convert(f"typedef {body} Node; {owner}", filename="api.h")
+    for declarations in (
+        f"typedef {kind} Node Node; {body};",
+        f"{body}; typedef {kind} Node Node;",
+    ):
+        diagram = convert(declarations + owner, filename="api.h")
+        assert diagram == expected
+        assert diagram.count('class "Node"') == 1
+        assert "TYPEDEF_NODE ..> TYPEDEF_NODE : <<uses>>" in diagram
+        assert "TYPEDEF_LIST ..> TYPEDEF_NODE : <<uses>>" in diagram
+
+
+def test_split_forward_alias_keeps_model_and_resolves_usage():
+    sources = {
+        "fwd.h": "typedef struct Node Node; typedef Node Item;",
+        "node.h": '#include "fwd.h"\nstruct Node { Node *next; };',
+        "app.c": '#include "node.h"\ntypedef struct { Item *head; Node *tail; } List;',
+    }
+    config = Config(include_depth=2)
+    result = Project(config).render_sources(sources)
+    assert result.model.files["fwd.h"].aliases["Node"].original_type == "struct Node"
+    assert result.single().count('class "Node"') == 1
+    assert [line for line in result.single().splitlines() if "<<uses>>" in line] == [
+        "TYPEDEF_LIST ..> TYPEDEF_ITEM : <<uses>>",
+        "TYPEDEF_LIST ..> TYPEDEF_NODE : <<uses>>",
+        "TYPEDEF_ITEM ..> TYPEDEF_NODE : <<uses>>",
+        "TYPEDEF_NODE ..> TYPEDEF_NODE : <<uses>>",
+    ]
+    assert (
+        Project(config).render_sources(dict(reversed(sources.items()))).single()
+        == result.single()
+    )
+    aliases = Config(include_depth=2, render={"kinds": ["alias"]})
+    assert (
+        'class "Node" as TYPEDEF_NODE <<typedef>>'
+        in Generator(aliases).render_project(result.model)["app.puml"]
+    )
+
+
+def test_project_keeps_private_completions_and_opaque_consumers_distinct():
+    sources = {
+        "api.h": "typedef struct Node Node;",
+        "a.c": '#include "api.h"\nstruct Node { Node *next; };',
+        "b.c": '#include "api.h"\nstruct Client { Node *opaque; };',
+    }
+    config = Config(render={"scope": "project"})
+    combined = Project(config).render_sources(sources).single()
+    assert combined.count('class "Node"') == 2
+    assert "TYPEDEF_CLIENT ..> TYPEDEF_NODE_2 : <<uses>>" in combined
+    sources["b.c"] += "struct Node { int value; };"
+    combined = Project(config).render_sources(sources).single()
+    assert combined.count('class "Node"') == 3
+    assert "TYPEDEF_CLIENT ..> TYPEDEF_NODE_3 : <<uses>>" in combined
+    for diagram in Project.load().render_sources(sources).diagrams.values():
+        assert diagram.count('class "Node"') == 1
+
+
+@pytest.mark.parametrize(
+    "declaration", ["struct Node *", "struct Other", "const struct Node"]
+)
+def test_nonidentical_typedef_and_tag_are_preserved(declaration):
+    diagram = convert(
+        f"struct Node {{ int id; }}; typedef {declaration} Node;", filename="api.h"
+    )
+    assert diagram.count('class "Node"') == 2
+    assert "<<typedef>>" in diagram
