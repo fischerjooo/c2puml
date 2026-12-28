@@ -199,8 +199,9 @@ omit `API int remote;` and retain initialized definitions. An empty annotation
 such as `#define API` or `defines: {API: ""}` leaves the return type intact.
 
 An explicit profile also unwraps simple return types such as `API(Node *) make(void);`
-when the same file defines `#define API(T) T`. Start the declaration on its
-own line. Wrappers from other files or with extra attributes retain their spelling.
+when the same file defines `#define API(T) T`. Start the wrapper on its
+own line. The function name can follow on the next line.
+Wrappers from other files or with extra attributes retain their spelling.
 
 For register fields, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
 `volatile uint32_t CTRL;`. Lists such as `#define READ __IO const`
