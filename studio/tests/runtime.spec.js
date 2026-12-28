@@ -68,27 +68,49 @@ test("reports editable diagnostics then recovers in the same worker", async ({
   expect(broken.diagnostics).toContainEqual(
     expect.objectContaining({ severity: "warning", path: "motor.h", line: 2 }),
   );
-  const unresolved = await generate(page, {
+  const includes = {
     config,
     files: {
-      [config]: "source_folders: [.]\ndefines: {USE_MOTOR: 1}",
-      "motor.c": `#include <stdio.h>
+      [config]: "source_folders: [src]\ndefines: {USE_MOTOR: 1}",
+      "include/driver.h": "void start(void);",
+      "src/motor.c": `#include <stdio.h>
 #if !USE_MOTOR
 #include "missing.h"
 #endif
 #include "missing.h"
 #include "missing.h"
+#include "stdio.h"
+#include "driver.h"
 `,
     },
-  });
+  };
+  const unresolved = await generate(page, includes);
   expect(unresolved.diagnostics).toEqual([
     {
       severity: "warning",
-      path: "motor.c",
+      path: "src/motor.c",
       line: 5,
-      message: "Unresolved include: missing.h",
+      message: "missing.h not found in project. Import it if your compiler does not supply it.",
+    },
+    {
+      severity: "warning",
+      path: "src/motor.c",
+      line: 7,
+      message: "stdio.h not found in project. Import it if your compiler does not supply it.",
+    },
+    {
+      severity: "warning",
+      path: "src/motor.c",
+      line: 8,
+      message: "driver.h not in model. Check source folders and filters.",
     },
   ]);
+  includes.files[config] = "source_folders: [src, include]\ndefines: {USE_MOTOR: 1}";
+  includes.files["src/missing.h"] = "void ready(void);";
+  includes.files["src/stdio.h"] = "void local_print(void);";
+  const resolved = await generate(page, includes);
+  expect(resolved.diagnostics).toEqual([]);
+  expect(resolved.diagrams["motor.puml"]).toContain("local_print");
   const yaml = await generate(page, {
     files: { ...source, [config]: "source_folders: [.]\nrender: ]" },
     config,

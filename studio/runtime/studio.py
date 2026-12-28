@@ -83,6 +83,7 @@ class Diagnostics(logging.Handler):
     def check_includes(self, model, files, defines):
         # The model already handles defines and transforms. Look up lines only
         # for active, unresolved includes written with double quotes.
+        project_names = None
         for file in model.files.values():
             if self.truncated:
                 break
@@ -106,8 +107,15 @@ class Diagnostics(logging.Handler):
                     continue
                 match = _INCLUDE.match(token.value.replace("\n", ""))
                 if match and match[1] in missing:
-                    self.add(f"Unresolved include: {match[1]}", path, token.line)
-                    missing.remove(match[1])
+                    name = match[1]
+                    if project_names is None:
+                        project_names = {p.rsplit("/", 1)[-1] for p in files}
+                    if name.replace("\\", "/").rsplit("/", 1)[-1] in project_names:
+                        message = f"{name} not in model. Check source folders and filters."
+                    else:
+                        message = f"{name} not found in project. Import it if your compiler does not supply it."
+                    self.add(message, path, token.line)
+                    missing.remove(name)
                     if not missing or self.truncated:
                         break
 
