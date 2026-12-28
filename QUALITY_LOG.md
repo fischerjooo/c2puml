@@ -65,10 +65,10 @@ Studio to navigate reliably.
 
 Repeated keys now raise a marked PyYAML error at the second occurrence.
 For potential aliases, use PyYAML's Python composer to retain the location
-of a key alias without moving its anchor. ConfigError carries the filename
+of a key alias without moving its anchor or switching parsers. ConfigError carries the filename
 and available 1-based line and column for configuration and rules files.
 
-- 569 tests passed. Built wheel from sdist, checked metadata and dependencies.
+- 570 tests passed. Built wheel from sdist, checked metadata and dependencies.
   Clean Project.load, check, check --json and --stdout reported 3:3 for the
   repeated TRACE. Verified controller golden output and CLI/API stdin parity.
 - Local Chromium, Studio 1.1.2. With the published 2026.3.0 wheel a duplicate
@@ -77,8 +77,8 @@ and available 1-based line and column for configuration and rules files.
   Both wheels generated Ready from C after correction. Public Studio still
   uses the released wheel.
 - Python 3.12, same shared host. Six alternating pairs of 200 warmed loads.
-  Median microseconds per load for controller config 170 → 150, duplicate
-  TRACE 39 → 38. Different source paths, no speed claim.
+  Median microseconds per load for controller config 165 → 168, duplicate
+  TRACE 36 → 37. Different source paths, no speed claim.
 
 Next investigate duplicate JSON keys. The standard pairs hook identifies
 the duplicate but supplies no coordinates. Do not guess a location.

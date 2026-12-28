@@ -323,3 +323,13 @@ def test_alias_key_does_not_change_anchor_or_value(tmp_path):
     path = tmp_path / "config.yaml"
     path.write_text("project_name: &key TRACE\ndefines: {*key : 1, LABEL: *key}")
     assert load_config_from_path(path)["defines"] == {"TRACE": 1, "LABEL": "TRACE"}
+
+
+def test_quoted_globs_keep_the_installed_yaml_parser(tmp_path):
+    import yaml
+
+    if not hasattr(yaml, "CSafeLoader"):
+        pytest.skip("Tab separators require LibYAML")
+    path = tmp_path / "project.yaml"
+    path.write_text("project_name:\t'A & B'\nrender:\n  roots: ['*.h']")
+    assert load_config_from_path(path)["project_name"] == "A & B"

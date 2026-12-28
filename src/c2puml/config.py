@@ -103,13 +103,18 @@ def _read_file(path):
 
     import yaml
 
-    # LibYAML resolves aliases before exposing nodes. The Python composer
-    # lets us retain the location of a key alias instead of its anchor.
     loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-    if "&" in content and "*" in content:
-        loader = yaml.SafeLoader
 
-    class ConfigLoader(loader):
+    class ConfigLoader(loader, yaml.composer.Composer):
+        def get_single_node(self):
+            # LibYAML normally resolves aliases before exposing nodes. Keep
+            # its parser, but compose potential aliases from its events so
+            # key occurrences retain their own marks.
+            if "&" in content and "*" in content:
+                yaml.composer.Composer.__init__(self)
+                return yaml.composer.Composer.get_single_node(self)
+            return super().get_single_node()
+
         def compose_node(self, parent, index):
             if (
                 isinstance(parent, yaml.MappingNode)
