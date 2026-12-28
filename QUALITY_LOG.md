@@ -582,6 +582,21 @@ hashes. Six alternating pairs measured medians 117.22 → 127.95 ms, a
 No consistent speed change. Next issue: parse accepts --transform but
 does not persist its rules for the later transform command.
 
+## Explicit stage options · baseline e524218
+
+Parse previously accepted a rules file, and later stages silently showed
+run instead of Public_Run. Both rule aliases now fail on parse and
+generate before opening valid, malformed or missing rules. Misplaced
+layout and worker options also fail with exit 2. Existing files stayed
+byte-identical. Shared configuration and inspection still work. Applying
+rules during transform matched a full build and the Python API.
+
+689 installed tests passed, including the guide commands. Candidate
+Chromium matched native output on 137 baseline diagrams and 16 variants.
+Ten alternating full CLI pairs on a single C file with a define, rules,
+template and variable measured medians 99.41 → 103.20 ms (ranges 87–115
+and 85–179 ms). No reliable performance change.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -601,7 +616,7 @@ Interrupted batch updates attempt rollback and retain backups if recovery fails.
 Model saves stage before replacement and require a writable directory.
 Explicit project names update saved-model views without reparsing.
 Generation detects mismatched saved models after artifact restores.
-Saved CLI stages reject build flags or rule files they cannot apply.
+CLI stages reject misplaced defines, worker counts, rules and layout options.
 Reparse C for the new namespace and include-order information.
 
 - [ ] Confirm latest GitHub and PyPI pairs, pending uploads and 24-hour gate.
@@ -610,6 +625,6 @@ Reparse C for the new namespace and include-order information.
 - [ ] Repeat native and Studio parity on the exact versioned wheel, including
       qualifier aliases, conditional builds, overlapping roots, header
       discovery, released configurations and offline model name overrides.
-      Verify legacy saved models with omitted project names.
+      Verify legacy saved models, omitted names and staged CLI overrides.
 - [ ] Use workflow 10, verify tag and checksums, then workflow 11 on those
       same assets. Verify PyPI hashes, fresh install and deployed Studio wheel.
