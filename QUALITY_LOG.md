@@ -695,6 +695,24 @@ took 163.32 → 183.27 ms, RSS 21,048 KiB both. Removing that macro gave
 214.34 → 197.75 ms over ten pairs. Shared load varied, no speed claim.
 Next profile scanning when supported macros are defined but unused.
 
+## Unused declaration macros · baseline d279824
+
+Skip word scanning only for regions without backslashes or any current
+macro name, with at most 16 definitions. The full scanner handles possible
+matches, splices and larger tables. 711 installed tests passed. Saved
+generation, CLI across three seeds, API and Chromium agreed at 3, 16 and
+17 names. Studio retained 137 baseline diagrams and 34 prior variants.
+
+GCC-checked 100 device pairs (.c/.h), 100 status-bit updates per function,
+LOCAL=static inline, TRACE=0, HW_REV=2. Installed Project.run, one worker
+pinned to CPU 5 on shared EPYC 9V45. Two ten-pair alternating runs with
+opposite starts after warmup. Median ms with literal helpers 80.20 → 36.49
+and 79.97 → 33.79. Median peak RSS 18,376 → 18,244 and 18,376 → 18,242 KiB.
+Used LOCAL control 81.69 → 80.99 and 70.11 → 71.42 ms, RSS within 2 KiB.
+Sorted diagram JSON SHA-256 in every case:
+`5c801805deaf45870c6d6da62e1fbcba9d5ce71881468ce35b139691fe1507e3`.
+Next assess representative large profiles before expanding the probe limit.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -704,6 +722,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Files without matching macro names skip unnecessary scanning for small profiles.
 Explicit builds recognize local extern, static, inline and _Noreturn macros.
 Default overviews honor active #undef in bare feature tests.
 Static declarations no longer export unrelated source symbols, including

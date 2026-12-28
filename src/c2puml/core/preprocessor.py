@@ -291,6 +291,15 @@ class _MacroTable:
         if not self._has_specifiers:
             return source
 
+        # Bound substring probes for large macro tables. A line splice can
+        # hide a name, and any alias in the table may expand to a specifier.
+        if (
+            len(self._values) <= 16
+            and "\\" not in source
+            and not any(name in source for name in self._values)
+        ):
+            return source
+
         # A code region cannot contain a directive that changes a definition.
         resolved: dict[str, str] = {}
 

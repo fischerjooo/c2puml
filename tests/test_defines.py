@@ -633,3 +633,23 @@ STOP void halt(void){for (;;) {}}
     )
     assert "get(" in header.single() and "fetch(" in header.single()
     assert "halt(" not in header.single()
+
+
+def test_unused_specifiers_skip_the_word_scanner(monkeypatch):
+    from c2puml.core import preprocessor
+
+    monkeypatch.setattr(preprocessor, "CODE_WORDS", None)
+    source = "unsigned sum(unsigned a, unsigned b){return a+b;}\n"
+    prepare = PreprocessorManager().prepare
+    assert prepare(source, {"LOCAL": "static inline", "TRACE": 1})[0] == source
+    assert prepare("#define API extern\n" + source, {})[0] == "\n" + source
+
+
+@pytest.mark.parametrize("extra", [0, 32])
+def test_specifier_scan_preserves_aliases_and_spliced_names(extra):
+    macros = {f"FLAG{i}": i for i in range(extra)}
+    macros.update({"LOCAL": "static inline", "FAST": "LOCAL"})
+    source = 'FAST int f(void); /* FAST */ char *s="FAST"; int FASTEST;'
+    prepare = PreprocessorManager().prepare
+    assert prepare(source, macros)[0] == source.replace("FAST", "static inline", 1)
+    assert prepare("FA\\\nST int g(void);", macros)[0] == "static inline\n int g(void);"
