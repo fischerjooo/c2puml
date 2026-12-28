@@ -154,3 +154,35 @@ def test_gcc_spaced_continuations_in_literals(newline, gap, directives):
 def test_spaces_before_other_text_do_not_continue_a_line():
     source = "// ignored \\  x\nint visible;"
     assert CParser().parse_source(source).globals[0].name == "visible"
+
+
+@pytest.mark.parametrize("quote,kind", [('"', "string"), ("'", "character")])
+@pytest.mark.parametrize("defines", [None, {}, {"ACTIVE": 1}])
+@pytest.mark.parametrize("ending", ["", "\\\r\nmore", '\\"'])
+def test_unclosed_literal_points_to_opening_line(quote, kind, defines, ending):
+    source = f'// " ignored\r\nint before;\r\nint x = {quote}a{ending};\r\nint ok(void) {{return 0;}}'
+    with pytest.raises(
+        ValueError, match=f"sensor.c: line 3: unterminated {kind} literal"
+    ):
+        CParser().parse_source(source, "sensor.c", defines=defines)
+
+
+def test_only_selected_code_is_checked_for_unclosed_literals():
+    source = (
+        '#if ACTIVE\nconst char *s = "unfinished;\n#endif\nint ok(void) {return 0;}'
+    )
+    parser = CParser()
+    assert parser.parse_source(source, defines={}).functions[0].name == "ok"
+    with pytest.raises(ValueError, match="line 2: unterminated string"):
+        parser.parse_source(source, defines={"ACTIVE": 1})
+
+
+def test_partial_declarations_do_not_turn_valid_quotes_into_errors():
+    source = r"""int before;
+const char *s = "escaped \" and '" "more";
+char quote = '\'';
+int n = 1'000;
+const char *raw = R"tag(first "
+second)tag";
+/* " */ int unfinished("""
+    assert CParser().parse_source(source).globals[0].name == "before"

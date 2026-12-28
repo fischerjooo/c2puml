@@ -115,6 +115,22 @@ class SourceError(ValueError):
     """A source diagnostic with its own file and line context."""
 
 
+# Match complete tokens first. C23 number separators are not character quotes.
+_LITERAL_CHECK = re.compile(
+    r'\b(?:u8|[LuU])?R"(?P<delimiter>[^\s()\\]{0,16})\([\s\S]*?\)(?P=delimiter)"|'
+    rf"""{COMMENT}|{STRING}|{CHARACTER}|\b[0-9][\w.']*|(?P<opening>["'])"""
+)
+
+
+def check_literals(source: str, filename: str) -> None:
+    """Locate unmatched quotes in selected code when the grammar recovers."""
+    for match in _LITERAL_CHECK.finditer(source):
+        if match.lastgroup == "opening":
+            kind = "string" if match[0] == '"' else "character"
+            line = source.count("\n", 0, match.start()) + 1
+            raise SourceError(f"{filename}: line {line}: unterminated {kind} literal")
+
+
 def check_block_comments(source: str, filename: str) -> None:
     """Reject a comment reaching EOF before it can hide declarations."""
     # Only a final opener can be unmatched. Allow overlap (/*/) and
