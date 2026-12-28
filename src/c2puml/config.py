@@ -357,6 +357,8 @@ class Config(_Options):
         }
         allowed = {f.name for f in fields(_Options) if f.init}
         super().__init__(**_mapping(options, "configuration", allowed))
+        # File provenance belongs to this instance, outside serializable settings.
+        self._inputs: frozenset[Path] = frozenset()
         self._stages = stages
         # A saved model can carry an include graph without the original settings.
         # An explicitly supplied default (e.g. depth 1) still overrides that graph.
@@ -429,9 +431,11 @@ class Config(_Options):
 
     @classmethod
     def load(cls, config_file: str | Path, profile: str | None = None) -> Config:
-        data = load_config_from_path(config_file, profile)
+        inputs: set[Path] = set()
+        data = load_config_from_path(config_file, profile, inputs=inputs)
         try:
             config = cls(data)
+            config._inputs = frozenset(inputs)
             config._require_sources()
             return config
         except ValueError as exc:
