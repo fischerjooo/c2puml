@@ -62,9 +62,13 @@ def ambiguous_field(node):
 class Diagnostics(logging.Handler):
     def __init__(self):
         super().__init__(logging.WARNING)
+        self.reset()
+        self.active = False
+
+    def reset(self):
+        self.truncated = False
         self.items = []
         self.source = None
-        self.active = False
 
     def audit(self, event, args):
         # Extend paths are read by Project.load before the effective config
@@ -80,7 +84,7 @@ class Diagnostics(logging.Handler):
         # The model already handles defines and transforms. Look up lines only
         # for active, unresolved includes written with double quotes.
         for file in model.files.values():
-            if len(self.items) >= MAX_WARNINGS:
+            if self.truncated:
                 break
             missing = {
                 name
@@ -104,16 +108,20 @@ class Diagnostics(logging.Handler):
                 if match and match[1] in missing:
                     self.add(f"Unresolved include: {match[1]}", path, token.line)
                     missing.remove(match[1])
-                    if not missing or len(self.items) >= MAX_WARNINGS:
+                    if not missing or self.truncated:
                         break
 
     def emit(self, record):
-        if len(self.items) < MAX_WARNINGS:
+        if not self.truncated:
             path, line = getattr(record, "c2puml_location", ("", 1))
             message = record.getMessage().removeprefix(f"{path}:{line}: ")
             self.add(message, path.removeprefix("/project/"), line)
 
     def add(self, message, path="", line=1, severity="warning", column=None):
+        # Stop only after observing an extra warning. Errors always survive.
+        if severity == "warning" and len(self.items) >= MAX_WARNINGS:
+            self.truncated = True
+            return
         item = dict(message=message, path=path, line=line, severity=severity)
         if column is not None:
             item["column"] = column
@@ -126,7 +134,7 @@ class Diagnostics(logging.Handler):
         if not path or not root.has_error:
             return
         stack = [root]
-        while stack and len(self.items) < MAX_WARNINGS:
+        while stack and not self.truncated:
             node = stack.pop()
             if node.is_error or node.is_missing:
                 prefix = ambiguous_field(node)
@@ -240,8 +248,7 @@ def failure(error, request):
 
 def generate(data):
     request = json.loads(data)
-    diagnostics.items = []
-    diagnostics.source = None
+    diagnostics.reset()
     WORKSPACE.mkdir()
     original = Path.cwd()
     os.chdir(WORKSPACE)
@@ -261,5 +268,10 @@ def generate(data):
         os.chdir(original)
         shutil.rmtree(WORKSPACE)
     return json.dumps(
-        {**result, "diagnostics": diagnostics.items, "version": c2puml.__version__}
+        {
+            **result,
+            "diagnostics": diagnostics.items,
+            "warningsTruncated": diagnostics.truncated,
+            "version": c2puml.__version__,
+        }
     )

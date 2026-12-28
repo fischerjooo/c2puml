@@ -256,3 +256,27 @@ test("automatic roots follow the selected source files", async ({ page }) => {
   expect((await run(all, demo, "valve.h")).diagrams).toEqual(baseline.diagrams);
   expect((await run(selected + "\nrender: {roots: ['*.c']}")).error).toBeTruthy();
 });
+
+test("reports warning overflow only after the limit and resets per run", async ({
+  page,
+}) => {
+  let diagram;
+  for (const count of [0, 1, 49, 50, 51, 1000, 50, 0]) {
+    const source = Array.from(
+      { length: count },
+      (_, i) => `#include "missing${i}.h"\n`,
+    ).join("");
+    const result = await generate(page, {
+      files: { "app.c": source + "int run(void);" },
+    });
+    expect(result.diagnostics).toHaveLength(Math.min(count, 50));
+    expect(Boolean(result.warningsTruncated)).toBe(count > 50);
+    if (count >= 50)
+      expect(result.diagnostics.at(-1)).toMatchObject({
+        path: "app.c",
+        line: 50,
+      });
+    diagram ??= result.diagrams;
+    expect(result.diagrams).toEqual(diagram);
+  }
+});
