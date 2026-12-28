@@ -34,6 +34,10 @@ python -m pip install --upgrade c2puml
 echo 'int Api_Init(void);' | c2puml --stdin api.h
 ```
 
+Piped input uses the same decoding as source files. Use UTF-8, or include
+a byte order mark for UTF-16 and UTF-32. Older Windows-1252 and Latin-1
+files are supported as fallbacks.
+
 For a project with headers in `include/` and implementations in `src/`,
 pass both directories so the parser can resolve references between files.
 

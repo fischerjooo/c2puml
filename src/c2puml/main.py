@@ -12,6 +12,7 @@ from pathlib import Path
 from .config import Jobs, read_config
 from .core.rendering import RenderOptions
 from .project import STAGES, Project, Result, convert
+from .utils import decode_source
 
 COMMANDS = ("init", "check", *STAGES)
 CONFIG_FILES = ("c2puml.yaml", "c2puml.yml", "c2puml.json", "config.json")
@@ -339,7 +340,9 @@ def _run(args):
     )
     config = project.config
     if args.stdin is not None:
-        sys.stdout.write(convert(sys.stdin.read(), filename=args.stdin, config=config))
+        buffer = getattr(sys.stdin, "buffer", None)
+        source = sys.stdin.read() if buffer is None else decode_source(buffer.read())
+        sys.stdout.write(convert(source, filename=args.stdin, config=config))
         return
     if args.print_config:
         settings = config.to_dict()
