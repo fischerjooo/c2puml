@@ -130,3 +130,27 @@ def test_only_split_escapes_require_literal_normalization(count):
         literal if count % 2 else literal.replace("\\\n", "")
     )
     assert model.functions[0].name == "ok"
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("gap", [" ", "\t", " \t"])
+@pytest.mark.parametrize("directives", [False, True])
+def test_gcc_spaced_continuations_in_literals(newline, gap, directives):
+    splice = "\\" + gap + newline
+    source = (
+        f'const char *s = "a{splice}/*\\"";{newline}int ok(void) {{return 0;}}{newline}'
+    )
+    if directives:
+        source += f'#include "sensor.h"{newline}'
+    model = CParser().parse_source(source, defines={} if directives else None)
+    assert [f.name for f in model.functions] == ["ok"]
+    assert model.includes == ({"sensor.h"} if directives else set())
+    with pytest.raises(
+        ValueError, match=f"line {5 if directives else 4}: unterminated"
+    ):
+        CParser().parse_source(source + "/* missing")
+
+
+def test_spaces_before_other_text_do_not_continue_a_line():
+    source = "// ignored \\  x\nint visible;"
+    assert CParser().parse_source(source).globals[0].name == "visible"

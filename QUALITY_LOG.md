@@ -852,7 +852,24 @@ diagrams and 48 prior browser variants matched. Two sets of eight paired
 both. With 2000 warnings: 97.6→84.8 and 68.3→69.6. Identical hashes,
 no consistent speed change. Recheck the release wheel in Studio.
 
+### 50 · GCC continuation whitespace
+
+The prior wheel retained ok() in 24/48 cases. Normalizing only spaces
+and tabs between a backslash and newline restored 48/48 via installed
+API, CLI and candidate Chromium, including escaped quotes and CRLF.
+GCC gnu11 accepts these extensions with warnings. C11 with -Werror
+rejects them. Checked character literals and real unterminated comments
+at line 4. 761 installed tests passed. All 137 baseline diagrams and
+60 previous browser variants matched. Two sets of eight paired 200-file
+builds (median ms): 28.7→28.4 and 24.0→24.5, peak RSS 19176 KiB both.
+With 2000 warnings: 44.4→46.9 and 41.2→42.1. Output hashes matched.
+Recheck the versioned wheel against Studio and confirm the daily gate
+before any milestone release.
+
 ### Consolidated release draft
+
+GCC-style spaces and tabs after continuation backslashes are tolerated
+in literals. For portable C, put the newline immediately after the backslash.
 
 Escapes split across C source lines no longer hide later functions.
 
