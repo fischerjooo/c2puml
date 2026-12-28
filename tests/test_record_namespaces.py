@@ -171,6 +171,7 @@ def test_callback_and_tag_links_survive_split_headers_and_json():
         "void (*Status)(int)",
         "void (*cb)(int Status)",
         "int Status, int values[Status]",
+        "int Status, void (*cb)(int Status[sizeof(Status)])",
     ],
 )
 def test_parameter_names_are_not_types(parameter):

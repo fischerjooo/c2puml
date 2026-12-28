@@ -47,7 +47,8 @@ def declarator_parts(text: str, *, alias: bool = False) -> list[str]:
             )
             if declared:
                 # In int T[sizeof(T)], the parameter hides T only after ']'.
-                names[name] = scope_start
+                first = names.get(name, scope_start)
+                names[name] = min(first, scope_start)
             if declared or (name in names and node.start_byte >= names[name]):
                 parts.append(source[start : node.start_byte].decode())
                 parts.append(name.decode())

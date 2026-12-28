@@ -184,16 +184,16 @@ parameter names and their bound references during dependency lookup and
 renames. The same path handles loaded JSON, nested callbacks and members.
 Ordinary function parameters already store simple names separately.
 
-- 604 tests passed. Built wheel from sdist, checked metadata and clean
-  dependencies. Thirteen strict C11 cases matched CLI and API across three
+- 605 tests passed. Built wheel from sdist, checked metadata and clean
+  dependencies. Fourteen strict C11 cases matched CLI and API across three
   hash seeds, including JSON recomputation. Controller golden passed.
 - Same 300-file EPYC protocol as above. Each group defines Status and Code,
   a Run callback accepting Code *Status and a Pair using Code and Run.
-  Links 400 → 300, median wall 24.5 → 30.5 ms, peak RSS 17648 → 17652 KiB.
-  Control with parameter value retained 300 links, 23.0 → 23.6 ms and
-  17662 → 17678 KiB. Repeat wall medians were 23.4 → 25.3 ms and
-  24.3 → 26.4 ms. Shared host ranges overlapped. Review added tests
-  for typedef scope inside a parameter’s own array bound.
+  Links 400 → 300, median wall 14.9 → 16.6 ms, peak RSS 17616 → 17698 KiB.
+  Control with parameter value retained 300 links, 14.8 → 17.7 ms and
+  17642 → 17744 KiB. Budget for added signature parsing.
+  Shared host ranges overlapped. Review added tests
+  for typedef scope inside array bounds and nested parameter shadowing.
 
 Next investigate ordinary array bounds. In strict C11
 `struct State { int n; }; enum { State = 3 }; typedef int A[State];`
