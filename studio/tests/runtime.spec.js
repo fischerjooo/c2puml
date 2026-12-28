@@ -233,3 +233,26 @@ test("distinguishes ambiguous field prefixes from missing semicolons", async ({
     (await fields("volatile uint32_t CTRL;\nconst Channel STATUS;")).diagnostics,
   ).toEqual([]);
 });
+
+test("automatic roots follow the selected source files", async ({ page }) => {
+  const config = "c2puml.yaml";
+  const header = { "include/valve.h": "void Valve_Open(void);" };
+  const demo = { "examples/demo.c": "int main(void) { return 0; }" };
+  const run = (settings, files = demo, root = "") =>
+    generate(page, { config, files: { [config]: settings, ...header, ...files }, root });
+  const selected = "source_folders: [include]";
+  const baseline = await run(selected, {});
+  expect(baseline.diagrams["valve.puml"]).toContain("Valve_Open");
+  for (const result of [
+    await run(selected),
+    await run("source_folders: [.]\nfile_filters: {exclude: ['^examples/']}"),
+    await run(selected + "\nrecursive_search: false", { "include/sub/demo.c": "int x;" }),
+  ]) {
+    expect(result.diagrams).toEqual(baseline.diagrams);
+    expect(result.diagnostics).toEqual([]);
+  }
+  const all = "source_folders: [include, examples]";
+  expect(Object.keys((await run(all)).diagrams)).toEqual(["demo.puml"]);
+  expect((await run(all, demo, "valve.h")).diagrams).toEqual(baseline.diagrams);
+  expect((await run(selected + "\nrender: {roots: ['*.c']}")).error).toBeTruthy();
+});

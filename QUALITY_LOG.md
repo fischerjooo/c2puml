@@ -508,6 +508,20 @@ produced 26 PNG/SVG pairs, four unchanged goldens and 4,281 GCC checks.
 The 12-minute limit and Playwright dependency checks remain. Mirror speed
 and the separate 22.7 MB browser dependency transfer still vary.
 
+## Studio header projects · baseline 1a910e1
+
+Adding an unrelated demo.c outside the selected folders broke automatic
+header diagrams. Studio now uses the parser's file discovery and filters
+before choosing default roots. Six runtime tests passed on the released
+wheel, including exclusions, recursion, multiple folders and explicit
+roots. Both released and candidate workers matched 137 native diagrams.
+The installed CLI and API matched with an explicit header root.
+
+Six alternating warm Chromium pairs over 15 projects measured medians
+306 → 331 ms with overlapping ranges. Automatic selection adds a discovery
+pass that stops at the first selected .c file. Recheck the internal
+discovery helper against the final wheel before updating Studio.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
