@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from ..config import Config, load_config_from_path
 from ..literals import sub_unquoted
 from ..models import FileModel, IncludeRelation, ProjectModel
-from ..references import TYPE_REFERENCE, include_paths, is_bare_tag
+from ..references import TYPE_REFERENCE, TypeIndex, include_paths, is_bare_tag
 from .c_grammar import declarator_parts
 from .rendering import RenderOptions, macro_definition, relative_path, select_roots
 
@@ -102,6 +102,7 @@ def _rewrite_types(
     changes: Mapping[str, str | None],
     removed_aliases: set[str],
     renamed_tags: set[tuple[str, str]],
+    types: TypeIndex,
 ) -> None:
     """Substitute whole identifiers once, including callbacks and nested members."""
 
@@ -115,6 +116,8 @@ def _rewrite_types(
             if (kind, name) in renamed_tags and changes.get(name):
                 return f"{kind} {changes[name]}"
             return match[0]
+        if types.is_value(file.name, name):
+            return name
         # A filtered record can still be named in signatures. Only removed
         # typedef aliases have the documented fallback to void.
         return changes.get(name, name) or ("void" if name in removed_aliases else name)
@@ -198,6 +201,7 @@ def _propagate_scoped_changes(files, local, conflicts):
 
 def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -> None:
     """Apply definition changes and propagate references across the model."""
+    types = TypeIndex(files)
     updates = {}
     local: dict[str, dict[str, str | None]] = {}
     unchanged = set()
@@ -242,7 +246,7 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
     for key, file in files.items():
         changes = ChainMap(local[key], shared) if key in local else shared
         if changes:
-            _rewrite_types(file, changes, removed_aliases, renamed_tags)
+            _rewrite_types(file, changes, removed_aliases, renamed_tags, types)
 
 
 def _rename_files(model: ProjectModel, targets: set[str], rule: _Rule) -> None:
@@ -310,6 +314,9 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
         for name in stage.get(action, {})
     }
     rules = {name: _Rule(stage, name) for name in categories}
+    # Bind against this stage's input before filtering values or include edges.
+    if categories.intersection(_TYPES):
+        _update_types(model.files, targets, rules)
     for key in sorted(targets):
         file = model.files[key]
         for attr in ("functions", "globals", "macros"):
@@ -322,8 +329,6 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
                 for item in file.includes
                 if (name := rules["includes"].apply(item)) is not None
             }
-    if categories.intersection(_TYPES):
-        _update_types(model.files, targets, rules)
     if "files" in rules:
         _rename_files(model, targets, rules["files"])
 

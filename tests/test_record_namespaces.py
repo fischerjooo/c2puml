@@ -229,3 +229,97 @@ def test_parameter_scope_starts_after_its_own_array_bound(declarator):
     )
     model.update_uses_fields()
     assert alias.uses == ["Code"]
+
+
+@pytest.mark.parametrize(
+    "kind,body", [("struct", "int x;"), ("union", "int x;"), ("enum", "READY")]
+)
+def test_enum_constants_and_explicit_tags_in_bounds(kind, body):
+    sources = {
+        "limits.h": f"{kind} State {{ {body} }}; enum {{ State = 3 }};",
+        "api.h": '#include "limits.h"\ntypedef int Row[State + 1][sizeof(State)];'
+        "typedef void (*Run)(int items[State]);",
+        "main.c": '#include "api.h"\nstruct Box { int slots[State];'
+        f"int mixed[sizeof({kind} State) + State]; }};",
+    }
+    config = Config(
+        include_depth=2, transformations={"rename": {kind + "s": {"^State$": "Mode"}}}
+    )
+    result = Project(config).render_sources(sources)
+    assert (
+        result.single()
+        == Project(config).render_sources(dict(reversed(sources.items()))).single()
+    )
+    model = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    model.update_uses_fields()
+    assert model.to_bytes() == result.model.to_bytes()
+    aliases = model.files["api.h"].aliases
+    for name in ("Row", "Run"):
+        assert not aliases[name].uses
+        assert "Mode" not in aliases[name].original_type
+    box = model.files["main.c"].structs["Box"]
+    assert box.uses == ["Mode"]
+    assert ["".join(field.type.split()) for field in box.fields] == [
+        "int[State]",
+        f"int[sizeof({kind}Mode)+State]",
+    ]
+    assert [line for line in result.single().splitlines() if "<<uses>>" in line] == [
+        "TYPEDEF_BOX ..> TYPEDEF_MODE : <<uses>>"
+    ]
+
+
+def test_unrelated_enum_constant_does_not_hide_typedef_in_sizeof_or_cast():
+    sources = {
+        "other.c": "enum { State = 3 };",
+        "main.c": "typedef int State; typedef char Row[sizeof(State) + (State)1];",
+    }
+    config = Config(transformations={"rename": {"typedef": {"^State$": "Count"}}})
+    model = Project(config).render_sources(sources).model
+    model.update_uses_fields()
+    row = model.files["main.c"].aliases["Row"]
+    assert row.uses == ["Count"]
+    assert "sizeof(Count)+(Count)1" in "".join(row.original_type.split())
+
+
+@pytest.mark.parametrize(
+    "declaration,expression",
+    [
+        ("extern int State;", "sizeof(State)"),
+        ("int State(void);", "sizeof(&State)"),
+    ],
+)
+def test_visible_values_in_bounds_survive_tag_rename(declaration, expression):
+    source = f"struct State {{ int x; }}; {declaration} typedef char Row[{expression}];"
+    config = Config(transformations={"rename": {"structs": {"^State$": "Mode"}}})
+    model = Project(config).render_sources({"main.c": source}).model
+    row = model.files["main.c"].aliases["Row"]
+    assert row.uses == []
+    assert expression in "".join(row.original_type.split())
+
+
+@pytest.mark.parametrize(
+    "category,declaration,expression",
+    [
+        ("globals", "extern int State;", "sizeof(State)"),
+        ("functions", "int State(void);", "sizeof(&State)"),
+        ("includes", "enum {State=3};", "State"),
+    ],
+)
+def test_same_stage_filters_preserve_bound_value_identity(
+    category, declaration, expression
+):
+    sources = {
+        "defs.h": declaration,
+        "main.c": '#include "defs.h"\nstruct State {int x;}; '
+        + f"typedef char Row[{expression}];",
+    }
+    config = Config(
+        include_depth=1,
+        transformations={
+            "rename": {"structs": {"^State$": "Mode"}},
+            "remove": {category: [".*"]},
+        },
+    )
+    file = Project(config).render_sources(sources).model.files["main.c"]
+    assert "Mode" in file.structs
+    assert expression in "".join(file.aliases["Row"].original_type.split())

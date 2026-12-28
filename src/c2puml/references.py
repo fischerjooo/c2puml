@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterable, Mapping
 from functools import cached_property
+from itertools import chain
 from typing import TYPE_CHECKING
 
 from .literals import LITERALS
@@ -166,6 +167,24 @@ class TypeIndex:
             for name in collection
         }
         self.names.difference_update(_BUILTINS)
+        # Snapshot before transformations can remove enum definitions.
+        self._values: dict[str, set[str]] = {}
+        for file in files.values():
+            constants = (
+                item.name for enum in file.enums.values() for item in enum.values
+            )
+            for name in chain(
+                constants,
+                (item.name for item in file.globals),
+                (fn.name for fn in file.functions),
+            ):
+                if name in self.names:
+                    self._values.setdefault(name, set()).add(file.name)
+
+    def is_value(self, path: str, name: str) -> bool:
+        """An ordinary value can share a tag name, but not a typedef."""
+        sources = self._values.get(name)
+        return bool(sources and (path in sources or self._graph.visible(path, sources)))
 
     @cached_property
     def tags(self) -> dict[tuple[str, str], dict[str, str]]:
@@ -192,7 +211,7 @@ class TypeIndex:
         found: set[str] = set()
         for spelling in spellings:
             if spelling.isidentifier():
-                if spelling in self.names:
+                if spelling in self.names and not self.is_value(path, spelling):
                     found.add(spelling)
                 continue
             if "(" in spelling:
@@ -203,7 +222,7 @@ class TypeIndex:
                 spelling = LITERALS.sub(" ", spelling)
             for kind, name in TYPE_REFERENCE.findall(spelling):
                 if not kind:
-                    if name in self.names:
+                    if name in self.names and not self.is_value(path, name):
                         found.add(name)
                     continue
                 candidates = self.tags.get((kind, name), {})

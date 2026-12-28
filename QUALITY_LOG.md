@@ -198,3 +198,25 @@ Ordinary function parameters already store simple names separately.
 Next investigate ordinary array bounds. In strict C11
 `struct State { int n; }; enum { State = 3 }; typedef int A[State];`
 the enumerator still creates a false link to the tag.
+
+## Array bounds · baseline 503abe5
+
+The shared type index now checks visible enum constants, objects and
+functions before linking or renaming ordinary names. Explicit tags remain
+distinct. Reused the include graph without extra array parsing or caching.
+
+- 614 tests passed. Clean wheel from sdist, metadata, pip check and controller
+  golden passed. Strict C11 struct, union and enum fixtures matched CLI and
+  API across two orders and three hash seeds. Split-header renames, JSON
+  recomputation, object and function controls passed. Review added checks
+  for tag renames combined with value and include filtering in one stage.
+- Same EPYC 300-file eight-round protocol. Each group declares a status tag,
+  an enum constant and Code, then a Run array of Code bounded by the constant
+  plus one, and Pair using Code and Run. Colliding names produced 400 → 300
+  links, median wall 17.2 → 17.4 ms, peak RSS 17972 → 17812 KiB. Distinct
+  names retained 300 links at 16.8 → 16.8 ms. Timing ranges overlapped.
+
+Next assess include order across sibling headers. If main.c includes defs.h
+(tag and constant) before rows.h (array) and rows.h omits its own include,
+the file-level model still links Row to the tag. Different consumers may
+supply different meanings, so project-wide suppression would be unsafe.
