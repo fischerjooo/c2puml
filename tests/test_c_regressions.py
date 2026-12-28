@@ -299,3 +299,25 @@ def test_function_type_preserves_return_and_independent_parameters():
     first.parameters[0].name = "changed"
     assert second.parameters[0].name == "channel"
     assert [f.name for f in file.globals] == ["table"]
+
+
+@pytest.mark.parametrize("defines", [None, {}])
+@pytest.mark.parametrize("opening", ["/* unfinished", "/*/", "/\\\n* unfinished"])
+def test_unterminated_comment_reports_opening_line(defines, opening):
+    source = f"int start(void) {{return 0;}}\n{opening}\nint stop(void) {{return 1;}}"
+    with pytest.raises(
+        ValueError, match=r"driver\.c: line 2: unterminated block comment"
+    ):
+        CParser().parse_source(source, "driver.c", defines=defines)
+
+
+def test_block_comment_markers_in_literals_and_line_comments():
+    source = '/* ok *\\\n/\nconst char *label = "/*";\n// /*\nint run(void) {}'
+    assert CParser().parse_source(source).functions[0].name == "run"
+
+
+def test_comment_inside_spliced_string_and_later_error():
+    source = 'const char *s = "' + "\\" * 2 + '\nn/*";\nint ok(void){return 0;}\n'
+    CParser().parse_source(source)
+    with pytest.raises(ValueError, match="line 4: unterminated block comment"):
+        CParser().parse_source(source + "/* unfinished")

@@ -13,14 +13,16 @@ from ..literals import STRING
 from .parse_utils import SPLICE
 from .parser_tokenizer import (
     CODE_WORDS,
+    SourceError,
     Token,
     TokenType,
+    check_block_comments,
     has_directive_marker,
     source_regions,
 )
 
 
-class ConditionalError(ValueError):
+class ConditionalError(SourceError):
     """Malformed or unsupported directive during explicit branch selection."""
 
 
@@ -597,6 +599,7 @@ class PreprocessorManager:
     ) -> tuple[str, set[str], list[str]]:
         """Select active text, includes and macros before parsing any declarations."""
         source = source.replace("\r\n", "\n").replace("\r", "\n")
+        check_block_comments(source, filename)
         if not has_directive_marker(source):
             if defines:
                 source = _MacroTable(defines).expand_specifiers(source)

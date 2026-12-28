@@ -825,7 +825,24 @@ replaced corrupt bytes and a symlink with the verified jar. A bad replacement
 failed before installation. Cold runs still depend on Maven. No package
 change. Next check a main-to-PR cache restore and the usual release gates.
 
+### 48 · Incomplete C input
+
+A sensor driver with an unfinished block comment on line 3 failed GCC,
+yet the prior CLI published a function inside it and replaced both models
+and the diagram. Check suspect endings with the existing lexer before
+branch selection. The installed CLI now preserves all three files. Both
+Python entry points and candidate Chromium report line 3, and the worker
+recovers on the next build. 731 installed tests passed. All 137 baseline
+diagrams and 48 browser variants matched. Eight paired single-worker runs
+on 100 device pairs (median ms, peak RSS KiB): ordinary 24.0→25.4,
+19184→19176, with 2000 warnings 41.8→43.0, 19856→19816. Identical hashes.
+This catches incomplete comments, not arbitrary C syntax errors. Recheck
+the released Studio wheel after publication.
+
 ### Consolidated release draft
+
+Unterminated C block comments now stop generation at the opening line
+before saved models or diagrams are replaced.
 
 More accurate C dependency diagrams for forward declarations, same-name
 tags and typedefs, callbacks and array bounds. Same-file function typedefs
