@@ -299,6 +299,7 @@ def _rename_files(model: ProjectModel, targets: set[str], rule: _Rule) -> None:
                 file.name = new_path.name
                 file.relative_path = new_path.as_posix()
             file.includes = {redirect(inc) for inc in file.includes}
+            file.include_order = [redirect(inc) for inc in file.include_order]
 
 
 def _apply_stage(model: ProjectModel, stage: dict) -> None:
@@ -324,11 +325,15 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
                 values = _filter_list(getattr(file, attr), rules[attr], file.name)
                 setattr(file, attr, values)
         if "includes" in rules:
-            file.includes = {
-                name
-                for item in file.includes
-                if (name := rules["includes"].apply(item)) is not None
-            }
+            renamed = {item: rules["includes"].apply(item) for item in file.includes}
+            file.includes = {name for name in renamed.values() if name is not None}
+            file.include_order = list(
+                dict.fromkeys(
+                    name
+                    for item in file.include_order
+                    if (name := renamed.get(item)) is not None
+                )
+            )
     if "files" in rules:
         _rename_files(model, targets, rules["files"])
 

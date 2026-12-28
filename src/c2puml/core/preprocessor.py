@@ -437,7 +437,11 @@ class PreprocessorManager:
         self.evaluator = PreprocessorEvaluator()
 
     def prepare(
-        self, source: str, defines: dict[str, str | int | bool] | None = None
+        self,
+        source: str,
+        defines: dict[str, str | int | bool] | None = None,
+        *,
+        include_order: list[str] | None = None,
     ) -> tuple[str, set[str], list[str]]:
         """Select active text, includes and macros before parsing any declarations."""
         source = source.replace("\r\n", "\n").replace("\r", "\n")
@@ -457,7 +461,10 @@ class PreprocessorManager:
             elif region.type is TokenType.INCLUDE:
                 match = _INCLUDE.match(region.value.replace("\n", ""))
                 if match:
-                    includes.add(match[1] or match[2])
+                    path = match[1] or match[2]
+                    if include_order is not None and path not in includes:
+                        include_order.append(path)
+                    includes.add(path)
             elif region.type is TokenType.DEFINE:
                 macros[region.value.strip()] = None
         parts.append("\n" * (source.count("\n") + 1 - line))

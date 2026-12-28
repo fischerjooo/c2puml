@@ -25,6 +25,19 @@ def include_paths(source: str, files: dict[str, FileModel]) -> dict[str, list[st
     return paths
 
 
+def ordered_headers(files: Iterable[FileModel]) -> dict[str, dict[str, int]]:
+    """Rank recorded first occurrences only, never a sorted legacy set."""
+    order: dict[str, dict[str, int]] = {}
+    for file in files:
+        if file.include_order:
+            ranks = order[file.name] = {}
+            for position, path in enumerate(file.include_order):
+                if path in file.includes:
+                    key = path.strip('<>"').replace("\\", "/").rsplit("/", 1)[-1]
+                    ranks.setdefault(key, position)
+    return order
+
+
 def reachable_files(source: str, adjacency: Mapping[str, Collection[str]]) -> set[str]:
     """Return the source and all files reachable through the supplied edges."""
     return _closure({source}, adjacency)
@@ -59,6 +72,37 @@ class IncludeGraph:
             for header in headers:
                 reverse.setdefault(header, []).append(source)
         return reverse
+
+    def earlier(
+        self,
+        source: str,
+        candidates: Collection[str],
+        order: Mapping[str, dict[str, int]],
+    ) -> set[str]:
+        """Find declarations in earlier sibling subtrees of actual consumers."""
+        if not order:
+            return set()
+        # Walk upwards on both sides. Scanning every preceding sibling for
+        # every reference becomes quadratic for wide umbrella headers.
+        positions: dict[str, int] = {}
+        for child in reachable_files(source, self._reverse):
+            for parent in self._reverse.get(child, ()):
+                if parent in order and child in order[parent]:
+                    rank = order[parent][child]
+                    positions[parent] = min(rank, positions.get(parent, rank))
+        matches = set()
+        if positions:
+            for candidate in candidates:
+                for child in reachable_files(candidate, self._reverse):
+                    if any(
+                        parent in positions
+                        and order[parent].get(child, positions[parent])
+                        < positions[parent]
+                        for parent in self._reverse.get(child, ())
+                    ):
+                        matches.add(candidate)
+                        break
+        return matches
 
     def co_visible(self, source: str) -> set[str]:
         """Files sharing at least one translation unit with source."""
@@ -184,7 +228,17 @@ class TypeIndex:
     def is_value(self, path: str, name: str) -> bool:
         """An ordinary value can share a tag name, but not a typedef."""
         sources = self._values.get(name)
-        return bool(sources and (path in sources or self._graph.visible(path, sources)))
+        if not sources:
+            return False
+        return (
+            path in sources
+            or bool(self._graph.visible(path, sources))
+            or bool(self._graph.earlier(path, sources, self._order))
+        )
+
+    @cached_property
+    def _order(self) -> dict[str, dict[str, int]]:
+        return ordered_headers(self.files.values())
 
     @cached_property
     def tags(self) -> dict[tuple[str, str], dict[str, str]]:
@@ -232,6 +286,8 @@ class TypeIndex:
                     found.update(candidates.values())
                 elif candidates:
                     visible = self._graph.visible(path, candidates)
+                    if not visible:
+                        visible = self._graph.earlier(path, candidates, self._order)
                     if len(visible) == 1:
                         found.add(candidates[visible.pop()])
         return found

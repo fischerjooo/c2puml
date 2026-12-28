@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ..models import FileModel, ProjectModel
-from ..references import IncludeGraph, forward_kind, record_tags
+from ..references import IncludeGraph, forward_kind, ordered_headers, record_tags
 from .parse_utils import LITERAL
 from .rendering import (
     ARROWS,
@@ -357,6 +357,10 @@ class Diagram:
             graph.setdefault(source, set()).add(target)
         return IncludeGraph(graph)
 
+    @cached_property
+    def _order(self):
+        return ordered_headers(self.files)
+
     def _type_id(self, filename: str, name: str) -> str | None:
         candidates = self._types.get(name)
         if not candidates:
@@ -368,6 +372,8 @@ class Diagram:
         # A project diagram may contain independent definitions with the same
         # spelling. Only walk selected includes for ambiguous names.
         matches = self._graph.visible(filename, candidates)
+        if not matches:
+            matches = self._graph.earlier(filename, candidates, self._order)
         # Keep an opaque alias for consumers that cannot see a completion.
         # Where both are visible, only the completed type is a candidate.
         targets = {

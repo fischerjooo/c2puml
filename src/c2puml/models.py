@@ -210,6 +210,7 @@ class FileModel:
     placeholder_headers: set[str] = field(default_factory=set)
     include_relations_resolved: bool = False
     relative_path: str = ""
+    include_order: list[str] = field(default_factory=list)
 
     def __post_init__(self):
         if not self.name:
@@ -244,6 +245,7 @@ class FileModel:
         if isinstance(data.get("macros"), dict):
             result["macros"] = list(data["macros"])
         for key, model in (
+            ("include_order", str),
             ("macros", str),
             ("globals", Field),
             ("functions", Function),
@@ -271,6 +273,8 @@ def _encode_record(record: Any) -> dict:
     names = _field_names(record.__class__)
     data = {name: getattr(record, name) for name in names}
     if isinstance(record, FileModel):
+        if not record.include_order:
+            del data["include_order"]
         data["includes"] = sorted(record.includes)
         data["placeholder_headers"] = sorted(record.placeholder_headers)
         data["include_relations"] = sorted(
