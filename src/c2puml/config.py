@@ -410,14 +410,7 @@ class Config(_Options):
             RenderOptions.load(_mapping(self.render, "render"))
         except ValueError as exc:
             raise ConfigError(str(exc)) from exc
-        _mapping(self.file_filters, "file_filters", {"include", "exclude"})
-        for key in ("include", "exclude"):
-            patterns = _patterns(
-                self.file_filters.get(key, []), f"file_filters.{key}", file_filter=True
-            )
-            setattr(self, f"file_{key}_patterns", patterns)
-            if key in self.file_filters:
-                self.file_filters[key] = [p.pattern for p in patterns]
+        self._compile_file_filters(normalize=True)
         for name, settings in _mapping(self.file_specific, "file_specific").items():
             key = f"file_specific.{name}"
             _mapping(settings, key, {"include_depth", "include_filter"})
@@ -516,8 +509,27 @@ class Config(_Options):
             or any(cfg.get("include_filter") for cfg in self.file_specific.values())
         )
 
+    def _compile_file_filters(self, *, normalize: bool = False) -> None:
+        # Validate both lists before replacing either compiled matcher. A failed
+        # edit must leave the previous pair usable when the caller reverts it.
+        filters = _mapping(self.file_filters, "file_filters", {"include", "exclude"})
+        compiled = {
+            key: _patterns(
+                filters.get(key, []), f"file_filters.{key}", file_filter=True
+            )
+            for key in ("include", "exclude")
+        }
+        self.file_include_patterns = compiled["include"]
+        self.file_exclude_patterns = compiled["exclude"]
+        if normalize:
+            for key in filters:
+                filters[key] = [p.pattern for p in compiled[key]]
+        self._compiled_filters = {key: values.copy() for key, values in filters.items()}
+
     def includes_file(self, file_path: str) -> bool:
         """Match a source-relative path or basename against the compiled file filters."""
+        if self.file_filters != self._compiled_filters:
+            self._compile_file_filters()
         if not self.file_include_patterns and not self.file_exclude_patterns:
             return True
         file_path = file_path.replace("\\", "/")
