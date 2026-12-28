@@ -69,13 +69,23 @@ test("reports editable diagnostics then recovers in the same worker", async ({
     expect.objectContaining({ severity: "warning", path: "motor.h", line: 2 }),
   );
   const unresolved = await generate(page, {
-    files: { "motor.c": '#include <stdio.h>\n#include "missing.h"\n' },
+    config,
+    files: {
+      [config]: "source_folders: [.]\ndefines: {USE_MOTOR: 1}",
+      "motor.c": `#include <stdio.h>
+#if !USE_MOTOR
+#include "missing.h"
+#endif
+#include "missing.h"
+#include "missing.h"
+`,
+    },
   });
   expect(unresolved.diagnostics).toEqual([
     {
       severity: "warning",
       path: "motor.c",
-      line: 2,
+      line: 5,
       message: "Unresolved include: missing.h",
     },
   ]);
