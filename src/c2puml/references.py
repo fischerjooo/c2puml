@@ -104,6 +104,14 @@ class IncludeGraph:
                         break
         return matches
 
+    def consumers(self, header: str, headers: Collection[str]) -> set[str]:
+        """Find source consumers and standalone header roots, including through cycles."""
+        return {
+            name
+            for name in reachable_files(header, self._reverse)
+            if name not in headers or name not in self._reverse
+        }
+
     def co_visible(self, source: str) -> set[str]:
         """Files sharing at least one translation unit with source."""
         return _closure(reachable_files(source, self._reverse), self._includes)

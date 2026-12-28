@@ -132,14 +132,25 @@ class ProjectIndex:
 
         for name in self.headers:
             header = self.files[name]
-            self.functions.update(
+            functions = {
                 f.name
                 for f in header.functions
                 if f.is_declaration and not self.internal(name, f.name)
-            )
-            self.globals.update(
+            }
+            objects = {
                 g.name for g in header.globals if not self.internal(name, g.name)
-            )
+            }
+            contested = (functions | objects) & self._internal.keys()
+            if contested:
+                consumers = self._include_graph.consumers(name, self.headers) or {name}
+                # In valid C a static declaration must precede a matching
+                # extern. One consumer without it establishes an external API.
+                for symbol in contested:
+                    if all(self.internal(root, symbol) for root in consumers):
+                        functions.discard(symbol)
+                        objects.discard(symbol)
+            self.functions.update(functions)
+            self.globals.update(objects)
 
     @cached_property
     def _include_graph(self) -> IncludeGraph:
