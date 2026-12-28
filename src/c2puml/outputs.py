@@ -9,7 +9,7 @@ import stat
 from collections.abc import Collection, Iterable, Mapping
 from itertools import chain
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
 
 _RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", re.I)
 _INVALID = re.compile(r'[<>:"\\|?*\x00-\x1f]')
@@ -187,8 +187,9 @@ def write_outputs(
 
 def _commit(output: Path, contents: dict[str, bytes], existing: set[str]) -> None:
     """Stage on the destination filesystem and close files before replacement."""
-    with TemporaryDirectory(dir=output) as temp:
-        stage = Path(temp)
+    stage = Path(mkdtemp(dir=output))
+    keep_backups = False
+    try:
         changes = []
         for i, (name, data) in enumerate(contents.items()):
             target = output / name
@@ -203,19 +204,45 @@ def _commit(output: Path, contents: dict[str, bytes], existing: set[str]) -> Non
                 staged.chmod(target.stat().st_mode & 0o777)
             changes.append((staged, target, backup))
 
-        applied = []
         created = {output}
+        attempted = 0
         try:
-            for staged, target, backup in changes:
+            for staged, target, _backup in changes:
                 if target.parent not in created:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     created.add(target.parent)
+                attempted += 1
                 os.replace(staged, target)
-                applied.append((target, backup))
-        except OSError:
-            for target, backup in reversed(applied):
-                if backup is None:
-                    target.unlink()
-                else:
-                    os.replace(backup, target)
+        except BaseException as failure:
+            if len(changes) == 1:
+                # One replacement leaves a complete file and has no backup.
+                raise
+            keep_backups = True
+            errors = []
+            for index in reversed(range(attempted)):
+                staged, target, backup = changes[index]
+                try:
+                    # An interrupt can arrive just after replace moved the file.
+                    if staged.exists():
+                        continue
+                    if backup is None:
+                        target.unlink(missing_ok=True)
+                    else:
+                        os.replace(backup, target)
+                except OSError as exc:
+                    action = (
+                        f"restore {target} from {backup}"
+                        if backup
+                        else f"remove {target}"
+                    )
+                    errors.append(f"{action}: {exc}")
+            if errors:
+                raise OSError(
+                    f"Output update failed ({failure!r}). Incomplete rollback. "
+                    f"Staging directory: {stage}. " + "; ".join(errors)
+                ) from failure
+            keep_backups = False
             raise
+    finally:
+        if not keep_backups:
+            shutil.rmtree(stage)

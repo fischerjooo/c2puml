@@ -301,8 +301,10 @@ means all expected diagrams match. See the [CI guide](ci.md).
 
 Each write checks destinations and stages a batch before replacing files.
 Unchanged diagrams keep their timestamps. Each replacement is atomic. If
-one fails, the writer attempts to restore earlier files. A process or machine
-failure can interrupt a multi-file update. Unrelated files stay in place.
+a replacement fails or you interrupt a batch, the writer attempts to
+restore every changed file. If recovery fails, the error identifies the
+remaining backups for manual recovery. A process or machine failure can
+interrupt a multi-file update. Unrelated files stay in place.
 
 ## Work with individual stages
 
