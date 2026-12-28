@@ -11,13 +11,14 @@ from pathlib import Path
 import tree_sitter
 
 import c2puml
+from c2puml.core.parser_tokenizer import TokenType, source_regions
+from c2puml.core.preprocessor import _INCLUDE, PreprocessorManager
 
 # Never resolve Python imports relative to an uploaded project.
 sys.path[:] = [p for p in sys.path if os.path.isabs(p)]
 WORKSPACE = Path("/project")
 SOURCE = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hxx"}
 MAX_WARNINGS = 50
-QUOTED_INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
 
 
 def workspace_path(path):
@@ -44,7 +45,7 @@ class Diagnostics(logging.Handler):
             if path.suffix in SOURCE:
                 self.source = workspace_path(path).relative_to(WORKSPACE).as_posix()
 
-    def check_includes(self, model, files):
+    def check_includes(self, model, files, defines):
         # The model already handles defines and transforms. Look up lines only
         # for active, unresolved includes written with double quotes.
         for file in model.files.values():
@@ -58,11 +59,19 @@ class Diagnostics(logging.Handler):
             if not missing:
                 continue
             path = Path(file.file_path).relative_to(WORKSPACE).as_posix()
+            # Replay only files with unresolved names. A raw text search can
+            # select a disabled branch or miss a macro-expanded header.
             source = files.get(path, "")
-            for match in QUOTED_INCLUDE.finditer(source):
-                if match[1] in missing:
-                    line = source.count("\n", 0, match.start()) + 1
-                    self.add(f"Unresolved include: {match[1]}", path, line)
+            if '"' not in source and not defines:
+                continue
+            source = source.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+            tokens = PreprocessorManager().process_file(source_regions(source), defines)
+            for token in tokens:
+                if token.type is not TokenType.INCLUDE:
+                    continue
+                match = _INCLUDE.match(token.value.replace("\n", ""))
+                if match and match[1] in missing:
+                    self.add(f"Unresolved include: {match[1]}", path, token.line)
                     missing.remove(match[1])
                     if not missing or len(self.items) >= MAX_WARNINGS:
                         break
@@ -133,7 +142,7 @@ def run(files, config, root, template, profile, transformations):
         options["roots"] = auto_roots
 
     result = project.run()
-    diagnostics.check_includes(result.model, files)
+    diagnostics.check_includes(result.model, files, project.config.defines)
     return dict(
         diagrams=result.diagrams,
         model=json.loads(result.model.to_bytes()),

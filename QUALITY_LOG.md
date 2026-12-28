@@ -358,6 +358,20 @@ Pump API renamed operations and excluded an injected helper. Its stock
 header has only public operations. Next verify the examples against the
 next wheel before updating the Studio pin.
 
+## Candidate and Studio · baseline 51fdb67
+
+The release script's distribution check built a local wheel from the
+sdist (SHA-256 prefix e1d852ac, unchanged version). All 637 installed
+tests passed. Across 15 example/profile cases, 137 diagrams matched
+byte for byte in native Python and Chromium with both the candidate
+and published 2026.3.0 (e6665c64). Candidate touch emulation passed
+import, editing, filtering, zoom, pan and export.
+
+Studio now locates unresolved headers using active preprocessor tokens.
+Both wheels reported line 4 instead of disabled line 2. Only the candidate
+resolves the macro include and now warns at line 6. Recheck this internal
+preprocessor integration with the final versioned wheel before deployment.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
