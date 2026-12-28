@@ -740,6 +740,24 @@ SHA-256 44ff66c6…e02cc32eb, 144.4 → 143.5 ms and 21,184 → 21,176 KiB.
 No consistent all-used gain. More than 16 candidate names still fall back.
 Next revisit downstream integration with the accumulated release candidate.
 
+## Downstream smoke test · baseline e02031f
+
+Temporary four-file littlefs v2.11.3 (6cb4e865), no vendored code. PyPI
+2026.3.0 wheel e6665c64 and candidate ad48103c (SHA-256 prefixes) matched
+GCC for read, write only outside LFS_READONLY, and lfs.h → lfs_util.h.
+With LFS_DEFINES=board.h, GCC -MM also listed board.h. Both release and
+baseline omitted it. Explicit builds now resolve two-step stringification
+of a whole unquoted header path. General function macros remain unsupported.
+
+719 installed tests passed. CLI, API, saved generation and Chromium matched
+eight variants (two profiles × optional header × rename), 137 baselines
+and 40 prior variants. Staged CLI and check --up-to-date passed. Candidate
+read released snapshots with a legacy warning. Rebuild on downgrade because
+2026.3.0 rejects include_order. Ten alternating pairs, EPYC 9V45 CPU 5,
+read-only rename Project.run median 24.83 → 23.87 ms, median peak RSS
+20,040 → 20,054 KiB, unchanged hash. No speed claim. Next assess diagnostics
+for active includes outside the supported subset.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -749,6 +767,8 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Two-step stringification can select a configured include path. Rebuild
+saved models from source on downgrade.
 Numeric build flags no longer force unnecessary declaration scans.
 Explicit builds recognize local extern, static, inline and _Noreturn macros.
 Default overviews honor active #undef in bare feature tests.
