@@ -630,6 +630,22 @@ Correct source visibility 0 → 300 of 300. Median 116.76 → 115.80 ms,
 median peak RSS 20,652 → 20,780 KiB. No speed claim. Next check linkage
 when an umbrella header supplies prototypes to a shared child.
 
+## Nested declarations · baseline 51c8759
+
+An extern in a child header no longer publishes unrelated definitions when
+all its consumers supply internal linkage. Any independent public consumer
+preserves the export. GCC C11 and nm confirmed both local and external
+reset/count pairs. GCC rejected the reversed extern then static order.
+This assumes valid C and complete active includes. No model change.
+
+694 installed tests passed. API, saved generation, CLI across three hash
+seeds and Chromium agreed on three cases. Studio retained 137 baseline
+diagrams and 22 other variants. Ten alternating pairs on shared EPYC
+9V45, one worker, 604 files (300 UART modules and a private consumer).
+Correct source visibility 0 → 300 of 300. Median 289.07 → 251.58 ms,
+median peak RSS 21,306 → 21,180 KiB. Load varied too much to infer speed.
+Next check active include records under conditional builds.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -639,7 +655,8 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
-Static declarations no longer export unrelated source symbols.
+Static declarations no longer export unrelated source symbols, including
+through nested extern declarations.
 Source diagrams omit extern imports and combine matching tentative globals.
 Reused projects honor edits to file filters on the next parse.
 Explicit paths respect filters and recursion in overlapping source folders.
