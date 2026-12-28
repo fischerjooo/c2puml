@@ -265,3 +265,38 @@ for regular builds. Use check to require them all. Saved stages stay offline.
 
 Next verify release parity. Published 2026.3.0 still misses macro includes
 and legacy piped encodings. Guides distinguish development behavior.
+
+## Redirected diagrams · baseline 4f22980
+
+With a café macro, cp1252 stdout exited 0 but differed from the UTF-8 file.
+ASCII exited 1. Stdin, build and generate now share one diagram writer.
+Redirects use UTF-8 bytes. Terminals and text-only streams keep text I/O.
+
+- 628 tests, wheel from sdist, metadata and pip check passed. Installed CLI
+  and API matched files across 12 redirects (ASCII, cp1252, UTF-8, UTF-16).
+  Five AUTOSAR profiles, controller golden, unchanged mtime and read-only
+  stale detection passed. Live Studio 1.1.2 on 390×844 touch Chromium
+  imported C and YAML, applied rules, edited, zoomed, panned and exported
+  SVG. Proxy certificate checks disabled for that run. No physical device.
+- Same paired disk check protocol. 300 files 29.9 → 33.0 ms, RSS 18120 →
+  18252 KiB. 1001 files 114.95 → 115.0 ms, 27418 → 28028 KiB. Timing ranges
+  overlapped. Wide cProfile showed 500 visibility calls and no single hot
+  function over 4% self time. No evidence to justify another cache.
+
+Next assess stale saved models after artifact restoration equalizes mtimes.
+Generate prefers transformed on ties by contract. Use a full build in CI.
+
+### Consolidated release draft
+
+More accurate C dependency diagrams for forward declarations, same-name
+tags and typedefs, callbacks and array bounds. Active include order and
+macro includes improve multi-file builds. Piped input accepts legacy
+encodings and redirected diagrams use UTF-8. YAML diagnostics include
+duplicate-key locations. Explicit source directories must now exist.
+Reparse C for the new namespace and include-order information.
+
+- [ ] Confirm latest GitHub and PyPI pairs, pending uploads and 24-hour gate.
+- [ ] Align package versions, guides and pins. Review exact main CI, wheel,
+      source distribution, CLI/API, golden examples and compatibility.
+- [ ] Use workflow 10, verify tag and checksums, then workflow 11 on those
+      same assets. Verify PyPI hashes, fresh install and deployed Studio wheel.
