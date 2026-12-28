@@ -88,11 +88,12 @@ the duplicate but supplies no coordinates. Do not guess a location.
 Explicit builds dropped the driver edge for `#include DRIVER` even after
 `#define DRIVER "driver.h"`. Resolve active object-like aliases in source
 order, up to 64 substitutions. Leave unknown and compound operands unresolved.
+Angle replacements requiring further substitution are skipped.
 No cross-file macro imports. Documented that duplicate JSON keys are rejected
 without positions. The decoder returns decoded pairs without offsets, even
 for differently escaped keys.
 
-- 574 tests passed. Clean wheel, sdist metadata and dependencies passed.
+- 575 tests passed. Clean wheel, sdist metadata and dependencies passed.
   For FEATURE=0 and 1 the installed CLI and Project.run matched each other
   and cpp -MM dependency selection for literal, single and chained headers.
   Verified a command-line header definition and controller golden output.
@@ -101,7 +102,7 @@ for differently escaped keys.
   and a shared driver.h under nested FEATURE and defined DRIVER guards.
   Rotate baseline literal, candidate literal and candidate two-hop alias
   across nine rounds, one warm-up and five timed renders per process.
-  Median wall ms 29.5 / 30.1 / 29.4, median peak RSS KiB 17864 / 17856 /
+  Median wall ms 29.6 / 28.4 / 28.6, median peak RSS KiB 17864 / 17856 /
   17856. All 100 edges present. Timing ranges overlapped.
 
 Next investigate missing uses edges when `typedef struct Node Node;`

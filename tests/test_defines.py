@@ -373,3 +373,11 @@ def test_header_alias_depth_and_quoted_comment_markers():
     source = '#define H64 "dir//api.h" // trailing comment\n#include '
     assert PreprocessorManager().prepare(source + "H1", aliases)[1] == {"dir//api.h"}
     assert not PreprocessorManager().prepare(source + "H0", aliases)[1]
+
+
+def test_angle_replacement_with_embedded_macro_cannot_claim_literal_header():
+    source = "#define T bad\n#define H <T.h>\n"
+    prepare = PreprocessorManager().prepare
+    assert not prepare(source + "#include H", {})[1]
+    assert prepare(source + "#include <T.h>", {})[1] == {"T.h"}
+    assert prepare(source + '#define Q "T.h"\n#include Q', {})[1] == {"T.h"}

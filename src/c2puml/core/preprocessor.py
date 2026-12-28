@@ -250,9 +250,15 @@ class _MacroTable:
             seen.add(operand)
             operand = value.strip()
         expanded = "#include " + operand
-        if seen and _INCLUDE.fullmatch(expanded):
-            return Token(TokenType.INCLUDE, expanded, token.line, token.column)
-        return token
+        if not seen or not _INCLUDE.fullmatch(expanded):
+            return token
+        # Unlike a direct <header>, angle tokens in a replacement list
+        # undergo further expansion. Don't invent an edge for a partial name.
+        if operand.startswith("<") and any(
+            word[0] in self._values for word in _NAME.finditer(operand)
+        ):
+            return token
+        return Token(TokenType.INCLUDE, expanded, token.line, token.column)
 
     def update(self, directive: str, body: str) -> str:
         """Apply an active #define or #undef and invalidate dependent guards."""

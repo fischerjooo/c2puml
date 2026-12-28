@@ -167,6 +167,9 @@ a dependency on `driver.h` when `FEATURE` is enabled.
 
 Aliases follow the definitions in effect at the include, up to 64 levels.
 Unresolved names, cycles and function-like macros add no dependency.
+Use a whole header name. Macro substitution inside an angle-bracketed
+replacement such as `#define DRIVER <NAME.h>` is unsupported when `NAME`
+is itself a macro.
 
 Definitions accept integers, strings and booleans. In explicit builds,
 conditions support integer literals, object-like macro expansion, `defined`,
