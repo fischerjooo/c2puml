@@ -372,6 +372,19 @@ Both wheels reported line 4 instead of disabled line 2. Only the candidate
 resolves the macro include and now warns at line 6. Recheck this internal
 preprocessor integration with the final versioned wheel before deployment.
 
+## Configuration write safety · baseline 3797959
+
+Project(Config.load(path)) passed check and replaced its own model.json
+configuration during a build. Both loaders now retain input paths outside
+serialized settings for the shared write preflight. Direct files, parents,
+fragments and reused project settings reject collisions before writing.
+
+The sdist-built wheel passed 641 tests, Ruff and mypy passed. Installed
+CLI and API preserved inputs under a Unicode path and produced unchanged
+output elsewhere. AUTOSAR architecture matched across three hash seeds.
+All 137 native and Chromium diagrams matched the prior candidate. Plain
+settings dictionaries carry no file history.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -380,6 +393,7 @@ macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
 Invalid include patterns stop the build instead of dropping components.
+Reusing loaded settings protects configuration files from output writes.
 Generation detects mismatched saved models after artifact restores.
 Reparse C for the new namespace and include-order information.
 

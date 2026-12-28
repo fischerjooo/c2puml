@@ -223,7 +223,10 @@ the PlantUML text.
 `Project.load()` uses only the arguments supplied to it. Pass a configuration
 path explicitly to load a file. The CLI also supports
 [automatic discovery](configuration.md#configuration-files-and-paths).
-Inspect the resolved settings on `project.config`.
+Inspect the resolved settings on `project.config`. Both `Project.load(path)`
+and `Project(Config.load(path))` protect the loaded configuration files,
+including inherited files and fragments, from output writes. Rebuilding
+a configuration from `to_dict()` keeps settings only.
 
 | Keyword | Example | Effect |
 | --- | --- | --- |

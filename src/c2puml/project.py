@@ -198,6 +198,7 @@ class Project:
             target = (directory / config.render["template"]).resolve()
             config.render["template"] = str(target)
             inputs.add(target)
+        config._inputs = frozenset(inputs)
         return cls(
             config,
             inputs,
@@ -249,7 +250,7 @@ class Project:
 
         files = {}
         save_models = write and not diagrams_only
-        inputs = self.inputs.copy()
+        inputs = self.inputs | self.config._inputs
         if stage == "generate":
             model = _latest_model(output, raw, transformed)
             if config.has_include_overrides():

@@ -136,6 +136,36 @@ def test_paths_are_portable(name):
         safe_relative_path(name, ".puml")
 
 
+@pytest.mark.parametrize("kind", ["direct", "parent", "fragments", "project"])
+def test_loaded_settings_protect_inputs_when_reused(tmp_path, kind):
+    (tmp_path / "main.c").write_text("int run(void);")
+    output = tmp_path / "données"
+    output.mkdir()
+    target = output / "model.json"
+    original = json.dumps(
+        {"source_folders": [str(tmp_path)], "output_dir": str(output)}
+    )
+    target.write_text(original)
+    path = target
+    if kind == "parent":
+        path = tmp_path / "child.json"
+        path.write_text(json.dumps({"extends": str(target)}))
+    elif kind == "fragments":
+        path = output
+    config = Project.load(path).config if kind == "project" else Config.load(path)
+    assert "_inputs" not in config.to_dict()
+    project = Project(config)
+    for stage in ("check", "build"):
+        with pytest.raises(ValueError, match="overwrite an input file.*model.json"):
+            project.run(stage, write=stage == "build")
+        assert target.read_text() == original
+        assert list(output.iterdir()) == [target]
+
+    config.output_dir = str(tmp_path / "safe")
+    project.run(write=True)
+    assert (tmp_path / "safe" / "main.puml").is_file()
+
+
 def test_output_conflicts_and_unrelated_files(tmp_path):
     for names in (["x", "x/y"], ["x/y", "X"], ["a", "A"]):
         with pytest.raises(ValueError):
