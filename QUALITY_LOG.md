@@ -333,7 +333,7 @@ two files instead of four, losing the Csm link. Invalid include regexes
 now fail with their indices even alongside valid patterns. This replaces
 warning-and-skip behavior. Valid legacy globs still work.
 
-- 636 tests, clean wheel from sdist, metadata and pip check passed. Broken
+- 637 installed tests, clean wheel from sdist, metadata and pip check passed. Broken
   settings failed across CLI/API without changing outputs. Five AUTOSAR
   profiles (12 files, eight diagrams), defines, standalone type renames,
   CI comparison, saved generation and controller golden passed. Single

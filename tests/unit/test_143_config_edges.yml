@@ -10,7 +10,7 @@ source_files:
       "source_folders": ["."],
       "output_dir": "./output",
       "file_filters": {
-        "include": ["^main\\.c$", "("],
+        "include": ["^main\\.c$", "*.h"],
         "exclude": [".*notmatching.*"]
       }
     }
