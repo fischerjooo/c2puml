@@ -247,8 +247,10 @@ run that can see the change.
   include graph. Otherwise the saved relationships carry over.
 - **Rename or removal rules** — run `transform`, then `generate`. A render
   never reapplies transformation rules.
-- **Sources, file filters or build flags** — run the full pipeline. A saved
-  model cannot recover excluded declarations.
+- **Sources, project name, file filters or build flags** — run the full pipeline. A saved
+  model cannot recover excluded declarations. The development CLI rejects
+  `-D` on `transform` and `generate`, and `--transform` on `generate`.
+  In Python, use `Project.run()` to apply changed build flags.
 
 Use `--stdout` on a full run or `generate` for a single diagram. Use
 `--diagrams-only` on a full run to leave any existing models untouched.
