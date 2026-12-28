@@ -292,7 +292,10 @@ Settings apply in this order.
 Mappings merge recursively. Later scalar values and lists replace earlier
 ones. A profile can replace an inherited `render.template` with `render.inline`
 or vice versa. Setting both in one layer, duplicate keys within a mapping
-and circular inheritance produce errors.
+and circular inheritance produce errors. For a duplicate YAML key, the
+location points to the repeated key. In Python, catch `ConfigError` and
+check `filename`, `lineno` and `colno`. Positions start at 1. Unavailable
+fields are `None`.
 
 ## Select files and includes
 

@@ -6,7 +6,7 @@ import json
 import logging
 import re
 from collections.abc import Mapping
-from copy import deepcopy
+from copy import copy, deepcopy
 from dataclasses import dataclass, field, fields
 from difflib import get_close_matches
 from pathlib import Path
@@ -31,7 +31,22 @@ _ELEMENTS = {
 
 
 class ConfigError(ValueError):
-    """Invalid project settings, with a field name or file path when available."""
+    """Invalid settings. File errors carry a filename and optional 1-based position."""
+
+    filename: str | None = None
+    lineno: int | None = None
+    colno: int | None = None
+
+    @classmethod
+    def _in_file(cls, path, error):
+        result = cls(f"{path}: {error}")
+        result.filename = str(path)
+        cause = error.__cause__
+        if isinstance(cause, json.JSONDecodeError):
+            result.lineno, result.colno = cause.lineno, cause.colno
+        elif (mark := getattr(cause, "problem_mark", None)) is not None:
+            result.lineno, result.colno = mark.line + 1, mark.column + 1
+        return result
 
 
 def _mapping(value, key, allowed=None):
@@ -88,20 +103,56 @@ def _read_file(path):
 
     import yaml
 
-    class ConfigLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+    class ConfigLoader(loader, yaml.composer.Composer):
+        def get_single_node(self):
+            # LibYAML normally resolves aliases before exposing nodes. Keep
+            # its parser, but compose potential aliases from its events so
+            # key occurrences retain their own marks.
+            if "&" in content and "*" in content:
+                yaml.composer.Composer.__init__(self)
+                return yaml.composer.Composer.get_single_node(self)
+            return super().get_single_node()
+
+        def compose_node(self, parent, index):
+            if (
+                isinstance(parent, yaml.MappingNode)
+                and index is None
+                and self.check_event(yaml.AliasEvent)
+            ):
+                mark = self.peek_event().start_mark
+                key = copy(super().compose_node(parent, index))
+                key.start_mark = mark
+                return key
+            return super().compose_node(parent, index)
+
         def construct_mapping(self, node, deep=False):
             # In YAML 1.1 plain keys like ON and OFF are booleans. Keep C
             # identifiers intact while decoding values with the safe loader.
-            return unique_mapping(
-                (self.construct_scalar(k), self.construct_object(v, deep=deep))
-                for k, v in node.value
-            )
+            mapping = {}
+            for key_node, value_node in node.value:
+                key = self.construct_scalar(key_node)
+                if key in mapping:
+                    raise yaml.constructor.ConstructorError(
+                        None, None, f"Duplicate key {key!r}", key_node.start_mark
+                    )
+                mapping[key] = self.construct_object(value_node, deep=deep)
+            return mapping
 
     try:
         # Keep YAML settings compatible with JSON model exports and reject cycles.
         data = yaml.load(content, Loader=ConfigLoader)
         json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
         return data
+    except yaml.MarkedYAMLError as exc:
+        if exc.problem_mark is None:
+            raise ConfigError(f"Invalid YAML: {exc}") from exc
+        mark = exc.problem_mark
+        raise ConfigError(
+            f"Invalid YAML: {exc.problem or exc.context} "
+            f"(line {mark.line + 1}, column {mark.column + 1})"
+        ) from exc
     # PyYAML's scalar constructors can raise built-in exceptions for malformed
     # explicitly tagged values (for example !!bool maybe or !!int "").
     except (
@@ -154,7 +205,7 @@ def _load_layer(path, cache, stack=()):
         for name, profile in profiles.items():
             _normalize(_mapping(profile, f"profiles.{name}"))
     except ValueError as exc:
-        raise ConfigError(f"{path}: {exc}") from exc
+        raise ConfigError._in_file(path, exc) from exc
 
     result = {}
     for parent in parents:
@@ -387,7 +438,7 @@ class Config(_Options):
             config._require_sources()
             return config
         except ValueError as exc:
-            raise ConfigError(f"{config_file}: {exc}") from exc
+            raise ConfigError._in_file(config_file, exc) from exc
 
     def stages(self):
         """Iterate in rule order without copying unrelated configuration data."""
@@ -411,7 +462,7 @@ class Config(_Options):
                     raise ConfigError(f"Unknown key {key!r} in transformation file")
                 _validate_stage(stage, key)
         except ValueError as exc:
-            raise ConfigError(f"{path}: {exc}") from exc
+            raise ConfigError._in_file(path, exc) from exc
 
         if not self.transformations and not self._stages:
             self.transformations = stages.pop("transformations", {})
