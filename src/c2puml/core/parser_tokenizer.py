@@ -121,11 +121,18 @@ def check_block_comments(source: str, filename: str) -> None:
     # delimiters joined across physical lines before consulting the lexer.
     if "/\\" not in source and source.find("/*", max(0, source.rfind("*/") - 1)) < 0:
         return
-    for match in _MARKERS.finditer(source):
-        if match.lastgroup == "COMMENT" and match.end() == len(source):
-            text = _SPLICE.sub("", match[0])
+    # C joins physical lines before recognizing escapes inside literals.
+    joined = _SPLICE.sub("", source) if "\\" in source else source
+    for match in _MARKERS.finditer(joined):
+        if match.lastgroup == "COMMENT" and match.end() == len(joined):
+            text = match[0]
             if text.startswith("/*") and not text[2:].endswith("*/"):
-                line = source.count("\n", 0, match.start()) + 1
+                offset = match.start()
+                for splice in _SPLICE.finditer(source):
+                    if splice.start() > offset:
+                        break
+                    offset += splice.end() - splice.start()
+                line = source.count("\n", 0, offset) + 1
                 raise SourceError(
                     f"{filename}: line {line}: unterminated block comment"
                 )

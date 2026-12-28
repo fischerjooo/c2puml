@@ -314,3 +314,10 @@ def test_unterminated_comment_reports_opening_line(defines, opening):
 def test_block_comment_markers_in_literals_and_line_comments():
     source = '/* ok *\\\n/\nconst char *label = "/*";\n// /*\nint run(void) {}'
     assert CParser().parse_source(source).functions[0].name == "run"
+
+
+def test_comment_inside_spliced_string_and_later_error():
+    source = 'const char *s = "' + "\\" * 2 + '\nn/*";\nint ok(void){return 0;}\n'
+    CParser().parse_source(source)
+    with pytest.raises(ValueError, match="line 4: unterminated block comment"):
+        CParser().parse_source(source + "/* unfinished")

@@ -832,10 +832,10 @@ yet the prior CLI published a function inside it and replaced both models
 and the diagram. Check suspect endings with the existing lexer before
 branch selection. The installed CLI now preserves all three files. Both
 Python entry points and candidate Chromium report line 3, and the worker
-recovers on the next build. 730 installed tests passed. All 137 baseline
+recovers on the next build. 731 installed tests passed. All 137 baseline
 diagrams and 48 browser variants matched. Eight paired single-worker runs
-on 100 device pairs (median ms, peak RSS KiB): ordinary 25.1→26.7,
-19182→19176, with 2000 warnings 43.9→44.1, 19856→19878. Identical hashes.
+on 100 device pairs (median ms, peak RSS KiB): ordinary 24.0→25.4,
+19184→19176, with 2000 warnings 41.8→43.0, 19856→19816. Identical hashes.
 This catches incomplete comments, not arbitrary C syntax errors. Recheck
 the released Studio wheel after publication.
 
