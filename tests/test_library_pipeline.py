@@ -235,3 +235,66 @@ def test_standalone_saves_preserve_sources_and_allow_in_place_transform(tmp_path
     assert ProjectModel.load(model).files["main.c"].functions[0].name == "Api_Run"
     assert Transformer().transform(model, config) == model
     assert ProjectModel.load(model).files["main.c"].functions[0].name == "Run"
+
+
+@pytest.mark.parametrize("failure", ["short", "interrupt", "replace"])
+def test_interrupted_transform_preserves_model(tmp_path, monkeypatch, failure):
+    path = tmp_path / ".model"
+    Parser().parse_sources({"a.h": "void Api_Run(void);"}).save(path)
+    original = path.read_bytes()
+    write = Path.write_bytes
+
+    def partial_write(target, data):
+        count = write(target, data[:10])
+        if failure == "interrupt":
+            raise KeyboardInterrupt
+        return count
+
+    def locked(source, target):
+        assert target == path.resolve()
+        assert ProjectModel.load(source).files["a.h"].functions[0].name == "Run"
+        raise PermissionError("locked")
+
+    if failure == "replace":
+        monkeypatch.setattr(os, "replace", locked)
+    else:
+        monkeypatch.setattr(Path, "write_bytes", partial_write)
+    with pytest.raises(KeyboardInterrupt if failure == "interrupt" else OSError):
+        Transformer().transform(
+            path, {"transformations": {"rename": {"functions": {"^Api_": ""}}}}
+        )
+    assert path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_model_save_respects_existing_permissions(tmp_path):
+    model = Parser().parse_sources({"main.c": "int main(void);"})
+    path = tmp_path / "saved.json"
+    with pytest.raises(FileNotFoundError):
+        model.save(tmp_path / "missing" / path.name)
+    path.write_bytes(b"original")
+    path.chmod(0o444)
+    try:
+        with pytest.raises(PermissionError):
+            model.save(path)
+        assert path.read_bytes() == b"original"
+    finally:
+        path.chmod(0o640)
+    mode = path.stat().st_mode
+    model.save(path, indent=2)
+    assert path.stat().st_mode == mode
+    assert path.read_bytes() == model.to_bytes(indent=2)
+
+
+def test_model_save_follows_symlink(tmp_path):
+    target = tmp_path / "model.json"
+    target.write_bytes(b"old")
+    link = tmp_path / "current"
+    try:
+        link.symlink_to(target.name)
+    except OSError as exc:
+        pytest.skip(f"Cannot create symlink: {exc}")
+    model = Parser().parse_sources({"a.h": "void run(void);"})
+    model.save(link)
+    assert link.is_symlink()
+    assert target.read_bytes() == model.to_bytes()

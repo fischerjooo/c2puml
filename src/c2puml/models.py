@@ -10,6 +10,7 @@ from itertools import chain
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from .outputs import write_model
 from .references import TypeIndex
 from .utils import unique_mapping
 
@@ -338,7 +339,7 @@ class ProjectModel:
         return _dumps(self, indent).encode("utf-8")
 
     def save(self, file_path: str | Path, *, indent: int | None = None) -> None:
-        Path(file_path).write_bytes(self.to_bytes(indent=indent))
+        write_model(Path(file_path), self.to_bytes(indent=indent))
 
     @classmethod
     def from_dict(cls, data: dict) -> ProjectModel:

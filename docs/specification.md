@@ -358,6 +358,9 @@ assert any(f.name == "Api_Init" for f in raw.files["api.h"].functions)
   Omit `output_file` to transform a saved model in place.
 - `model.save("review.json", indent=2)` and `ProjectModel.load("review.json")`
   round-trip the model. `model.to_bytes()` returns compact UTF-8 JSON.
+  Saving stages one file in the destination directory, which must be
+  writable. Replacement follows symlinks and preserves permission bits.
+  Other hard links keep the old contents. Ownership and ACLs may change.
   Lists keep their existing order, including in older saved models. Use
   `member_order: source` under `render` to show declaration order in a new build.
 

@@ -399,6 +399,19 @@ at three hash seeds matched baseline. Six alternating warm pairs on EPYC
 in place, median 94.08 → 89.93 ms. Ranges overlapped, model bytes matched.
 Preflight assumes paths stay stable during the write.
 
+## Interrupted model saves · baseline b1187d4
+
+A 64-byte POSIX file limit truncated a 447-byte model during in-place
+transformation. Shared staging now preserves all 447 bytes. Short writes,
+KeyboardInterrupt and blocked replacement left no temporary files. The
+CLI preserved both snapshots and the diagram under a 2 KiB limit.
+
+650 installed tests passed. All 137 native diagrams and three AUTOSAR
+hash seeds matched baseline. Same six-pair EPYC 1,001-file benchmark
+63.10 → 63.02 ms median, identical model bytes. Replacement is per file.
+No crash durability or multi-file atomicity guarantee. Hard links retain
+old data and ownership or ACLs may change.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -409,6 +422,7 @@ duplicate-key locations. Explicit source directories must now exist.
 Invalid include patterns stop the build instead of dropping components.
 Project and standalone stages protect loaded configuration files from
 output writes. Omit the transform output instead of passing an empty string.
+Model saves stage before replacement and require a writable directory.
 Generation detects mismatched saved models after artifact restores.
 Reparse C for the new namespace and include-order information.
 
