@@ -326,6 +326,26 @@ No new cache. Diagram-only writes and checks skip model serialization.
 Next verify the release bundle against Studio and pinned CI examples.
 Snapshot-only generation remains unsuitable as a live source check.
 
+## Component filters · baseline e7b682b
+
+AUTOSAR Demo with includes ^Demo/ and ^Csm/[ returned check status 0 and
+two files instead of four, losing the Csm link. Invalid include regexes
+now fail with their indices even alongside valid patterns. This replaces
+warning-and-skip behavior. Valid legacy globs still work.
+
+- 637 installed tests, clean wheel from sdist, metadata and pip check passed. Broken
+  settings failed across CLI/API without changing outputs. Five AUTOSAR
+  profiles (12 files, eight diagrams), defines, standalone type renames,
+  CI comparison, saved generation and controller golden passed. Single
+  outputs matched across three hash seeds.
+- Same six-pair EPYC disk checks with *.c and *.h filters. 300 files
+  21.8 → 23.85 ms and 18272 → 18296 KiB. 1001 files 92.05 → 94.30 ms
+  and 27532 → 27948 KiB. Timing ranges overlapped. Link counts unchanged.
+
+Live Studio telemetry and AUTOSAR recipes passed with 2026.3.0. Next fix
+the Layered firmware example. Depths 1 and 2 currently yield identical
+diagrams because the headers do not include each other.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -333,6 +353,7 @@ tags and typedefs, callbacks and array bounds. Active include order and
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Invalid include patterns stop the build instead of dropping components.
 Generation detects mismatched saved models after artifact restores.
 Reparse C for the new namespace and include-order information.
 

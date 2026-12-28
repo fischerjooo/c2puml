@@ -340,6 +340,10 @@ If two directories contain the same basename, select one with
 `file_filters` before parsing. A root selector alone cannot resolve the
 collision.
 
+Check every include pattern. Version 2026.3.0 can skip an invalid expression
+when another one is valid. The development version rejects the whole list
+and reports each invalid index, so a typo cannot silently drop a component.
+
 **`module.yaml`**
 
 ```yaml

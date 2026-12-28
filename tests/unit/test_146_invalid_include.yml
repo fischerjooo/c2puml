@@ -1,0 +1,21 @@
+---
+description: "A malformed component filter stops generation"
+source_files:
+  "main.c": |
+      int main(void) { return 0; }
+
+  "config.json": |
+    {
+      "project_name": "ConfigEdges",
+      "source_folders": ["."],
+      "output_dir": "./output",
+      "file_filters": {
+        "include": ["^main\\.c$", "("],
+        "exclude": [".*notmatching.*"]
+      }
+    }
+---
+assertions:
+  execution:
+    exit_code: 1
+    stdout_contains: "file_filters.include[1]"
