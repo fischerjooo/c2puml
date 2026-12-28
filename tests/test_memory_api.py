@@ -69,6 +69,18 @@ def test_memory_filters_duplicates_and_single_result():
         Project(config).render_sources({"a.h": ""})
 
 
+@pytest.mark.parametrize(
+    "encoding", ["utf-8", "utf-8-sig", "cp1252", "utf-16", "utf-32"]
+)
+def test_stdin_decodes_source_bytes(encoding, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    source = "// café\n" + HEADER
+    stream = io.TextIOWrapper(io.BytesIO(source.encode(encoding)), encoding="ascii")
+    monkeypatch.setattr("sys.stdin", stream)
+    assert main(["--stdin", "sensor.h"]) == 0
+    assert capsys.readouterr().out == convert(source, filename="sensor.h")
+
+
 def test_stdin_profile_and_error_stream(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     Path("c2puml.yaml").write_text("profiles: {api: {render: {header: 'title API'}}}")

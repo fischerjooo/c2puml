@@ -21,7 +21,11 @@ def _decode(data: bytes) -> tuple[str, str]:
 
 def read_source(file_path: str | Path) -> str:
     with open(file_path, "rb") as stream:
-        data = stream.read()
+        return decode_source(stream.read())
+
+
+def decode_source(data: bytes) -> str:
+    """Decode C input consistently across files and binary streams."""
     # ASCII has no byte order mark and needs no encoding detection.
     return data.decode("ascii") if data.isascii() else _decode(data)[1]
 
