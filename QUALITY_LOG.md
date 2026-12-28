@@ -713,6 +713,33 @@ Sorted diagram JSON SHA-256 in every case:
 `5c801805deaf45870c6d6da62e1fbcba9d5ce71881468ce35b139691fe1507e3`.
 Next assess representative large profiles before expanding the probe limit.
 
+## Numeric build flags · baseline 49105cb
+
+Keep 16 probes. Count identifier-led replacements, including aliases, so
+numeric flags still select conditions without forcing declaration scans.
+714 installed tests passed. Saved generation, CLI across three seeds, API
+and Chromium matched at 17, 64 and 256 names plus 137 baseline diagrams
+and 37 prior variants.
+
+Same 200-file device workload and hash as above, CPU 5, eight alternating
+pairs after warmup per profile. Two specifier names, remaining flags numeric.
+Median Project.run ms (unused / 25% of sources using LOCAL / all using it).
+Mixed profiles passed numbers as strings.
+
+| Names | Unused | Mixed | Used |
+| --- | --- | --- | --- |
+| 15 | 33.9 → 35.0 | — | 76.7 → 75.5 |
+| 16 | 33.8 → 29.7 | — | 82.4 → 79.9 |
+| 17 | 87.4 → 44.9 | 69.7 → 41.6 | 71.4 → 71.3 |
+| 64 | 70.7 → 30.7 | 75.2 → 43.8 | 70.7 → 70.8 |
+| 256 | 82.4 → 34.4 | 77.3 → 48.5 | 77.5 → 69.6 |
+
+Median peak RSS changes ranged from −134 to +32 KiB. 602-file UART control
+with 96 numeric strings and active inline helpers, ten pairs, identical
+SHA-256 44ff66c6…e02cc32eb, 144.4 → 143.5 ms and 21,184 → 21,176 KiB.
+No consistent all-used gain. More than 16 candidate names still fall back.
+Next revisit downstream integration with the accumulated release candidate.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -722,7 +749,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
-Files without matching macro names skip unnecessary scanning for small profiles.
+Numeric build flags no longer force unnecessary declaration scans.
 Explicit builds recognize local extern, static, inline and _Noreturn macros.
 Default overviews honor active #undef in bare feature tests.
 Static declarations no longer export unrelated source symbols, including

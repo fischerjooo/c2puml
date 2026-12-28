@@ -653,3 +653,32 @@ def test_specifier_scan_preserves_aliases_and_spliced_names(extra):
     prepare = PreprocessorManager().prepare
     assert prepare(source, macros)[0] == source.replace("FAST", "static inline", 1)
     assert prepare("FA\\\nST int g(void);", macros)[0] == "static inline\n int g(void);"
+
+
+def test_numeric_flags_do_not_exhaust_specifier_probes(monkeypatch):
+    from c2puml.core import preprocessor
+
+    flags = {f"FLAG{i}": " 0x1 " for i in range(128)}
+    flags.update({f"ALIAS{i}": "LOCAL" for i in range(15)})
+    flags["LOCAL"] = "static inline"
+    source = "#if FLAG0\nint f(void){return FLAG1;}\n#endif"
+    monkeypatch.setattr(preprocessor, "CODE_WORDS", None)
+    assert "return FLAG1" in PreprocessorManager().prepare(source, flags)[0]
+
+
+@pytest.mark.parametrize("aliases", [15, 16])
+def test_late_specifier_aliases_with_numeric_profiles(aliases):
+    flags = {f"FLAG{i}": i for i in range(64)}
+    flags.update({f"API{i}": " FLAG0 " for i in range(aliases)})
+    source = """#undef FLAG0
+#define FLAG0 extern
+API0 int imported;
+#undef FLAG0
+#define FLAG0 1
+#if FLAG0
+API0 int unchanged;
+#endif
+"""
+    text = PreprocessorManager().prepare(source, flags)[0]
+    assert "extern int imported;" in text
+    assert "API0 int unchanged;" in text
