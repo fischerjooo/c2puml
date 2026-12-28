@@ -891,7 +891,22 @@ baseline diagrams and 108 prior browser variants matched. Ten paired CLI
 runs per trial, median ms: 99→90 and 120→120, same bytes, no speed claim.
 Repeat valid and missing -s checks with the versioned release wheel.
 
+### 53 · First-run source directories
+
+Previously init -s api.h wrote a config that failed check. The installed
+CLI now rejects files and missing directories before creating anything.
+The suggested init -s . --root api.h passed check and rendered the header.
+Nested JSON and YAML projects with spaces matched across CLI, API and
+candidate Chromium. Existing files survived repeat init. 788 installed
+tests passed, 137 baseline diagrams and 108 prior browser variants matched.
+Two trials of ten paired init runs, median ms: 72.9→76.2 and 66.9→64.8.
+No consistent speed change. Directory existence does not guarantee matching
+sources. Repeat init and check on the versioned wheel before release.
+
 ### Consolidated release draft
+
+`init -s` now requires existing directories. Create them first and select
+individual files with `--root`.
 
 CLI snapshot commands reject invalid explicit source directories.
 Omit `-s` for offline snapshot replay.
