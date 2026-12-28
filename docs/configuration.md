@@ -119,7 +119,8 @@ Choose how c2puml evaluates conditional directives.
 - **Default overview.** With no definitions supplied, the scanner selects
   top-level branches and can keep multiple nested alternatives inside a
   visible guard. A top-level `#if FEATURE` with an unknown name can remain
-  visible. Use an explicit build when the diagram must reflect a variant.
+  visible. In development builds, an active `#undef FEATURE` makes that
+  test false until a new definition. Use an explicit build for a variant.
 
 ### Save and override definitions
 
@@ -155,7 +156,9 @@ equivalent library calls.
 Each file starts with a fresh copy of the supplied definitions. Active
 `#define` and `#undef` directives change that file's macro table in source
 order. An `#include` records a dependency without importing the header's
-macros. Supply shared feature flags explicitly if they live in another file.
+macros. Supply shared feature flags explicitly, for example `-DENABLE=1`.
+If targets use different values in a shared header, diagram each target
+separately with its own definitions and source selection.
 
 Use literal include paths with 2026.3.0. In the development version,
 an explicit build also accepts an object-like include macro that expands

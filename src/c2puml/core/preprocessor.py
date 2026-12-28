@@ -391,12 +391,15 @@ class PreprocessorEvaluator:
     def __init__(self, macros: dict[str, str] | None = None) -> None:
         self.macro_values = dict(macros or {})
         self.defined_macros = set(self.macro_values)
+        self._undefined: set[str] = set()
 
     def add_define(self, name: str, value: str = ""):
+        self._undefined.discard(name)
         self.defined_macros.add(name)
         self.macro_values[name] = value
 
     def add_undef(self, name: str):
+        self._undefined.add(name)
         self.defined_macros.discard(name)
         self.macro_values.pop(name, None)
 
@@ -409,7 +412,10 @@ class PreprocessorEvaluator:
     def evaluate_condition(self, condition: str) -> bool:
         condition = condition.strip()
         if _NAME.fullmatch(condition) and not self.is_defined(condition):
-            return condition.lower() not in ("false", "no")
+            return condition not in self._undefined and condition.lower() not in (
+                "false",
+                "no",
+            )
         try:
             return _evaluate(condition, self.macro_values)
         except ConditionalError:
