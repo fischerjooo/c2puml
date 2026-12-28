@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from ..literals import STRING
+from .parse_utils import SPLICE
 from .parser_tokenizer import (
     CODE_WORDS,
     Token,
@@ -265,9 +266,13 @@ class _MacroTable:
         resolved: dict[str, str] = {}
 
         def replace(match: re.Match[str]) -> str:
-            word = match[0]
-            if match.lastgroup or word not in self._values:
-                return word
+            raw = match[0]
+            if match.lastgroup:
+                return raw
+            # C joins continued identifiers before looking up macro names.
+            word = re.sub(SPLICE, "", raw) if "\\" in raw else raw
+            if word not in self._values:
+                return raw
             if word not in resolved:
                 value = self._replacement(word)
                 resolved[word] = (
@@ -275,7 +280,9 @@ class _MacroTable:
                     if value and _QUALIFIERS.fullmatch(value)
                     else word
                 )
-            return resolved[word]
+            if raw != word and resolved[word] != word:
+                return resolved[word] + "\n" * raw.count("\n")
+            return raw if raw != word else resolved[word]
 
         return CODE_WORDS.sub(replace, source)
 

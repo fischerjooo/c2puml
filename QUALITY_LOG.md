@@ -459,13 +459,13 @@ diagrams. Median render run 203.35 → 203.87 ms, peak RSS medians 20,636 →
 Explicit builds now expand short const, volatile and restrict qualifier
 lists through active object-like aliases. In 300 GCC-checked UART modules,
 CTRL fields and Channel links went from zero to 300 each. Nested fields,
-bit widths and overrides matched GCC 14 C11 checks. Definitions remain
+bit widths, spliced identifiers and overrides matched GCC 14 C11 checks. Definitions remain
 file-local. Supplying __IO in YAML cleared the consumer's syntax warning.
 
-663 installed tests passed. Chromium matched native output for 137 unchanged
+664 installed tests passed. Chromium matched native output for 137 unchanged
 diagrams and three register variants. Six alternating pairs, EPYC 9V45,
-one worker, 601 files, 300 diagrams. Median run 144.01 → 146.59 ms, peak
-RSS medians 20,000 → 20,198 KiB. Timing ranges overlapped.
+one worker, 601 files, 300 diagrams. Median run 129.63 → 133.73 ms, peak
+RSS medians 20,000 → 20,126 KiB. Timing ranges overlapped.
 
 ### Consolidated release draft
 

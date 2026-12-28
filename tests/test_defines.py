@@ -465,3 +465,16 @@ typedef int __IO; __IO field;
     mixed = "A B MIX EMPTY CALL(RO_FLAG) OTHER"
     macros = {**defines, "A": "B", "B": "A", "MIX": "volatile int", "EMPTY": ""}
     assert prepare("#define CALL(x) volatile\n" + mixed, macros)[0].strip() == mixed
+
+
+def test_qualifier_expansion_joins_identifiers_before_macro_lookup():
+    source = "int IO\\\nStatus;\nextern ACC\\\nESS int x;\nint Device\\\nIO;"
+    defines = {"IO": "volatile", "ACCESS": "volatile"}
+    text, _, _ = PreprocessorManager().prepare(source, defines)
+    assert text.count("\n") == source.count("\n")
+    file = CParser().parse_source(source, defines=defines)
+    assert [(g.name, g.type) for g in file.globals] == [
+        ("IOStatus", "int"),
+        ("x", "extern volatile int"),
+        ("DeviceIO", "int"),
+    ]
