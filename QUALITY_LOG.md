@@ -646,6 +646,23 @@ Correct source visibility 0 → 300 of 300. Median 289.07 → 251.58 ms,
 median peak RSS 21,306 → 21,180 KiB. Load varied too much to infer speed.
 Next check active include records under conditional builds.
 
+## Active undef in overview · baseline f0e30f1
+
+GCC -MM showed a shared header needs different dependencies in two targets.
+One model per file cannot preserve both. Use separate source selections and
+explicit flags. No cross-file macro import. Fixed a local error where the
+default overview selected debug after #undef TRACE. GCC C11 and nm showed
+release and restored. Unknown guards retain their existing overview behavior.
+
+696 installed tests passed. CLI across three hash seeds, saved generation,
+API and Chromium matched for three configurations. Studio retained 137
+baseline diagrams and 25 earlier variants. Ten alternating pairs on EPYC
+9V45, one worker, 601 GCC-checked files. Correct release diagrams 0 → 300,
+median 71.57 → 77.73 ms with added record output, median peak RSS 19,758 →
+19,760 KiB. Identical-output defined(TRACE) control 78.18 → 76.32 ms,
+19,764 KiB both. No speed claim. Next investigate false source definitions
+when a local macro expands to extern.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -655,6 +672,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Default overviews honor active #undef in bare feature tests.
 Static declarations no longer export unrelated source symbols, including
 through nested extern declarations.
 Source diagrams omit extern imports and combine matching tentative globals.
