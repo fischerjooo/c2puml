@@ -440,6 +440,11 @@ Parameter names do not create type links. For example, after
 `typedef int Status;`, a callback taking `int Status` has no dependency
 on the typedef. A callback taking `Status code` does.
 
+In array bounds, the resolver checks values declared in the file or its
+transitive includes. With `enum { State = 3 };`,
+`int slots[State]` creates no link to `struct State`. An explicit
+`sizeof(struct State)` still links to the tag.
+
 ### Limits
 
 The parser recovers recognizable declarations from incomplete input.
