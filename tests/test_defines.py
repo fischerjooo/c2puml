@@ -662,8 +662,9 @@ def test_numeric_flags_do_not_exhaust_specifier_probes(monkeypatch):
 
     flags = {f"FLAG{i}": " 0x1 " for i in range(128)}
     flags.update({f"ALIAS{i}": "LOCAL" for i in range(15)})
+    flags["MASK"] = "UINT8_C(1)"
     flags["LOCAL"] = "static inline"
-    source = "#if FLAG0\nint f(void){return FLAG1;}\n#endif"
+    source = "#if FLAG0\n/** \\brief Read. */\nint f(void){return FLAG1;}\n#endif"
     monkeypatch.setattr(preprocessor, "CODE_WORDS", None)
     assert "return FLAG1" in PreprocessorManager().prepare(source, flags)[0]
 
@@ -858,3 +859,32 @@ def test_split_return_wrapper_preserves_function_location():
     for suffix in ("(*callback)(void);", "#undef API\nversion(void);"):
         code = "#define API(T) T\nAPI(int)\n" + suffix
         assert "API(int)" in PreprocessorManager().prepare(code, {})[0]
+
+
+@pytest.mark.parametrize(
+    "defines, expected", [({}, "int8_t"), ({"STATUS": "int16_t"}, "int16_t")]
+)
+def test_fixed_width_interface_types(defines, expected):
+    source = """#ifndef STATUS
+#define STATUS int8_t
+#endif
+#define RESULT STATUS
+typedef RESULT (*Read)(void);
+typedef struct { Read read; STATUS status; } Device;
+"""
+    text = (
+        Project.load(roots="api.h", defines=defines)
+        .render_sources({"api.h": source})
+        .single()
+    )
+    assert f"alias of {expected}(* Read)" in text
+    assert f"+ {expected} status" in text
+    assert "TYPEDEF_DEVICE ..> TYPEDEF_READ : <<uses>>" in text
+
+
+def test_fixed_width_specifier_limits():
+    macros = {"REG": "volatile uint32_t", "BAD": "REG int8_t", "CUSTOM": "device_t"}
+    source = 'REG data; BAD x; CUSTOM y; "REG" /* REG */'
+    assert PreprocessorManager().prepare(source, macros)[0] == source.replace(
+        "REG", "volatile uint32_t", 1
+    )

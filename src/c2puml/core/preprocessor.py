@@ -46,7 +46,8 @@ _INCLUDE_CALL = re.compile(r"([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*)\s*\)")
 _HEADER_PATH = re.compile(r"[A-Za-z0-9_./-]+")
 _MAX_MACRO_DEPTH = 64
 _SPECIFIER = (
-    r"(?:const|volatile|restrict|extern|static|inline|__inline|__inline__|_Noreturn)"
+    r"(?:const|volatile|restrict|extern|static|inline|__inline|__inline__|_Noreturn"
+    r"|u?int(?:8|16|32|64)_t)"
 )
 _SPECIFIERS = re.compile(rf"{_SPECIFIER}(?:\s+{_SPECIFIER}){{0,2}}")
 # C preprocessing evaluates integer expressions as intmax_t or uintmax_t.
@@ -254,8 +255,10 @@ class _MacroTable:
     def _define(self, name: str, value: str | None) -> None:
         self._values[name] = value
         # Empty export annotations disappear in explicit builds.
-        # Numeric feature flags still participate in conditions.
-        if value is not None and (not value or _NAME.match(value)):
+        # Calls like UINT8_C(1) cannot be a list of specifier names.
+        if value is not None and (
+            not value or (_NAME.match(value) and "(" not in value)
+        ):
             self._candidates.add(name)
             if not self._has_specifiers and (not value or _SPECIFIERS.fullmatch(value)):
                 self._has_specifiers = True
@@ -312,6 +315,9 @@ class _MacroTable:
                 return None
         if result.count("extern") + result.count("static") > 1:
             return None
+        # The fixed-width names are the only supported type specifiers.
+        if len(result) > 1 and sum(word.endswith("_t") for word in result) > 1:
+            return None
         return " ".join(result)
 
     def expand_specifiers(self, source: str) -> str:
@@ -332,7 +338,7 @@ class _MacroTable:
         # hide a name, and any alias in the table may expand to a specifier.
         if (
             len(self._candidates) <= 16
-            and "\\" not in source
+            and ("\\" not in source or not re.search(SPLICE, source))
             and not any(name in source for name in self._candidates)
         ):
             return source
