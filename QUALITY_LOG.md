@@ -613,6 +613,23 @@ correct). Median 173.93 → 168.63 ms, overlapping ranges, median peak RSS
 20,652 KiB both. Distinct type spellings remain separate. Next: a static
 header prototype can mark an unrelated same-name source function public.
 
+## Internal linkage · baseline 98b7e01
+
+Static header names no longer publish unrelated source functions or globals.
+The project index checks inherited linkage through recorded includes even
+at diagram depth zero. External declarations still match by C symbol name,
+independent of argument names. This does not validate C type compatibility
+or distinguish mutually exclusive branches without configured defines.
+
+GCC C11 and nm confirmed local and external reset/count pairs. 693 installed
+tests passed. Three projects matched saved regeneration, API, CLI across
+three hash seeds and Chromium. Studio also matched 137 unchanged diagrams
+and 19 earlier variants. Ten alternating pairs on EPYC 9V45, one worker,
+601 UART files plus an unrelated private header with 300 static prototypes.
+Correct source visibility 0 → 300 of 300. Median 116.76 → 115.80 ms,
+median peak RSS 20,652 → 20,780 KiB. No speed claim. Next check linkage
+when an umbrella header supplies prototypes to a shared child.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -622,6 +639,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Static declarations no longer export unrelated source symbols.
 Source diagrams omit extern imports and combine matching tentative globals.
 Reused projects honor edits to file filters on the next parse.
 Explicit paths respect filters and recursion in overlapping source folders.

@@ -346,12 +346,14 @@ class Generator:
                     ):
                         continue
                     exported = header or (
-                        item.name in index.functions and not item.is_static
+                        item.name in index.functions
+                        and not item.is_static
+                        and not index.internal(file.name, item.name)
                     )
                 elif section == "globals":
                     exported = header or (
                         item.name in index.globals
-                        and "static" not in item.type.partition("[")[0].split()
+                        and not index.internal(file.name, item.name)
                     )
                 else:
                     exported = header
