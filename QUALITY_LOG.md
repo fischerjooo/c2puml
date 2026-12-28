@@ -346,6 +346,18 @@ Live Studio telemetry and AUTOSAR recipes passed with 2026.3.0. Next fix
 the Layered firmware example. Depths 1 and 2 currently yield identical
 diagrams because the headers do not include each other.
 
+## Studio include depth · baseline 3b30623
+
+Layered firmware showed the same four include links at depths 1 and 2.
+Rooting at main.c and using the sensor temperature type in service.h
+gives one direct link at 1 and adds service.h → sensor.h at 2. Strict
+C11 compile and execution, released 2026.3.0 CLI and Chromium example
+sweep passed. The browser test changes depth through the form.
+
+Pump API renamed operations and excluded an injected helper. Its stock
+header has only public operations. Next verify the examples against the
+next wheel before updating the Studio pin.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name

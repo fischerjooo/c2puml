@@ -97,6 +97,21 @@ test("all examples render and the template drives the preview", async ({
       await expect(page.locator("#raw pre")).toContainText(" as Demo");
       await ready(page);
     }
+    if (title === "Layered firmware") {
+      await page.locator("[data-view=puml]").click();
+      const diagram = page.locator("#raw pre");
+      const direct = "MAIN --> HEADER_SERVICE : <<include>>";
+      const nested = "HEADER_SERVICE --> HEADER_SENSOR : <<include>>";
+      await expect(diagram).toContainText(direct);
+      await expect(diagram).not.toContainText("HEADER_SENSOR");
+      await page.locator('#tree [title="c2puml.yaml"]').click();
+      await page.locator("#formToggle").click();
+      await page.getByLabel("Include depth").fill("2");
+      await page.getByLabel("Include depth").blur();
+      await expect(diagram).toContainText(nested);
+      await expect(diagram).toContainText(direct);
+      await ready(page);
+    }
     if (title === "Many files")
       await expect(page.locator("#diagramList option")).toHaveCount(120);
   }
