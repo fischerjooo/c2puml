@@ -903,7 +903,23 @@ Two trials of ten paired init runs, median ms: 72.9→76.2 and 66.9→64.8.
 No consistent speed change. Directory existence does not guarantee matching
 sources. Repeat init and check on the versioned wheel before release.
 
+### 54 · Starter output paths
+
+Previously init -o api.c succeeded and check immediately rejected the file.
+Reuse output validation before creating starter files or directories. Guard
+against blocked ancestors and conflicts with the planned config, template
+and default models. The installed CLI rejected eight invalid paths each
+for nested YAML and JSON. A new path with spaces through a directory link
+passed check without creation, then built byte-identically to the API.
+Repeated init preserved existing files. 798 installed tests, 137 baseline
+diagrams and 110 Chromium variants passed. Two ten-pair init trials,
+median ms: 65.8→67.3 and 66.2→68.1. Recheck the packaged starter flow
+before release. Run check with the chosen profile to validate actual outputs.
+
 ### Consolidated release draft
+
+`init` checks the output directory and starter file paths before writing.
+New output directories remain valid.
 
 `init -s` now requires existing directories. Create them first and select
 individual files with `--root`.

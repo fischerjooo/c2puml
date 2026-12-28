@@ -222,7 +222,8 @@ That flattens includes and loses the original file boundaries. See
 
 Use `init` to save a starter configuration. Add `--template` if you also
 want an editable Jinja layout. Choose unused filenames because `init`
-never overwrites an existing configuration or template.
+never overwrites an existing configuration or template. Give `-o` a
+directory path. It can be new, and the build creates it when writing outputs.
 
 ```sh
 c2puml init -c local.yaml -s src -s include -o diagrams --template layout.j2

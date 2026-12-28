@@ -9,9 +9,10 @@ import os
 import sys
 from pathlib import Path
 
-from .config import Jobs, read_config
+from .config import Config, Jobs, read_config
 from .core.parser import source_directory
 from .core.rendering import RenderOptions
+from .outputs import output_directory, validate_destinations
 from .project import STAGES, Project, Result, convert
 from .utils import decode_source
 
@@ -274,6 +275,19 @@ def _init(args):
     template = Path(args.template) if args.template else None
     if template:
         settings["render"]["template"] = _relative(template, path.parent)
+    # Preflight the starter files together before creating either parent.
+    starters = [path, template] if template else [path]
+    planned = {item.resolve() for item in starters}
+    if len(planned) != len(starters):
+        raise ValueError("Configuration and template must use different paths")
+    models = (Config.model_output_path, Config.model_transformed_output_path)
+    destination = base / output
+    validate_destinations(destination, models, planned)
+    planned.update((destination / name).resolve() for name in models)
+    for item in starters:
+        if os.path.lexists(item):
+            raise FileExistsError(f"File already exists: {item}")
+        output_directory(item.parent, planned)
     text = (
         json.dumps(settings, indent=2) + "\n"
         if path.suffix.lower() == ".json"

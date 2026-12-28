@@ -74,6 +74,21 @@ def protect_inputs(
             raise ValueError(f"Output would overwrite an input file: {source}")
 
 
+def output_directory(output: Path, planned_files: Collection[Path] = ()) -> Path:
+    """Resolve a directory and reject file ancestors without creating it."""
+    base = output.resolve()
+    for ancestor in (base, *base.parents):
+        if ancestor in planned_files:
+            raise ValueError(
+                f"Output directory conflicts with an input file: {ancestor}"
+            )
+        if ancestor.exists():
+            if not ancestor.is_dir():
+                raise ValueError(f"Output directory is a file: {ancestor}")
+            break
+    return base
+
+
 def validate_destinations(
     output: Path, names: Iterable[str], inputs: Collection[Path]
 ) -> set[str]:
@@ -82,13 +97,7 @@ def validate_destinations(
     Resolve the base once. Check each distinct subdirectory before its children,
     so no path below the output directory can redirect a write through a link.
     """
-    base = output.resolve()
-    for ancestor in (base, *base.parents):
-        if ancestor.exists():
-            if not ancestor.is_dir():
-                raise ValueError(f"Output directory is a file: {ancestor}")
-            break
-
+    base = output_directory(output, inputs)
     files: set[str] = set()
     folders: set[str] = set()
     checked: set[Path] = set()
