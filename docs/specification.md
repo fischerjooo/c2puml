@@ -412,6 +412,8 @@ assert file.globals[0].name == "notify"
 | `int (*lookup)(int id);` | Object holding a function pointer |
 | `int (*lookup(int id))[4];` | Function returning a pointer to an array of four integers |
 | `int (*table[4])(int id);` | Array of four function pointers |
+| `typedef void ISR(void); extern ISR tick;` | Function declared through a type defined earlier in the same file |
+| `typedef void ISR(void); extern ISR *vector;` | Object holding a pointer to that function type |
 
 ### From source to model
 

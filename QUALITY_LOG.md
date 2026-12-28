@@ -440,10 +440,25 @@ Three runs of six alternating warm pairs on EPYC 9V45, 1,001 files, one
 worker. Build medians ranged 84.59–89.51 ms before and 85.76–94.62 ms
 after, with mixed direction and substantial timing noise.
 
+## Function-type declarations · baseline 8b095a9
+
+GCC 14 strict C11 and object symbols confirmed that an ISR typedef can
+declare functions as well as pointer objects. The same-file typedef table
+now retains signatures through aliases. Across 300 synthetic driver
+header/source pairs with TRACE enabled, 1,200 misclassified functions
+moved out of globals, leaving the expected 600 pointer objects.
+
+659 installed tests passed. Chromium and native output matched for all
+137 baseline diagrams plus the IRQ fixture. CLI bytes matched across three
+seeds. Six alternating pairs on EPYC 9V45, one worker, 600 files, 300
+diagrams. Median render run 203.35 → 203.87 ms, peak RSS medians 20,636 →
+20,764 KiB. Ranges overlapped. Typedefs in other headers remain ambiguous.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
-tags and typedefs, callbacks and array bounds. Active include order and
+tags and typedefs, callbacks and array bounds. Same-file function typedefs
+now classify handler declarations correctly. Active include order and
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
