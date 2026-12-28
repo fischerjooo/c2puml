@@ -301,6 +301,17 @@ def _report_check(result: Result, output: str, *, compare: bool, as_json: bool) 
     return int(bool(outdated))
 
 
+def _write_diagram(text: str) -> None:
+    """Keep redirected PlantUML byte-identical to the UTF-8 file writer."""
+    stream = sys.stdout
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None or stream.isatty():
+        stream.write(text)
+    else:
+        stream.flush()
+        buffer.write(text.encode("utf-8"))
+
+
 def _run(args):
     if args.command == "init":
         return _init(args)
@@ -342,7 +353,7 @@ def _run(args):
     if args.stdin is not None:
         buffer = getattr(sys.stdin, "buffer", None)
         source = sys.stdin.read() if buffer is None else decode_source(buffer.read())
-        sys.stdout.write(convert(source, filename=args.stdin, config=config))
+        _write_diagram(convert(source, filename=args.stdin, config=config))
         return
     if args.print_config:
         settings = config.to_dict()
@@ -356,7 +367,7 @@ def _run(args):
     )
     diagrams = result.diagrams
     if args.stdout:
-        sys.stdout.write(result.single())
+        _write_diagram(result.single())
     elif args.command == "check":
         return _report_check(
             result, config.output_dir, compare=args.up_to_date, as_json=args.json

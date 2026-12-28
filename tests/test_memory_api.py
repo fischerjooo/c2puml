@@ -155,3 +155,39 @@ def test_explicit_macro_include_matches_literal_diagram():
         "#include DRIVER", '#include "driver.h"'
     )
     assert project.render_sources(sources).single() == result.single()
+
+
+@pytest.mark.parametrize("encoding", ["ascii", "cp1252", "utf-8"])
+def test_redirected_diagrams_match_files_byte_for_byte(tmp_path, monkeypatch, encoding):
+    monkeypatch.chdir(tmp_path)
+    source = '#define LABEL "café"\nint read(void) { return 1; }\n'
+    Path("api.c").write_bytes(source.encode())
+    project = Project.load(sources=".", output="out")
+    result = project.run(write=True)
+    expected = Path("out/api.puml").read_bytes()
+    assert b"caf\xc3\xa9" in expected
+    assert (
+        expected
+        == result.single().encode()
+        == convert(source, filename="api.c").encode()
+    )
+    for args in (
+        ["--stdin", "api.c"],
+        ["-s", ".", "--stdout"],
+        ["generate", "-o", "out", "--stdout"],
+    ):
+        stdout = io.TextIOWrapper(io.BytesIO(), encoding=encoding, newline="\r\n")
+        monkeypatch.setattr("sys.stdout", stdout)
+        monkeypatch.setattr("sys.stdin", io.StringIO(source))
+        assert main(args) == 0
+        stdout.flush()
+        assert stdout.buffer.getvalue() == expected
+
+
+def test_text_only_stdout_still_receives_diagrams(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    stdout = io.StringIO()
+    monkeypatch.setattr("sys.stdout", stdout)
+    monkeypatch.setattr("sys.stdin", io.StringIO(HEADER))
+    assert main(["--stdin", "sensor.h"]) == 0
+    assert stdout.getvalue() == convert(HEADER, filename="sensor.h")

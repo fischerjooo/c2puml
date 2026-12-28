@@ -75,7 +75,9 @@ void Api_Trace(void) {}
 
 Use `--stdin` to read one file from a pipeline. The logical filename
 selects header declarations (`.h`) or implementation definitions (`.c`).
-The CLI sends PlantUML to stdout and errors to stderr.
+The CLI sends PlantUML to stdout and errors to stderr. In the development
+version, redirected `--stdin` and `--stdout` diagrams use the same UTF-8
+bytes as generated files, regardless of the console encoding.
 
 ```sh
 c2puml --stdin api.h -DTRACE < include/api.h
