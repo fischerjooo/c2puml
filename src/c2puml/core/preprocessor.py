@@ -226,14 +226,26 @@ class _MacroTable:
     """Macros and the conditions they determine within one translation unit."""
 
     def __init__(self, defines: dict[str, str | int | bool]) -> None:
-        self._values: dict[str, str | None] = {
-            name: str(int(value)) if isinstance(value, bool) else str(value)
-            for name, value in defines.items()
-        }
+        self._values: dict[str, str | None] = {}
         self._conditions: dict[str, bool] = {}
-        self._has_specifiers = any(
-            _SPECIFIERS.fullmatch(v.strip()) for v in self._values.values() if v
-        )
+        self._candidates: set[str] = set()
+        self._has_specifiers = False
+        for name, value in defines.items():
+            if isinstance(value, str):
+                self._define(name, value.strip())
+            else:
+                self._values[name] = str(int(value))
+
+    def _define(self, name: str, value: str | None) -> None:
+        self._values[name] = value
+        # Only identifier-led replacements can be specifiers or aliases.
+        # Numeric feature flags still participate in conditions.
+        if value and _NAME.match(value):
+            self._candidates.add(name)
+            if not self._has_specifiers and _SPECIFIERS.fullmatch(value):
+                self._has_specifiers = True
+        else:
+            self._candidates.discard(name)
 
     def condition(self, directive: str, body: str) -> bool:
         if directive.endswith("def"):
@@ -294,9 +306,9 @@ class _MacroTable:
         # Bound substring probes for large macro tables. A line splice can
         # hide a name, and any alias in the table may expand to a specifier.
         if (
-            len(self._values) <= 16
+            len(self._candidates) <= 16
             and "\\" not in source
-            and not any(name in source for name in self._values)
+            and not any(name in source for name in self._candidates)
         ):
             return source
 
@@ -349,11 +361,10 @@ class _MacroTable:
             if rest.strip():
                 raise ConditionalError("expected a single macro name")
             self._values.pop(name, None)
+            self._candidates.discard(name)
         else:
             value = None if rest.startswith("(") else rest.strip()
-            self._values[name] = value
-            if value and _SPECIFIERS.fullmatch(value):
-                self._has_specifiers = True
+            self._define(name, value)
         self._conditions.clear()
         return name
 
