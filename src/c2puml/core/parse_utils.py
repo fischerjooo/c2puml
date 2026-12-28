@@ -7,11 +7,11 @@ import re
 from ..literals import CHARACTER as CHARACTER
 from ..literals import LITERAL as LITERAL
 from ..literals import LITERALS, sub_unquoted
+from ..literals import SPLICE as SPLICE
 from ..literals import STRING as STRING
 
 # C joins continued lines before recognizing comments. Delimiters can straddle
 # those joins, but the directive scanner still needs the original line numbers.
-SPLICE = r"\\[ \t]*\n"
 _GAP = rf"(?:{SPLICE})*"
 COMMENT = (
     rf"/{_GAP}/(?:[^\n]*{SPLICE})*[^\n]*"

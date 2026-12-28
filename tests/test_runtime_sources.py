@@ -96,3 +96,37 @@ def test_scanner_and_grammar_agree_on_continued_lines(spaces: str) -> None:
         ("int", "value"),
         ("int", "last"),
     ]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("defines", [None, {}])
+@pytest.mark.parametrize("tail", ["n/*", '"//', '"/*'])
+def test_split_escape_does_not_hide_following_declarations(newline, defines, tail):
+    source = (
+        'int before;\nconst char *s = "' + "\\" * 2 + "\n" + tail + '";\n'
+        "#define FLAG \\\n1\n"
+        "/* int hidden; */\nint ok(void) {return FLAG;}\n"
+    ).replace("\n", newline)
+    model = CParser().parse_source(source, defines=defines)
+    assert [g.name for g in model.globals] == ["before", "s"]
+    assert model.globals[1].value == '"\\' + tail + '"'
+    assert [f.name for f in model.functions] == ["ok"]
+    with pytest.raises(ConditionalError, match="line 8: #error"):
+        CParser().parse_source(source + "#error bad", defines={})
+
+
+def test_ordinary_splice_keeps_unrelated_escaped_backslash():
+    source = 'const char *s = "a\\\\b\\\nc";'
+    assert CParser().parse_source(source).globals[0].value == '"a\\\\b\\\nc"'
+
+
+@pytest.mark.parametrize("count", [2, 3, 4, 5])
+def test_only_split_escapes_require_literal_normalization(count):
+    literal = '"' + "\\" * count + '\nn/*"'
+    model = CParser().parse_source(
+        f"const char *s = {literal}; int ok(void) {{return 0;}}"
+    )
+    assert model.globals[0].value == (
+        literal if count % 2 else literal.replace("\\\n", "")
+    )
+    assert model.functions[0].name == "ok"
