@@ -45,7 +45,8 @@ c2puml -s src -s include --root '*.h' -o diagrams/api --diagrams-only
 
 Explicit `--root` arguments replace the profile's roots for this run.
 Every selector must match after filtering and renaming. Overlapping matches
-appear once.
+appear once. With overlapping source folders, an existing file path uses
+the first folder that selects it after recursion and file filters apply.
 
 ### Minimal inputs for the commands in this guide
 

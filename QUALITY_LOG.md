@@ -522,6 +522,20 @@ Six alternating warm Chromium pairs over 15 projects measured medians
 pass that stops at the first selected .c file. Recheck the internal
 discovery helper against the final wheel before updating Studio.
 
+## Overlapping source folders · baseline 2dadc46
+
+An explicit disk path now uses the first folder that discovers it after
+recursion and filters. Previously a parent could hide a nested folder's
+valid selector. The installed API, CLI and candidate Chromium worker agreed
+on four GCC-valid variants with the header link intact. 671 installed
+tests passed and all 137 baseline diagrams matched. Until release, use
+the unique basename in Studio when a nested path fails.
+
+Six alternating warm pairs on EPYC 9V45, one worker, 601 files, 300
+explicit roots in overlapping folders. Median load and run 180.34 → 171.85
+ms, peak RSS medians 20,524 → 20,590 KiB. Timing ranges overlapped and
+output hashes matched.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -531,6 +545,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Explicit paths respect filters and recursion in overlapping source folders.
 Invalid include patterns stop the build instead of dropping components.
 Project and standalone stages protect loaded configuration files from
 output writes. Omit the transform output instead of passing an empty string.
