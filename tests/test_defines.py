@@ -330,3 +330,54 @@ def test_digraph_define_tokens():
         tokens = CTokenizer().tokenize("%:define X 1", compact=compact)
         assert tokens[0].type is TokenType.DEFINE
         assert tokens[0].value == "#define X 1"
+
+
+def test_header_aliases_follow_active_definitions_at_each_include():
+    source = """\
+#define SELECTED DRIVER
+#if FEATURE
+#include /* build */ SELECTED // "decoy.h"
+#undef DRIVER
+#define DRIVER <next.h>
+#include SELECTED
+#else
+#include "inactive.h"
+#endif
+#undef DRIVER
+#include SELECTED
+"""
+    _, includes, macros = PreprocessorManager().prepare(
+        source, {"FEATURE": 1, "DRIVER": '"first.h"'}
+    )
+    assert includes == {"first.h", "next.h"}
+    assert macros == ["#define SELECTED DRIVER"]
+
+
+def test_unresolved_include_operands_do_not_create_dependencies():
+    source = """\
+#define A B
+#define B A
+#define CALL(x) "ignored.h"
+#define TWO "a.h" "b.h"
+#include A
+#include CALL(x)
+#include TWO
+#include UNKNOWN // "missing.h"
+#include "real.h"
+"""
+    assert PreprocessorManager().prepare(source, {})[1] == {"real.h"}
+
+
+def test_header_alias_depth_and_quoted_comment_markers():
+    aliases = {f"H{i}": f"H{i + 1}" for i in range(64)}
+    source = '#define H64 "dir//api.h" // trailing comment\n#include '
+    assert PreprocessorManager().prepare(source + "H1", aliases)[1] == {"dir//api.h"}
+    assert not PreprocessorManager().prepare(source + "H0", aliases)[1]
+
+
+def test_angle_replacement_with_embedded_macro_cannot_claim_literal_header():
+    source = "#define T bad\n#define H <T.h>\n"
+    prepare = PreprocessorManager().prepare
+    assert not prepare(source + "#include H", {})[1]
+    assert prepare(source + "#include <T.h>", {})[1] == {"T.h"}
+    assert prepare(source + '#define Q "T.h"\n#include Q', {})[1] == {"T.h"}
