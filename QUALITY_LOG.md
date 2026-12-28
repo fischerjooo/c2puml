@@ -597,6 +597,22 @@ Ten alternating full CLI pairs on a single C file with a define, rules,
 template and variable measured medians 99.41 → 103.20 ms (ranges 87–115
 and 85–179 ms). No reliable performance change.
 
+## Source global definitions · baseline d8783d7
+
+GCC C11 and nm confirmed one initialized ready, one local ticks and an
+imported remote. Source sections previously listed four ready entries,
+two ticks and a remote definition. They now show each matching definition
+once, retain initializers and distinguish array parameter static from
+object storage. Headers and model declarations remain available.
+
+691 installed tests passed. CLI bytes matched across three seeds, saved
+generation and API. Chromium matched 137 unchanged diagrams and 19 variants.
+Ten alternating pairs on EPYC 9V45, one worker, 601 GCC-checked files.
+All 300 diagrams now omit the import and show one counter (previously zero
+correct). Median 173.93 → 168.63 ms, overlapping ranges, median peak RSS
+20,652 KiB both. Distinct type spellings remain separate. Next: a static
+header prototype can mark an unrelated same-name source function public.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -606,6 +622,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Source diagrams omit extern imports and combine matching tentative globals.
 Reused projects honor edits to file filters on the next parse.
 Explicit paths respect filters and recursion in overlapping source folders.
 Invalid include patterns stop the build instead of dropping components.
