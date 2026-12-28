@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -201,7 +201,7 @@ class Diagram:
         self._aliases: dict[str, int] = {}
         self._file_ids: dict[str, str] = {}
         self._types: defaultdict[str, dict[str, str | None]] = defaultdict(dict)
-        self._opaque: dict[tuple[str, str], set[str]] = {}
+        self._opaque: dict[tuple[str, str], Collection[str]] = {}
         self._nodes(index, roots)
         # The default groups types by file. An explicit alternative order
         # can put e.g. enums before records or headers before sources.
@@ -236,7 +236,7 @@ class Diagram:
 
     def _forward_targets(
         self, index: ProjectIndex, roots: list[DiagramFile]
-    ) -> dict[tuple[str, str], str]:
+    ) -> dict[tuple[str, str], tuple[str, str]]:
         """Bind direct same-name tag aliases only within a selected translation unit."""
         if "alias" not in self.options.kinds:
             return {}
@@ -253,11 +253,11 @@ class Diagram:
         if not forwards:
             return {}
 
-        definitions: dict[tuple[str, str], set[str]] = defaultdict(set)
+        definitions: dict[tuple[str, str], dict[str, str]] = defaultdict(dict)
         for file in self.files:
             for kind, tag, name in record_tags(file):
-                if tag == name:
-                    definitions[kind, name].add(file.name)
+                if tag == name or name == f"{kind} {tag}":
+                    definitions[kind, tag][file.name] = name
 
         # A shared opaque header can be completed differently by separate
         # roots. Never choose one implementation for the entire diagram.
@@ -270,18 +270,18 @@ class Diagram:
             )
             for filename in visible & forwards.keys():
                 for name, kind in forwards[filename].items():
-                    matches = visible & definitions[kind, name]
+                    matches = visible & definitions[kind, name].keys()
                     target = matches.pop() if len(matches) == 1 else None
                     key = (filename, name)
                     if targets.setdefault(key, target) != target:
                         targets[key] = None
         bound = {}
         for (filename, name), target in targets.items():
+            records = definitions[forwards[filename][name], name]
             if target is None:
-                kind = forwards[filename][name]
-                self._opaque[filename, name] = definitions[kind, name]
+                self._opaque[filename, name] = records.keys()
             else:
-                bound[filename, name] = target
+                bound[filename, name] = target, records[target]
         return bound
 
     def _nodes(self, index: ProjectIndex, roots: list[DiagramFile]) -> None:
@@ -351,8 +351,8 @@ class Diagram:
                         )
                     )
 
-        for (filename, name), target in forwards.items():
-            self._types[name][filename] = self._types[name][target]
+        for (filename, name), (target, key) in forwards.items():
+            self._types[name][filename] = self._types[key][target]
 
     @cached_property
     def _graph(self) -> IncludeGraph:

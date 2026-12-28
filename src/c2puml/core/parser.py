@@ -11,6 +11,7 @@ from typing import Optional
 
 from ..config import Config
 from ..models import FileModel, ProjectModel
+from ..references import qualify_shared_tags
 from ..utils import read_source
 from .declarations import extract_declarations
 from .preprocessor import ConditionalError, PreprocessorManager
@@ -40,6 +41,7 @@ def _assemble(
         model.files[file.name] = file
     if sort:
         model.files = dict(sorted(model.files.items()))
+    qualify_shared_tags(model.files)
     model.update_uses_fields()
     for file in model.files.values():
         # Match the order of dictionary keys in a saved and reloaded model.

@@ -87,6 +87,7 @@ class Declarations:
         self.source, self.spellings = source_map
         self.origin = 0
         self.typedefs: set[str] = set()
+        self.record_names: dict[str, str] = {}
         self.signatures: dict[bytes, tuple[tuple[str, str], ...]] = {}
         self.names: set[str] = set()
         self.numbering: dict[tuple[str, str], int] = {}
@@ -206,13 +207,26 @@ class Declarations:
         name = primary or tag
         if not name:
             if owner:
-                name = self.anonymous_name(f"{owner}_{label}")
+                name = self.anonymous_name(f"{owner.split()[-1]}_{label}")
                 self.model.anonymous_relationships.setdefault(owner, []).append(name)
             elif spec.parent and spec.parent.type == "type_definition":
                 name = self.anonymous_name(f"{label}_target")
             else:
                 name = self.anonymous_name(f"__anonymous_{kind}", "__")
-        tag_name = tag if primary else ""
+        # Separate owners before visiting nested members. Tags share one
+        # namespace across record kinds, distinct from typedef identifiers.
+        if primary and primary != tag:
+            previous = self.record_names.get(primary)
+            if previous and previous != "typedef":
+                self.model._qualify_tag(previous, primary)
+            self.record_names[primary] = "typedef"
+        elif tag and not primary:
+            if self.record_names.get(tag) == "typedef":
+                name = f"{kind} {tag}"
+            else:
+                self.record_names[tag] = kind
+        tag_name = tag if primary or name != tag else ""
+        anonymous = bool(primary and not tag)
         if kind == "enum":
             values = []
             for item in body.named_children:
@@ -220,13 +234,19 @@ class Declarations:
                 if item.type == "enumerator" and key:
                     value = item.child_by_field_name("value")
                     values.append(EnumValue(key, self.words(value) if value else None))
-            self.model.enums[name] = Enum(name, values, tag_name=tag_name)
+            self.model.enums[name] = Enum(
+                name, values, tag_name=tag_name, is_anonymous_typedef=anonymous
+            )
         else:
             record: Struct | Union
             if kind == "struct":
-                record = self.model.structs[name] = Struct(name, tag_name=tag_name)
+                record = self.model.structs[name] = Struct(
+                    name, tag_name=tag_name, is_anonymous_typedef=anonymous
+                )
             else:
-                record = self.model.unions[name] = Union(name, tag_name=tag_name)
+                record = self.model.unions[name] = Union(
+                    name, tag_name=tag_name, is_anonymous_typedef=anonymous
+                )
             self.pending.append((body, record))
         return f"{kind} {tag}" if tag and not primary else name
 

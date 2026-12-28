@@ -419,8 +419,12 @@ the diagram shows a single `Node` with a self-reference. The model retains
 the typedef. A combined diagram keeps it separate if some selected sources
 see only the opaque type or complete it differently.
 
-A reference to a tagged record follows the tag even if an unrelated
-typedef has the same spelling.
+When a tag and a distinct record typedef share a name, the model keeps
+both. For example, `struct Node { int raw; };` and
+`typedef struct { float value; } Node;` use keys `struct Node` and `Node`.
+The optional JSON field `is_anonymous_typedef` marks the second record.
+Reparse older inputs to recover any declaration missing from saved JSON.
+
 When several files define the same tag, a local definition wins. Otherwise
 the parser follows the includes in the model. It omits ambiguous links
 when multiple definitions are reachable. Combined diagrams use the selected
