@@ -682,3 +682,38 @@ API0 int unchanged;
     text = PreprocessorManager().prepare(source, flags)[0]
     assert "extern int imported;" in text
     assert "API0 int unchanged;" in text
+
+
+def test_two_stage_include_stringification_tracks_current_macros():
+    source = """#define STR(x) RAW(x)
+#define RAW(name) #name
+#define SELECT CONFIG
+#if ENABLE
+#include STR(SELECT)
+#endif
+#undef CONFIG
+#define CONFIG next.h
+#include STR(CONFIG)
+#undef RAW
+#define RAW(x) "other.h"
+#undef CONFIG
+#define CONFIG ignored.h
+#include STR(CONFIG)
+"""
+    parser = CParser()
+    file = parser.parse_source(
+        source, defines={"CONFIG": "inc/board-v2.h", "ENABLE": 1}
+    )
+    assert file.include_order == ["inc/board-v2.h", "next.h"]
+    assert parser.parse_source(source, defines={}).includes == {"next.h"}
+
+
+@pytest.mark.parametrize("value", ['"board.h"', "DIR/board.h", "CONFIG", "a.h b.h"])
+def test_stringification_rejects_partial_or_recursive_header_names(value):
+    source = """#define STR(x) RAW(x)
+#define RAW(x) #x
+#define DIR inc
+#include STR(CONFIG)
+#include RAW(CONFIG)
+"""
+    assert not CParser().parse_source(source, defines={"CONFIG": value}).includes

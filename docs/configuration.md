@@ -173,7 +173,16 @@ a dependency on `driver.h` when `FEATURE` is enabled.
 ```
 
 Aliases follow the definitions in effect at the include, up to 64 levels.
-Unresolved names, cycles and function-like macros add no dependency.
+Explicit builds also recognize two-step stringification of a whole unquoted
+path such as `-DCONFIG=board.h` with these definitions in the same file.
+
+```c
+#define STR(x) RAW(x)
+#define RAW(x) #x
+#include STR(CONFIG)
+```
+
+Unresolved names, cycles and other function-like macros add no dependency.
 Use a whole header name. Macro substitution inside an angle-bracketed
 replacement such as `#define DRIVER <NAME.h>` is unsupported when `NAME`
 is itself a macro.
@@ -241,6 +250,8 @@ compare the expected diagram files and `--json` for machine-readable output.
 See the [CI guide](ci.md) for examples and exit codes.
 
 When restoring CI artifacts, keep both JSON files from the same build.
+Include the c2puml version in cache keys. After a downgrade, rebuild from
+source because older versions may reject newer model fields.
 In the development version, `generate` checks the raw file against the
 fingerprint in the transformed model when that model wins. A mismatch
 stops generation, even on tied timestamps. Run `transform` if the raw

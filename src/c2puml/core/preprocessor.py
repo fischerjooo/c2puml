@@ -31,6 +31,12 @@ _LITERAL = re.compile(
     r"(0[xX][a-fA-F0-9]+|0[bB][01]+|[0-9]+)"
     r"([uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?"
 )
+# Only the two-stage include idiom: STR(x) RAW(x), RAW(y) #y.
+_STRINGIZER = re.compile(
+    r"\(\s*([A-Za-z_]\w*)\s*\)\s*(?:#\s*\1|([A-Za-z_]\w*)\s*\(\s*\1\s*\))"
+)
+_INCLUDE_CALL = re.compile(r"([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*)\s*\)")
+_HEADER_PATH = re.compile(r"[A-Za-z0-9_./-]+")
 _MAX_MACRO_DEPTH = 64
 _SPECIFIER = (
     r"(?:const|volatile|restrict|extern|static|inline|__inline|__inline__|_Noreturn)"
@@ -229,6 +235,7 @@ class _MacroTable:
         self._values: dict[str, str | None] = {}
         self._conditions: dict[str, bool] = {}
         self._candidates: set[str] = set()
+        self._stringizers: dict[str, str] = {}
         self._has_specifiers = False
         for name, value in defines.items():
             if isinstance(value, str):
@@ -331,12 +338,30 @@ class _MacroTable:
 
         return CODE_WORDS.sub(replace, source)
 
+    def _stringized_header(self, operand: str) -> str | None:
+        call = _INCLUDE_CALL.fullmatch(operand)
+        if not call:
+            return None
+        inner = self._stringizers.get(call[1])
+        if not inner or self._stringizers.get(inner) != "#":
+            return None
+        # The outer call expands its argument before the inner # operator.
+        # Reject partial substitutions, quoting and token manipulation.
+        path = self._replacement(call[2])
+        if not path or not _HEADER_PATH.fullmatch(path) or "//" in path:
+            return None
+        if any(word[0] in self._values for word in _NAME.finditer(path)):
+            return None
+        return f'"{path}"'
+
     def resolve_include(self, token: Token) -> Token:
         """Resolve only whole header names, using definitions at this include."""
         if token.value.startswith(('#include "', "#include <")):
             return token
         command = _directive(token)
-        operand = self._replacement(command[1]) if command else None
+        if not command:
+            return token
+        operand = self._replacement(command[1]) or self._stringized_header(command[1])
         if not operand:
             return token
         expanded = "#include " + operand
@@ -357,6 +382,7 @@ class _MacroTable:
             raise ConditionalError("missing macro name")
         name = identifier[0]
         rest = body[identifier.end() :]
+        self._stringizers.pop(name, None)
         if directive == "undef":
             if rest.strip():
                 raise ConditionalError("expected a single macro name")
@@ -365,6 +391,12 @@ class _MacroTable:
         else:
             value = None if rest.startswith("(") else rest.strip()
             self._define(name, value)
+            if (
+                value is None
+                and (match := _STRINGIZER.fullmatch(rest))
+                and match[1] != match[2]
+            ):
+                self._stringizers[name] = match[2] or "#"
         self._conditions.clear()
         return name
 
