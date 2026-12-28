@@ -203,28 +203,29 @@ Status start(Driver *driver);
   ),
   demo(
     "Layered firmware",
-    "Change include depth to follow dependencies across layers.",
+    "Set include_depth to 2 in c2puml.yaml to follow service.h to sensor.h.",
     {
       "app/main.c":
-        '#include "service.h"\nint main(void) { return Service_Run(); }\n',
-      "service/service.h": "int Service_Run(void);\n",
+        '#include "service.h"\nint main(void) { return Service_OverLimit(80); }\n',
+      "service/service.h":
+        '#include "sensor.h"\nint Service_OverLimit(Temperature limit);\n',
       "service/service.c": `#include "service.h"
-#include "sensor.h"
 
-int Service_Run(void) {
-    return Sensor_Read() > 80 ? 1 : 0;
+int Service_OverLimit(Temperature limit) {
+    return Sensor_Read() > limit;
 }
 `,
-      "io/sensor.h": "int Sensor_Read(void);\n",
+      "io/sensor.h":
+        "typedef int Temperature;\nTemperature Sensor_Read(void);\n",
       "io/sensor.c": `#include "sensor.h"
 
-int Sensor_Read(void) {
+Temperature Sensor_Read(void) {
     /* Simulate a temperature reading in degrees Celsius. */
     return 25;
 }
 `,
       "c2puml.yaml":
-        "include_depth: 1\nsource_folders: [app, service, io]\nrender:\n  scope: project\n  sections: [functions]\n",
+        "include_depth: 1\nsource_folders: [app, service, io]\nrender:\n  roots: [main.c]\n  sections: [functions]\n",
     },
     "app/main.c",
     "c2puml.yaml",
