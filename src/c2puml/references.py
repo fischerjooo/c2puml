@@ -115,6 +115,12 @@ def record_tags(file) -> Iterable[tuple[str, str, str]]:
             yield kind, record.tag_name or name, name
 
 
+def forward_kind(name: str, spelling: str) -> str | None:
+    """Return the tag kind only for direct aliases such as typedef struct T T."""
+    kind, _, tag = spelling.partition(" ")
+    return kind if tag == name and kind in ("struct", "union", "enum") else None
+
+
 def qualify_shared_tags(files: dict[str, FileModel]) -> None:
     """Qualify bare tags that share a translation unit with a distinct typedef."""
     ordinary: dict[str, set[str]] = {}
@@ -123,6 +129,9 @@ def qualify_shared_tags(files: dict[str, FileModel]) -> None:
             if record.is_anonymous_typedef or (
                 record.tag_name and record.tag_name != name
             ):
+                ordinary.setdefault(name, set()).add(file.name)
+        for name, alias in file.aliases.items():
+            if forward_kind(name, alias.original_type) is None:
                 ordinary.setdefault(name, set()).add(file.name)
     if not ordinary:
         return

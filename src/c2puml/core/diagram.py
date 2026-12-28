@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ..models import FileModel, ProjectModel
-from ..references import IncludeGraph, record_tags
+from ..references import IncludeGraph, forward_kind, record_tags
 from .parse_utils import LITERAL
 from .rendering import (
     ARROWS,
@@ -243,12 +243,8 @@ class Diagram:
         forwards: dict[str, dict[str, str]] = defaultdict(dict)
         for file in self.files:
             for name, alias in file.aliases.items():
-                kind, _, tag = alias.original_type.partition(" ")
-                if (
-                    tag == name
-                    and kind in ("struct", "union", "enum")
-                    and kind in self.options.kinds
-                ):
+                kind = forward_kind(name, alias.original_type)
+                if kind is not None and kind in self.options.kinds:
                     forwards[file.name][name] = kind
         if not forwards:
             return {}

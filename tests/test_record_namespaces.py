@@ -137,3 +137,24 @@ def test_qualified_tag_rename_preserves_the_ordinary_identifier():
     assert ModelVerifier().verify_model(result.model) == (True, [])
     result.model.update_uses_fields()
     assert records["Pair"].uses == ["X", "struct Y"]
+
+
+def test_callback_and_tag_links_survive_split_headers_and_json():
+    sources = {
+        "main.c": '#include "api.h"\nstruct Owner { Action run; struct Action command; };',
+        "api.h": '#include "tag.h"\ntypedef void (*Action)(struct Action *);',
+        "tag.h": "struct Action { int event; };",
+    }
+    config = Config(include_depth=2)
+    result = Project(config).render_sources(sources)
+    model = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    model.update_uses_fields()
+    assert model.to_bytes() == result.model.to_bytes()
+    assert model.files["api.h"].aliases["Action"].uses == ["struct Action"]
+    assert model.files["main.c"].structs["Owner"].uses == ["Action", "struct Action"]
+    assert Generator(config).render_project(model) == result.diagrams
+    assert result.single().count("<<uses>>") == 3
+    assert (
+        result.single()
+        == Project(config).render_sources(dict(reversed(sources.items()))).single()
+    )
