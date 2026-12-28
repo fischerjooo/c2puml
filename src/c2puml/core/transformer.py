@@ -410,7 +410,9 @@ class Transformer:
         logger.info("Step 2: Transforming model: %s", model_file)
         if not isinstance(config_file, (Mapping, Config)):
             config_file = load_config_from_path(config_file)
-        model = self.transform_model(ProjectModel.load(model_file), config_file)
+        model = self.transform_model(
+            ProjectModel.load(model_file, as_raw=True), config_file
+        )
         output_path = output_file or model_file
         model.save(output_path)
         logger.info("Step 2 complete! Transformed model saved to: %s", output_path)

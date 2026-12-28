@@ -211,3 +211,57 @@ def test_project_rejects_ambiguous_stages(folder):
         project.run("check", write=True)
     with pytest.raises(ValueError, match="diagrams_only"):
         project.run("parse", diagrams_only=True)
+
+
+@pytest.mark.parametrize("offset", [0, 10])
+def test_restored_models_cannot_silently_reuse_old_dependencies(tmp_path, offset):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "main.c").write_text('#include "api.h"\n', encoding="utf-8")
+    header = source / "api.h"
+    header.write_text("int old(void);", encoding="utf-8")
+    config = tmp_path / "project.yaml"
+    config.write_text("source_folders: [src]\noutput_dir: out\n", encoding="utf-8")
+    project = Project.load(config)
+    old = project.run(write=True)
+    out = tmp_path / "out"
+    raw = out / "model.json"
+    saved = out / "model_transformed.json"
+    assert "old()" in old.single()
+    stamp = header.stat().st_mtime_ns
+    header.write_text("int new(void);", encoding="utf-8")
+    os.utime(header, ns=(stamp, stamp))
+    project.run("parse", write=True)
+    os.utime(raw, (1000, 1000))
+    os.utime(saved, (1000 + offset, 1000 + offset))
+    with pytest.raises(ValueError, match="does not match.*transform"):
+        project.run("generate", write=True)
+    assert (out / "main.puml").read_bytes() == old.single().encode()
+    project.run("transform", write=True)
+    os.utime(saved, (1000, 1000))
+    fresh = project.run()
+    assert "new()" in fresh.single()
+    assert project.run("generate") == fresh
+    assert ProjectModel.load(saved).to_bytes() == saved.read_bytes()
+    before = saved.read_bytes()
+    project.run(write=True)
+    assert saved.read_bytes() == before
+
+
+def test_saved_model_legacy_and_bad_metadata(tmp_path, caplog):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.c").write_text("int run(void){return 0;}", encoding="utf-8")
+    out = tmp_path / "out"
+    project = Project.load(sources=src, output=out)
+    expected = project.run(write=True)
+    saved = out / "model_transformed.json"
+    data = json.loads(saved.read_bytes())
+    del data["raw_sha256"]
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    assert project.run("generate") == expected
+    assert "Cannot verify legacy model" in caplog.text
+    for bad in ("0" * 63, "x" * 64, False, None):
+        saved.write_text(json.dumps(dict(data, raw_sha256=bad)), encoding="utf-8")
+        with pytest.raises(ValueError, match="raw_sha256"):
+            project.run("generate")

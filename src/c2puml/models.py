@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
@@ -289,6 +290,8 @@ def _encode_record(record: Any) -> dict:
             if len(data[key]) > 1:
                 data[key] = dict(sorted(data[key].items()))
     elif isinstance(record, ProjectModel):
+        if record.raw_sha256 is None:
+            del data["raw_sha256"]
         data["files"] = dict(sorted(record.files.items()))
     elif isinstance(record, (Struct, Union, Alias)):
         data["uses"] = sorted(record.uses)
@@ -312,6 +315,7 @@ class ProjectModel:
     project_name: str
     source_folder: str
     files: dict[str, FileModel] = field(default_factory=dict)
+    raw_sha256: str | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
         _text(self.project_name, "Project name")
@@ -327,6 +331,13 @@ class ProjectModel:
     @classmethod
     def from_dict(cls, data: dict) -> ProjectModel:
         _object(data, "model")
+        digest = data.get("raw_sha256")
+        if "raw_sha256" in data and (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or any(c not in "0123456789abcdef" for c in digest)
+        ):
+            raise ValueError("Invalid raw_sha256 in transformed model")
         files = {}
         for path, file_data in _object(data.get("files", {}), "files").items():
             try:
@@ -341,17 +352,27 @@ class ProjectModel:
             project_name=data.get("project_name", "Unknown"),
             source_folder=data.get("source_folder", data.get("project_root", "")),
             files=files,
+            raw_sha256=digest,
         )
 
     @classmethod
-    def load(cls, file_path: str | Path) -> ProjectModel:
+    def load(cls, file_path: str | Path, *, as_raw: bool = False) -> ProjectModel:
+        """Load a snapshot. For transformation, fingerprint exactly the bytes parsed."""
         try:
-            return cls.from_dict(
-                json.loads(
-                    Path(file_path).read_text(encoding="utf-8-sig"),
-                    object_pairs_hook=unique_mapping,
-                )
-            )
+            path = Path(file_path)
+            if as_raw:
+                content = path.read_bytes()
+                digest = hashlib.sha256(content).hexdigest()
+                text = content.decode("utf-8-sig")
+                del content
+            else:
+                text = path.read_text(encoding="utf-8-sig")
+            data = json.loads(text, object_pairs_hook=unique_mapping)
+            del text
+            model = cls.from_dict(data)
+            if as_raw:
+                model.raw_sha256 = digest
+            return model
         except (OSError, ValueError, RecursionError) as exc:
             raise ValueError(f"Failed to load model from {file_path}: {exc}") from exc
 
