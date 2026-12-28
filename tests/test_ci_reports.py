@@ -205,3 +205,31 @@ def test_diagram_only_operations_skip_snapshot_serialization(project, monkeypatc
     assert main([*project, "--diagrams-only"]) == 0
     assert main(["check", *project, "--up-to-date"]) == 0
     assert not list(Path("views").glob("*.json"))
+
+
+def test_bad_component_filter_cannot_pass_ci_or_replace_diagrams(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    Path("app").mkdir()
+    Path("driver").mkdir()
+    Path("app/main.c").write_text('#include "sensor.h"\n')
+    Path("driver/sensor.h").write_text("int Sensor_Read(void);")
+    config = Path("build.yaml")
+    valid = "source_folders: [.]\noutput_dir: views\nfile_filters: {include: ['^app/', '^driver/']}\n"
+    config.write_text(valid)
+    args = ["-c", str(config)]
+    assert main(args) == 0
+    capsys.readouterr()
+    diagram = Path("views/main.puml")
+    before = diagram.read_bytes()
+    assert b"MAIN --> HEADER_SENSOR" in before
+    config.write_text(valid.replace("^driver/", "^driver/["))
+    assert main(["check", *args, "--json", "--up-to-date"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is False
+    assert (
+        "build.yaml" in report["error"] and "file_filters.include[1]" in report["error"]
+    )
+    assert main(args) == 1
+    assert diagram.read_bytes() == before

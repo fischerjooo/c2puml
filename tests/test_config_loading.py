@@ -159,16 +159,22 @@ def test_config_errors_identify_file_and_key(tmp_path, data, key):
         Config.load(path)
 
 
-def test_legacy_filter_aliases_are_applied_to_paths_and_basenames(caplog):
+def test_valid_globs_do_not_mask_invalid_include_patterns():
+    with pytest.raises(ConfigError) as error:
+        Config(file_filters={"include": ["*.c", "(", "*.h", "["]})
+    assert "file_filters.include[1]" in str(error.value)
+    assert "file_filters.include[3]" in str(error.value)
+
+
+def test_legacy_filter_aliases_are_applied_to_paths_and_basenames():
     config = Config(
         project_roots=["src"],
         include_depth_limit=0,
         filters={"remove_files": ["^generated/", r"^local\.c$"]},
-        file_filters={"include": ["*.c", r"^api\.h$", "("]},
+        file_filters={"include": ["*.c", r"^api\.h$"]},
     )
     assert config.source_folders == ["src"]
     assert config.include_depth == 0
-    assert "file_filters.include[2]" in caplog.text
     assert config._should_include_file("lib/api.h")
     assert config._should_include_file("lib/api.c")
     assert not config._should_include_file("lib/local.c")

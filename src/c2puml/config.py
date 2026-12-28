@@ -270,10 +270,7 @@ def _patterns(patterns, key, *, file_filter=False):
         except (re.error, OverflowError) as exc:
             errors.append(f"{key}[{i}]: Invalid regex {pattern!r}: {exc}")
     if errors:
-        if key != "file_filters.include" or not compiled:
-            raise ConfigError("; ".join(errors))
-        for error in errors:
-            logger.warning("Skipping %s", error)
+        raise ConfigError("; ".join(errors))
     return compiled
 
 
