@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .config import Config, ConfigError, Jobs, load_config_from_path
 from .core import Generator, Parser, Transformer
+from .core.parser import _SKIP_DIRS
 from .core.transformer import resolve_includes
 from .models import ProjectModel, _raw_digest
 from .outputs import (
@@ -57,22 +58,38 @@ def _latest_model(output: Path, raw: str, transformed: str) -> ProjectModel:
     return model
 
 
-def _root_pattern(root: str | Path, folders: list[str]) -> str:
+def _root_pattern(root: str | Path, config: Config) -> str:
     """Map a path within an input directory to the model's logical path."""
     if not isinstance(root, (str, Path)):
         raise ConfigError(f"Invalid render.roots entry {root!r}")
     pattern = str(root).replace("\\", "/").removeprefix("./")
     if (
-        folders
+        config.source_folders
         and ("/" in pattern or "[" in pattern)
         and not any(c in pattern for c in "*?")
         and Path(pattern).is_file()
     ):
         path = Path(pattern)
         absolute = path.parent.resolve() / path.name
-        for folder in folders:
-            if absolute.is_relative_to(folder):
-                return escape(absolute.relative_to(folder).as_posix())
+        # Discovery keeps the first *selected* path across overlapping folders.
+        first = None
+        for folder in config.source_folders:
+            if not absolute.is_relative_to(folder):
+                continue
+            relative = absolute.relative_to(folder)
+            if first is None:
+                first = relative
+            parents = relative.parts[:-1]
+            if parents and (
+                not config.recursive_search
+                or any(part.startswith(".") or part in _SKIP_DIRS for part in parents)
+            ):
+                continue
+            if config.includes_file(relative.as_posix()):
+                return escape(relative.as_posix())
+        # Keep the original literal selector for excluded paths and saved models.
+        if first is not None:
+            return escape(first.as_posix())
     return pattern
 
 
@@ -177,9 +194,7 @@ class Project:
                 if isinstance(roots, (str, Path)):
                     roots = [roots]
                 config.render["roots"] = list(
-                    dict.fromkeys(
-                        _root_pattern(p, config.source_folders) for p in roots
-                    )
+                    dict.fromkeys(_root_pattern(p, config) for p in roots)
                 )
             if defines is not None:
                 config.defines = {**(config.defines or {}), **defines}

@@ -19,6 +19,7 @@ from .preprocessor import ConditionalError, PreprocessorManager
 from .verifier import ModelVerifier
 from .workers import Source, parse_files
 
+_SKIP_DIRS = ("__pycache__", "node_modules")
 _EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hxx"}
 _logger = logging.getLogger(__name__)
 
@@ -145,7 +146,7 @@ class CParser:
                     if name.startswith("."):
                         continue
                     if entry.is_dir(follow_symlinks=False):
-                        if recursive and name not in ("__pycache__", "node_modules"):
+                        if recursive and name not in _SKIP_DIRS:
                             pending.append((entry.path, prefix + name, True))
                     elif os.path.splitext(name)[1] in _EXTENSIONS and (
                         entry.is_file(follow_symlinks=False)

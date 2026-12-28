@@ -148,3 +148,45 @@ def test_equivalent_header_paths_are_deduplicated(tree):
     project = Project.load(tree, roots=["motor.h", "./motor.h", "motor.h"])
     assert project.config.render["roots"] == ["motor.h"]
     assert list(project.run().diagrams) == ["motor.puml"]
+
+
+@pytest.mark.parametrize(
+    "selection, expected",
+    [
+        ("recursive_search: false", "motor.h"),
+        ("file_filters: {exclude: ['^api/']}", "motor.h"),
+        ("recursive_search: true", "api/motor.h"),
+    ],
+)
+def test_existing_root_uses_first_selected_source_folder(
+    tree, capsys, selection, expected
+):
+    tree.write_text(f"source_folders: [src, src/api]\n{selection}\n")
+    path = Path("src/api/motor.h")
+    project = Project.load(tree, roots=path.resolve())
+    assert project.config.render["roots"] == [expected]
+    result = project.run("check")
+    assert result.model.files["motor.h"].relative_path == expected
+    assert "HEADER_MOTOR --> HEADER_TYPES" in result.single()
+    assert main([str(tree), "--root", str(path), "--stdout"]) == 0
+    assert capsys.readouterr().out == result.single()
+
+
+def test_explicit_subfolder_inside_skipped_directory(tree):
+    nested = Path("src/node_modules/vendor")
+    nested.mkdir(parents=True)
+    path = nested / "device.h"
+    path.write_text("void device_init(void);")
+    project = Project.load(sources=["src", nested], roots=path)
+    assert "device_init()" in project.run().single()
+
+
+def test_filtered_literal_root_cannot_select_a_different_file(tree):
+    other = Path("other/src/api")
+    other.mkdir(parents=True)
+    (other / "motor.h").write_text("void wrong(void);")
+    tree.write_text(
+        "source_folders: [src, other]\nfile_filters: {exclude: ['^api/']}\n"
+    )
+    with pytest.raises(ValueError, match="No file matches"):
+        Project.load(tree, roots="src/api/motor.h").run()
