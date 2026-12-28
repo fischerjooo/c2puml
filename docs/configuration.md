@@ -180,7 +180,12 @@ is itself a macro.
 
 In explicit builds, object-like macros that resolve to one to three
 `const`, `volatile` or `restrict` qualifiers expand in C declarations.
-For example, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
+In development builds, the list can include one storage class, `extern` or
+`static`, within the same three-word limit. For example, `defines: {API: extern}`
+keeps `API int remote;` out of source definitions while retaining initialized
+objects. Lists containing `inline` remain unsupported.
+
+For register fields, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
 `volatile uint32_t CTRL;`. Lists such as `#define READ __IO const`
 use the definitions active at each use, including local changes after `#undef`.
 Each file starts with the configured definitions. Includes add dependencies

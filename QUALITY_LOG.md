@@ -663,6 +663,22 @@ median 71.57 → 77.73 ms with added record output, median peak RSS 19,758 →
 19,764 KiB both. No speed claim. Next investigate false source definitions
 when a local macro expands to extern.
 
+## Storage macros · baseline 5d9da0e
+
+Explicit builds resolve one extern or static in existing three-word
+specifier lists. Alias conflicts and unknown lists remain unexpanded.
+GCC C11 and nm confirmed an imported remote, initialized ready (GCC
+warns on initialized extern) and local symbols with API=static.
+No cross-header state. Next assess the unsupported static inline idiom.
+
+699 installed tests passed. CLI across three hash seeds, saved generation,
+API and Chromium agreed on three configurations. Studio retained 137
+baseline diagrams and 28 earlier variants. Ten alternating pairs on EPYC
+9V45, one worker, 601 GCC-checked UART files. Correct import omission
+0 → 300 diagrams. Median 141.38 → 136.37 ms, literal extern control
+127.83 → 119.67 ms. Median peak RSS 20,652 KiB throughout. Candidate
+output matched the literal control byte for byte. No speed claim.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -672,6 +688,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Explicit builds recognize local extern and static macros.
 Default overviews honor active #undef in bare feature tests.
 Static declarations no longer export unrelated source symbols, including
 through nested extern declarations.
