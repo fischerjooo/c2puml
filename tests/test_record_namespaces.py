@@ -108,3 +108,32 @@ def test_shared_tag_still_completes_direct_alias_in_another_root():
     assert result.diagrams["a.puml"].count("<<struct>>") == 2
     assert "<<typedef>>" not in result.diagrams["b.puml"]
     assert "TYPEDEF_BOX ..> TYPEDEF_STRUCT_NODE : <<uses>>" in result.diagrams["b.puml"]
+
+
+def test_different_kinds_keep_their_own_nested_members():
+    tag = "struct X {struct {int a;} left;};"
+    alias = "typedef union {struct {int b;} right;} X;"
+    for source in (tag + alias, alias + tag):
+        result = Project.load().render_sources({"main.c": source})
+        assert result.model.files["main.c"].anonymous_relationships == {
+            "struct X": ["X_left"],
+            "X": ["X_right"],
+        }
+        assert "TYPEDEF_STRUCT_X *-- TYPEDEF_X_LEFT" in result.single()
+        assert "TYPEDEF_X *-- TYPEDEF_X_RIGHT" in result.single()
+
+
+def test_qualified_tag_rename_preserves_the_ordinary_identifier():
+    config = Config(transformations={"rename": {"structs": {"^struct X$": "struct Y"}}})
+    result = Project(config).render_sources(
+        {
+            "main.c": "struct X { int raw; }; typedef struct {float value;} X;"
+            "struct Pair { struct X *tag; X *alias; };"
+        }
+    )
+    records = result.model.files["main.c"].structs
+    assert records["struct Y"].tag_name == "Y"
+    assert [f.type for f in records["Pair"].fields] == ["struct Y *", "X *"]
+    assert ModelVerifier().verify_model(result.model) == (True, [])
+    result.model.update_uses_fields()
+    assert records["Pair"].uses == ["X", "struct Y"]

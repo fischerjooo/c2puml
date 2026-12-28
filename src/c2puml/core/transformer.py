@@ -107,6 +107,9 @@ def _rewrite_types(
     def replace_identifier(match):
         kind, name = match.groups()
         if kind:
+            qualified = changes.get(f"{kind} {name}")
+            if qualified and qualified.startswith(f"{kind} "):
+                return qualified
             # Renaming a typedef cannot rename an unrelated C tag.
             if (kind, name) in renamed_tags and changes.get(name):
                 return f"{kind} {changes[name]}"
@@ -213,8 +216,15 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
                     local.setdefault(key, {})[name] = new_name
                     if category == "typedef" and new_name is None:
                         removed_aliases.add(name)
-                    if category != "typedef" and new_name and is_bare_tag(element):
-                        renamed_tags.add((category.removesuffix("s"), name))
+                    if category != "typedef" and new_name:
+                        kind = category.removesuffix("s")
+                        if is_bare_tag(element):
+                            renamed_tags.add((kind, name))
+                        elif (
+                            name == f"{kind} {element.tag_name}"
+                            and new_name.startswith(f"{kind} ")
+                        ):
+                            element.tag_name = new_name.removeprefix(f"{kind} ")
                 if new_name is not None:
                     element.name = new_name
                     result[new_name] = element

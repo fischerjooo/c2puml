@@ -141,16 +141,17 @@ is_anonymous_typedef flag so reloaded models do not index a typedef as a tag.
 Use shared translation units to limit cross-file qualification. A separate
 consumer can still complete a direct forward alias with that tag.
 
-- 590 tests passed. Clean wheel from sdist, dependencies, metadata and
+- 592 tests passed. Clean wheel from sdist, dependencies, metadata and
   controller golden output passed. Struct, union and enum fixtures passed
   strict C11, raw parser checks, API/CLI comparison in both orders with
-  three hash seeds, split headers and model reload.
+  three hash seeds, split headers and model reload. Review added nested
+  struct/union ownership and qualified rename verification.
 - Python 3.12 on the same EPYC host, jobs 1, hash seed 0, depth 2.
   100 indexed app.c → api.h → tag.h groups with Pair using both types.
   Rotate baseline/candidate and distinct/colliding names across eight rounds.
   Median of five render_sources calls per process after one warm-up.
-  Collision uses 0 → 200, wall 16.1 → 19.3 ms, peak RSS 17518 → 17614 KiB.
-  Distinct-name control 17.0 → 16.5 ms. Timing ranges overlapped.
+  Collision uses 0 → 200, wall 13.2 → 14.7 ms, peak RSS 17518 → 17692 KiB.
+  Distinct-name control 13.0 → 13.1 ms. Timing ranges overlapped.
 
 Next investigate same-name callback typedefs and tags. Both survive but the
 unqualified uses entry cannot distinguish them. Older JSON cannot recover

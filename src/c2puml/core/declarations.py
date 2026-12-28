@@ -14,7 +14,6 @@ from dataclasses import dataclass
 from tree_sitter import Node
 
 from ..models import Alias, Enum, EnumValue, Field, FileModel, Function, Struct, Union
-from ..references import is_bare_tag
 from .c_grammar import SourceMap, parse, translation_unit
 from .parse_utils import (
     clean_alias_string,
@@ -88,6 +87,7 @@ class Declarations:
         self.source, self.spellings = source_map
         self.origin = 0
         self.typedefs: set[str] = set()
+        self.record_names: dict[str, str] = {}
         self.signatures: dict[bytes, tuple[tuple[str, str], ...]] = {}
         self.names: set[str] = set()
         self.numbering: dict[tuple[str, str], int] = {}
@@ -213,14 +213,18 @@ class Declarations:
                 name = self.anonymous_name(f"{label}_target")
             else:
                 name = self.anonymous_name(f"__anonymous_{kind}", "__")
-        records = getattr(self.model, kind + "s")
-        previous = records.get(name)
-        if previous is not None:
-            # A tag and an unrelated typedef share a spelling, not a C namespace.
-            if primary and primary != tag and is_bare_tag(previous):
-                self.model._qualify_tag(kind, name)
-            elif not primary and tag and not is_bare_tag(previous):
+        # Separate owners before visiting nested members. Tags share one
+        # namespace across record kinds, distinct from typedef identifiers.
+        if primary and primary != tag:
+            previous = self.record_names.get(primary)
+            if previous and previous != "typedef":
+                self.model._qualify_tag(previous, primary)
+            self.record_names[primary] = "typedef"
+        elif tag and not primary:
+            if self.record_names.get(tag) == "typedef":
                 name = f"{kind} {tag}"
+            else:
+                self.record_names[tag] = kind
         tag_name = tag if primary or name != tag else ""
         anonymous = bool(primary and not tag)
         if kind == "enum":
