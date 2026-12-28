@@ -843,3 +843,18 @@ API(int) changed(void);
     assert text.splitlines()[1:6] == source.splitlines()[1:6]
     assert text.splitlines()[6] == "    const struct Node * get(void);"
     assert "API(int) unknown" in text and "API(int) changed" in text
+
+
+def test_split_return_wrapper_preserves_function_location():
+    source = "#define API(T) T\nAPI(const char *)\n  version\n(void);\n"
+    text = PreprocessorManager().prepare(source, {})[0]
+    assert text.splitlines()[2:] == source.splitlines()[2:]
+    diagram = (
+        Project.load(roots="api.h", defines={})
+        .render_sources({"api.h": source})
+        .single()
+    )
+    assert "+ const char * version()" in diagram
+    for suffix in ("(*callback)(void);", "#undef API\nversion(void);"):
+        code = "#define API(T) T\nAPI(int)\n" + suffix
+        assert "API(int)" in PreprocessorManager().prepare(code, {})[0]

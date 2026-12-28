@@ -968,6 +968,17 @@ unchanged. Installed CLI/API and Chromium agreed, 810 tests passed and
 runs gave median ms / peak RSS KiB (median) for cJSON 14.02/19672 →
 14.26/19666 and inih 2.90/19012 → 3.15/19010. No speed claim.
 
+### 59 · Split-line identity returns
+
+All 48 libyaml 0.2.5 header APIs place the function name below the
+wrapper. Looking ahead across whitespace now gives GCC's return types
+without moving the name. The overview and Windows attribute profile
+stayed identical to 139a489. CLI, API and Chromium matched, 811 installed
+tests passed and 137 baseline diagrams were unchanged. In 16 alternating
+single-worker pairs the median libyaml build took 18.54 → 18.06 ms,
+median peak RSS 19992 → 19864 KiB. No speed claim. Comments between the
+wrapper and name still leave the wrapper opaque.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
