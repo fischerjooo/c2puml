@@ -414,6 +414,11 @@ A direct typedef gives an anonymous record its name. For
 owner-qualified name. A self-reference such as `struct Node *next` points
 back to the tag without expanding the record again.
 
+For `typedef struct Node Node;` followed by `struct Node { Node *next; };`,
+the diagram shows a single `Node` with a self-reference. The model retains
+the typedef. A combined diagram keeps it separate if some selected sources
+see only the opaque type or complete it differently.
+
 A reference to a tagged record follows the tag even if an unrelated
 typedef has the same spelling.
 When several files define the same tag, a local definition wins. Otherwise

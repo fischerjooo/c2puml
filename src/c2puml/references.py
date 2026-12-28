@@ -86,6 +86,17 @@ _BUILTINS = set(
 )
 
 
+def record_tags(file) -> Iterable[tuple[str, str, str]]:
+    """Yield the C tag and model name for each record in a file."""
+    for kind, records in (
+        ("struct", file.structs),
+        ("union", file.unions),
+        ("enum", file.enums),
+    ):
+        for name, record in records.items():
+            yield kind, record.tag_name or name, name
+
+
 class TypeIndex:
     """C tag names and ordinary identifiers occupy separate namespaces."""
 
@@ -104,14 +115,8 @@ class TypeIndex:
         """Build the tag index only when a spelling actually uses a C tag."""
         tags: dict[tuple[str, str], dict[str, str]] = {}
         for file in self.files.values():
-            for kind, records in (
-                ("struct", file.structs),
-                ("union", file.unions),
-                ("enum", file.enums),
-            ):
-                for name, record in records.items():
-                    tag = record.tag_name or name
-                    tags.setdefault((kind, tag), {})[file.name] = name
+            for kind, tag, name in record_tags(file):
+                tags.setdefault((kind, tag), {})[file.name] = name
         return tags
 
     @cached_property

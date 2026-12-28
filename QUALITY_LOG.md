@@ -107,3 +107,27 @@ for differently escaped keys.
 
 Next investigate missing uses edges when `typedef struct Node Node;`
 precedes the full struct definition. The CLI emits two Node classes.
+
+## Forward typedefs · baseline e274658
+
+The model retained Node uses, but the renderer treated a direct same-tag
+typedef and its definition as competing nodes. Bind them only when the
+selected roots that see the alias agree on one visible definition. Keep
+opaque and distinct types and preserve the saved model. Consumers that can
+see a definition still link to it when others see only the opaque typedef.
+
+- 583 tests passed. Clean wheel from sdist, metadata and dependencies passed.
+  Seven strict C11 inputs matched across API and CLI with three hash seeds.
+  A split header and alias chain produced one Node and four uses. Verified
+  inline/forward diagram equality and unchanged controller golden output.
+- Python 3.12, same EPYC host and interpreter. Project.render_sources,
+  project scope, depth 2, jobs 1, hash seed 0. 100 independent app.c → node.h
+  → fwd.h groups with indexed filenames, each with a list and recursive Node.
+  Rotate inline/forward and baseline/candidate for eight rounds, one warm-up
+  and five timed renders per process. Forward Node classes 200 → 100 and
+  uses 100 → 200, matching inline. Median wall 11.8 → 12.0 ms, median peak
+  RSS 18000 → 18012 KiB. Inline wall 12.6 → 11.2 ms. Ranges overlapped.
+
+Next address a separate parser collision. In valid C, `struct Node { int raw; };`
+and `typedef struct { float value; } Node;` denote distinct types. The latter
+overwrites the former in the file's structs mapping before rendering.

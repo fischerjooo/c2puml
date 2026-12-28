@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ..models import FileModel, ProjectModel
-from ..references import IncludeGraph
+from ..references import IncludeGraph, record_tags
 from .parse_utils import LITERAL
 from .rendering import (
     ARROWS,
@@ -201,7 +201,8 @@ class Diagram:
         self._aliases: dict[str, int] = {}
         self._file_ids: dict[str, str] = {}
         self._types: defaultdict[str, dict[str, str | None]] = defaultdict(dict)
-        self._nodes(index)
+        self._opaque: dict[tuple[str, str], set[str]] = {}
+        self._nodes(index, roots)
         # The default groups types by file. An explicit alternative order
         # can put e.g. enums before records or headers before sources.
         if options.kinds != list(KINDS):
@@ -233,7 +234,57 @@ class Diagram:
         self._aliases[alias] = 1
         return alias
 
-    def _nodes(self, index: ProjectIndex) -> None:
+    def _forward_targets(
+        self, index: ProjectIndex, roots: list[DiagramFile]
+    ) -> dict[tuple[str, str], str]:
+        """Bind direct same-name tag aliases only within a selected translation unit."""
+        if "alias" not in self.options.kinds:
+            return {}
+        forwards: dict[str, dict[str, str]] = defaultdict(dict)
+        for file in self.files:
+            for name, alias in file.aliases.items():
+                kind, _, tag = alias.original_type.partition(" ")
+                if (
+                    tag == name
+                    and kind in ("struct", "union", "enum")
+                    and kind in self.options.kinds
+                ):
+                    forwards[file.name][name] = kind
+        if not forwards:
+            return {}
+
+        definitions: dict[tuple[str, str], set[str]] = defaultdict(set)
+        for file in self.files:
+            for kind, tag, name in record_tags(file):
+                if tag == name:
+                    definitions[kind, name].add(file.name)
+
+        # A shared opaque header can be completed differently by separate
+        # roots. Never choose one implementation for the entire diagram.
+        targets: dict[tuple[str, str], str | None] = {}
+        for root in roots:
+            hidden = set(root.placeholder_headers)
+            visible = {root.name}
+            visible.update(
+                target for _, target, _ in index._links(root) if target not in hidden
+            )
+            for filename in visible & forwards.keys():
+                for name, kind in forwards[filename].items():
+                    matches = visible & definitions[kind, name]
+                    target = matches.pop() if len(matches) == 1 else None
+                    key = (filename, name)
+                    if targets.setdefault(key, target) != target:
+                        targets[key] = None
+        bound = {}
+        for (filename, name), target in targets.items():
+            if target is None:
+                kind = forwards[filename][name]
+                self._opaque[filename, name] = definitions[kind, name]
+            else:
+                bound[filename, name] = target
+        return bound
+
+    def _nodes(self, index: ProjectIndex, roots: list[DiagramFile]) -> None:
         for kind in ("source", "header"):
             if kind not in self.options.kinds:
                 continue
@@ -260,6 +311,7 @@ class Diagram:
 
         if set(self.options.kinds) <= {"source", "header"}:
             return
+        forwards = self._forward_targets(index, roots)
         for file in self.files:
             if not (file.structs or file.enums or file.aliases or file.unions):
                 continue
@@ -272,6 +324,8 @@ class Diagram:
                 if kind not in self.options.kinds:
                     continue
                 for name, data in sorted(collection.items()):
+                    if kind == "alias" and (file.name, name) in forwards:
+                        continue
                     alias = self._unique("TYPEDEF_" + name)
                     # A tag and a typedef can legitimately share a name.
                     # Saved "uses" entries have no namespace, so keep both
@@ -297,6 +351,9 @@ class Diagram:
                         )
                     )
 
+        for (filename, name), target in forwards.items():
+            self._types[name][filename] = self._types[name][target]
+
     @cached_property
     def _graph(self) -> IncludeGraph:
         graph: dict[str, set[str]] = {}
@@ -315,7 +372,14 @@ class Diagram:
         # A project diagram may contain independent definitions with the same
         # spelling. Only walk selected includes for ambiguous names.
         matches = self._graph.visible(filename, candidates)
-        return candidates[matches.pop()] if len(matches) == 1 else None
+        # Keep an opaque alias for consumers that cannot see a completion.
+        # Where both are visible, only the completed type is a candidate.
+        targets = {
+            candidates[path]
+            for path in matches
+            if matches.isdisjoint(self._opaque.get((path, name), ()))
+        }
+        return targets.pop() if len(targets) == 1 else None
 
     def _edges(self):
         groups = defaultdict(list)
