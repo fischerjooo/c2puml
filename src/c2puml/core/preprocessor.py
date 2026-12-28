@@ -32,8 +32,8 @@ _LITERAL = re.compile(
     r"([uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?"
 )
 _MAX_MACRO_DEPTH = 64
-_QUALIFIER = r"(?:const|volatile|restrict)"
-_QUALIFIERS = re.compile(rf"{_QUALIFIER}(?:\s+{_QUALIFIER}){{0,2}}")
+_SPECIFIER = r"(?:const|volatile|restrict|extern|static)"
+_SPECIFIERS = re.compile(rf"{_SPECIFIER}(?:\s+{_SPECIFIER}){{0,2}}")
 # C preprocessing evaluates integer expressions as intmax_t or uintmax_t.
 _BITS = 64
 _MASK = (1 << _BITS) - 1
@@ -229,8 +229,8 @@ class _MacroTable:
             for name, value in defines.items()
         }
         self._conditions: dict[str, bool] = {}
-        self._has_qualifiers = any(
-            _QUALIFIERS.fullmatch(v.strip()) for v in self._values.values() if v
+        self._has_specifiers = any(
+            _SPECIFIERS.fullmatch(v.strip()) for v in self._values.values() if v
         )
 
     def condition(self, directive: str, body: str) -> bool:
@@ -257,8 +257,8 @@ class _MacroTable:
                 return name
         return None
 
-    def _qualifiers(self, name: str, depth: int = 0) -> str | None:
-        """Resolve at most three qualifiers, including aliases within lists."""
+    def _specifiers(self, name: str, depth: int = 0) -> str | None:
+        """Resolve at most three specifiers, including aliases within lists."""
         if depth >= _MAX_MACRO_DEPTH:
             return None
         value = self._values.get(name)
@@ -270,21 +270,23 @@ class _MacroTable:
         result: list[str] = []
         for word in words:
             if word in self._values:
-                nested = self._qualifiers(word, depth + 1)
+                nested = self._specifiers(word, depth + 1)
                 if not nested:
                     return None
                 result.extend(nested.split())
-            elif _QUALIFIERS.fullmatch(word):
+            elif _SPECIFIERS.fullmatch(word):
                 result.append(word)
             else:
                 return None
             if len(result) > 3:
                 return None
+        if result.count("extern") + result.count("static") > 1:
+            return None
         return " ".join(result)
 
-    def qualify(self, source: str) -> str:
-        """Expand only short qualifier lists, leaving literals and comments intact."""
-        if not self._has_qualifiers:
+    def expand_specifiers(self, source: str) -> str:
+        """Expand only short specifier lists, leaving literals and comments intact."""
+        if not self._has_specifiers:
             return source
 
         # A code region cannot contain a directive that changes a definition.
@@ -299,7 +301,7 @@ class _MacroTable:
             if word not in self._values:
                 return raw
             if word not in resolved:
-                resolved[word] = self._qualifiers(word) or word
+                resolved[word] = self._specifiers(word) or word
             if raw != word and resolved[word] != word:
                 return resolved[word] + "\n" * raw.count("\n")
             return raw if raw != word else resolved[word]
@@ -339,8 +341,8 @@ class _MacroTable:
         else:
             value = None if rest.startswith("(") else rest.strip()
             self._values[name] = value
-            if value and _QUALIFIERS.fullmatch(value):
-                self._has_qualifiers = True
+            if value and _SPECIFIERS.fullmatch(value):
+                self._has_specifiers = True
         self._conditions.clear()
         return name
 
@@ -521,7 +523,7 @@ class PreprocessorManager:
         source = source.replace("\r\n", "\n").replace("\r", "\n")
         if not has_directive_marker(source):
             if defines:
-                source = _MacroTable(defines).qualify(source)
+                source = _MacroTable(defines).expand_specifiers(source)
             return source, set(), []
         regions = source_regions(source)
         includes: set[str] = set()
@@ -562,7 +564,7 @@ class PreprocessorManager:
                     if token.type is TokenType.INCLUDE:
                         token = macros.resolve_include(token)
                     elif token.type is TokenType.CODE:
-                        text = macros.qualify(token.value)
+                        text = macros.expand_specifiers(token.value)
                         if text is not token.value:
                             token = Token(token.type, text, token.line, token.column)
                     output.append(token)

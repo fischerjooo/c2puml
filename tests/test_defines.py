@@ -512,3 +512,69 @@ def test_composed_qualifiers_reject_partial_expansion_and_cycles():
     assert PreprocessorManager().prepare(source, macros)[0] == (
         "volatile const volatile LONG CYCLE TYPE UNKNOWN"
     )
+
+
+def test_storage_macros_preserve_imports_definitions_and_local_changes():
+    source = """#ifndef API
+#define API extern
+#endif
+#define IMPORT API
+IMPORT int remote;
+API int ready = 1;
+#undef API
+#define API static
+IMPORT int local;
+int read(void){ return remote + ready + local; }
+"""
+    result = Project.load(defines={}).render_sources({"app.c": source})
+    assert [(g.name, g.type, g.value) for g in result.model.files["app.c"].globals] == [
+        ("remote", "extern int", None),
+        ("ready", "extern int", "1"),
+        ("local", "static int", None),
+    ]
+    text = result.single()
+    assert (
+        "remote" not in text
+        and "extern int ready" in text
+        and "static int local" in text
+    )
+    configured = Project.load(defines={"API": "static"}).render_sources(
+        {"app.c": source}
+    )
+    assert "static int remote" in configured.single()
+
+
+def test_storage_specifier_lists_expand_only_when_fully_resolved():
+    macros = {
+        "API": "extern",
+        "READ": "API const",
+        "BAD": "READ static",
+        "DOUBLE": "API API",
+        "PART": "API UNKNOWN",
+        "LOOP": "API LOOP",
+        "LONG": "READ const volatile",
+    }
+    source = 'READ int x; BAD DOUBLE PART LOOP LONG UNKNOWN "API" /* API */'
+    assert PreprocessorManager().prepare(source, macros)[0] == source.replace(
+        "READ", "extern const"
+    )
+    assert (
+        PreprocessorManager()
+        .prepare("#define API extern\n#undef API\nAPI x;", {})[0]
+        .strip()
+        == "API x;"
+    )
+
+
+def test_storage_aliases_match_literal_declarations_and_parameter_bounds():
+    source = "READ unsigned status; int read(int x[MIN 4]){return x[0];}"
+    macros = {"API": "extern", "READ": "API const volatile", "MIN": "static"}
+    files = {"api.h": "int read(int x[static 4]);", "app.c": source}
+    result = Project.load(defines=macros).render_sources(files)
+    files["app.c"] = source.replace("READ", "extern const volatile").replace(
+        "MIN", "static"
+    )
+    literal = Project.load(defines={}).render_sources(files)
+    assert result.diagrams == literal.diagrams
+    assert "+ int read(" in result.single()
+    assert result.model.files["app.c"].globals == literal.model.files["app.c"].globals
