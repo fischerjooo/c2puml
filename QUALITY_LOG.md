@@ -679,6 +679,22 @@ baseline diagrams and 28 earlier variants. Ten alternating pairs on EPYC
 127.83 → 119.67 ms. Median peak RSS 20,652 KiB throughout. Candidate
 output matched the literal control byte for byte. No speed claim.
 
+## Inline helpers · baseline d8ee978
+
+Explicit builds expand inline spellings and _Noreturn within existing
+three-word declaration lists. GCC C11 preprocessing and nm confirmed local
+and external add variants. 708 installed tests passed. API, regeneration,
+CLI across three seeds and Chromium agreed on three profiles. Studio kept
+137 baseline diagrams and 31 earlier variants.
+
+602 GCC-checked UART files, EPYC 9V45, one worker, two ten-pair alternating
+runs with reversed starting order. Correct private helpers 0 → 300. Pooled
+median 177.85 → 177.35 ms, median peak RSS 20,920 → 21,048 KiB. Candidate
+matched literal output. Literal code retaining an unused inline macro
+took 163.32 → 183.27 ms, RSS 21,048 KiB both. Removing that macro gave
+214.34 → 197.75 ms over ten pairs. Shared load varied, no speed claim.
+Next profile scanning when supported macros are defined but unused.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
@@ -688,7 +704,7 @@ object-like register qualifiers such as __IO defined as volatile. Active include
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
-Explicit builds recognize local extern and static macros.
+Explicit builds recognize local extern, static, inline and _Noreturn macros.
 Default overviews honor active #undef in bare feature tests.
 Static declarations no longer export unrelated source symbols, including
 through nested extern declarations.

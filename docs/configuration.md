@@ -178,12 +178,12 @@ Use a whole header name. Macro substitution inside an angle-bracketed
 replacement such as `#define DRIVER <NAME.h>` is unsupported when `NAME`
 is itself a macro.
 
-In explicit builds, object-like macros that resolve to one to three
-`const`, `volatile` or `restrict` qualifiers expand in C declarations.
-In development builds, the list can include one storage class, `extern` or
-`static`, within the same three-word limit. For example, `defines: {API: extern}`
-keeps `API int remote;` out of source definitions while retaining initialized
-objects. Lists containing `inline` remain unsupported.
+In development builds, explicit profiles expand object-like macros into
+up to three declaration specifiers. Combine `const`, `volatile`, `restrict`,
+`inline` (also `__inline` or `__inline__`) and `_Noreturn` with at most one
+storage class (`extern` or `static`). For example, `#define LOCAL static inline`
+keeps source helpers private. With `defines: {API: extern}`, source diagrams
+omit `API int remote;` and retain initialized definitions.
 
 For register fields, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
 `volatile uint32_t CTRL;`. Lists such as `#define READ __IO const`

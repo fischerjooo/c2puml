@@ -32,7 +32,9 @@ _LITERAL = re.compile(
     r"([uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?"
 )
 _MAX_MACRO_DEPTH = 64
-_SPECIFIER = r"(?:const|volatile|restrict|extern|static)"
+_SPECIFIER = (
+    r"(?:const|volatile|restrict|extern|static|inline|__inline|__inline__|_Noreturn)"
+)
 _SPECIFIERS = re.compile(rf"{_SPECIFIER}(?:\s+{_SPECIFIER}){{0,2}}")
 # C preprocessing evaluates integer expressions as intmax_t or uintmax_t.
 _BITS = 64
