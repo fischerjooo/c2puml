@@ -34,6 +34,11 @@ expected diagrams byte for byte with their UTF-8 output. It ignores JSON
 models and unrelated files, including old diagrams whose roots have been
 removed. Use an empty build directory when publishing an exact file set.
 
+Use `check --up-to-date` after restoring artifacts. It reads current source
+contents even when timestamps match. A successful `generate` only renders
+saved declarations, so two matching JSON files can still describe old C.
+In Python, reload `Project.load(...)` after editing configuration or rules.
+
 **Test the template against a source change, too.** A constant diagram can
 pass a byte comparison even after its dependencies change. For each custom
 layout, render a small fixture twice with the same settings. Change one

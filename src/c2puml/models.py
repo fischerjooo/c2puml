@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
@@ -13,6 +12,19 @@ from typing import Any
 
 from .references import TypeIndex
 from .utils import unique_mapping
+
+
+def _raw_digest(source: bytes | Path) -> str:
+    """Load hashing support only for paired snapshots. Reuse staged bytes."""
+    from hashlib import sha256
+
+    if isinstance(source, bytes):
+        return sha256(source).hexdigest()
+    digest = sha256()
+    with source.open("rb") as stream:
+        while block := stream.read(128 * 1024):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def _text(value, label):
@@ -362,7 +374,7 @@ class ProjectModel:
             path = Path(file_path)
             if as_raw:
                 content = path.read_bytes()
-                digest = hashlib.sha256(content).hexdigest()
+                digest = _raw_digest(content)
                 text = content.decode("utf-8-sig")
                 del content
             else:

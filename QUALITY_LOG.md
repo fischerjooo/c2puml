@@ -305,6 +305,27 @@ Remaining limit: matching snapshots can both be out of date. Generate
 intentionally does not read C sources or reapply transformations. Use full
 build/check in CI. Next verify release and Studio package parity.
 
+## Live checks and snapshot cost · baseline 370be77
+
+Importing hashlib accounted for about 2 MiB even without snapshots.
+One lazy digest helper now handles staged bytes and streamed verification.
+No new cache. Diagram-only writes and checks skip model serialization.
+
+- 634 tests passed. Clean wheel from sdist, metadata, pip check, CLI/API
+  same-mtime edits, stale pair recovery, offline generation, corrupt input
+  and controller golden passed. Fresh checks caught visible source and
+  config edits. Reload Project after editing its settings. Generate does
+  not establish source freshness.
+- Same EPYC disk check protocol, two sets of six alternating pairs. Median
+  peak RSS fell by 2210/2140 KiB at 300 files and 2070/2026 at 1001.
+  Wide wall medians 109 → 121.7 and 82.45 → 82.1 ms. Twenty paired stdin
+  starts 61.03 → 61.23 ms. No consistent speed change. Paired snapshot
+  builds still load hashing support (36320 → 36006 KiB peak over build
+  and generate, warm generation 67.69 → 69.38 ms).
+
+Next verify the release bundle against Studio and pinned CI examples.
+Snapshot-only generation remains unsuitable as a live source check.
+
 ### Consolidated release draft
 
 More accurate C dependency diagrams for forward declarations, same-name
