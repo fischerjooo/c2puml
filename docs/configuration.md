@@ -195,7 +195,8 @@ up to three declaration specifiers. Combine `const`, `volatile`, `restrict`,
 `inline` (also `__inline` or `__inline__`) and `_Noreturn` with at most one
 storage class (`extern` or `static`). For example, `#define LOCAL static inline`
 keeps source helpers private. With `defines: {API: extern}`, source diagrams
-omit `API int remote;` and retain initialized definitions.
+omit `API int remote;` and retain initialized definitions. An empty annotation
+such as `#define API` or `defines: {API: ""}` leaves the return type intact.
 
 For register fields, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
 `volatile uint32_t CTRL;`. Lists such as `#define READ __IO const`

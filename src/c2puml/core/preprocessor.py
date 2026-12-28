@@ -250,11 +250,11 @@ class _MacroTable:
 
     def _define(self, name: str, value: str | None) -> None:
         self._values[name] = value
-        # Only identifier-led replacements can be specifiers or aliases.
+        # Empty export annotations disappear in explicit builds.
         # Numeric feature flags still participate in conditions.
-        if value and _NAME.match(value):
+        if value is not None and (not value or _NAME.match(value)):
             self._candidates.add(name)
-            if not self._has_specifiers and _SPECIFIERS.fullmatch(value):
+            if not self._has_specifiers and (not value or _SPECIFIERS.fullmatch(value)):
                 self._has_specifiers = True
         else:
             self._candidates.discard(name)
@@ -289,7 +289,7 @@ class _MacroTable:
             return None
         value = self._values.get(name)
         if not value:
-            return None
+            return value
         words = value.split(None, 3)
         if not 1 <= len(words) <= 3:
             return None
@@ -298,7 +298,8 @@ class _MacroTable:
             if word in self._values:
                 nested = self._specifiers(word, depth + 1)
                 if not nested:
-                    return None
+                    # Follow empty aliases without branching into repeated empty lists.
+                    return nested if len(words) == 1 else None
                 result.extend(nested.split())
             elif _SPECIFIERS.fullmatch(word):
                 result.append(word)
@@ -336,7 +337,8 @@ class _MacroTable:
             if word not in self._values:
                 return raw
             if word not in resolved:
-                resolved[word] = self._specifiers(word) or word
+                replacement = self._specifiers(word)
+                resolved[word] = word if replacement is None else replacement
             if raw != word and resolved[word] != word:
                 return resolved[word] + "\n" * raw.count("\n")
             return raw if raw != word else resolved[word]

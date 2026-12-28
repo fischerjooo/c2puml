@@ -929,6 +929,20 @@ and five littlefs cases passed. Two sets of eight paired no-malloc builds,
 median ms 24.9→27.6 and 28.3→21.9, peak RSS 20804–20812 KiB. Same bytes.
 Temporary fixture only. Repeat these checks on the versioned wheel.
 
+### 56 · Empty export annotations
+
+With explicit definitions, inih r58 now shows all four header returns as
+`int` instead of `INI_API`, matching GCC with `-DINI_API=`. Empty object
+macros and whole aliases disappear. Mixed lists containing empty aliases
+remain opaque. Header macros still need explicit settings across files.
+With version flags, cJSON v1.7.19 exposed 78 header APIs. The 79th GCC
+symbol is declared only in the source. Both temporary projects passed
+installed CLI check/build, API and Chromium worker comparison.
+803 installed tests, 137 unchanged diagrams and 115 prior browser variants.
+Eight paired single-worker runs against 39f1f94, median ms / peak RSS KiB
+(median) for inih 4.52/18998 → 4.22/19002 and littlefs no-malloc
+33.24/20834 → 31.86/20816. No speed claim. Recheck the versioned wheel.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
