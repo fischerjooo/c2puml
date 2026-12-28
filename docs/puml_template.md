@@ -93,7 +93,9 @@ least one entry.
 
 **Visibility follows the project model.** Header members are public.
 A non-static source definition is public when a header in the model
-declares the same function or global. Source macros are private. Headers
+declares the same function or global. In development builds, static declarations
+never export names. A function retains internal linkage from a static prototype
+in its source or included headers. Source macros are private. Headers
 show declarations and inline functions. Sources show definitions. The development
 version omits declaration-only `extern` objects from source sections and
 combines matching tentative definitions. The model retains all declarations.

@@ -102,6 +102,10 @@ def basename(path: str) -> str:
     return path.strip('<>"').replace("\\", "/").rpartition("/")[2]
 
 
+def is_static_object(spelling: str) -> bool:
+    return "static" in spelling.partition("[")[0].split()
+
+
 class ProjectIndex:
     """Resolve filenames and header visibility once for the whole generation run."""
 
@@ -112,16 +116,48 @@ class ProjectIndex:
         self.headers: set[str] = set()
         self.functions: set[str] = set()
         self.globals: set[str] = set()
+        self._internal: defaultdict[str, set[str]] = defaultdict(set)
         for file in project.files.values():
             if file.name in self.files:
                 raise ValueError(f"Ambiguous filename in model: {file.name}")
             self.files[file.name] = TemplateFile(file) if templated else file
+            for function in file.functions:
+                if function.is_static:
+                    self._internal[function.name].add(file.name)
+            for variable in file.globals:
+                if is_static_object(variable.type):
+                    self._internal[variable.name].add(file.name)
             if is_header(file):
                 self.headers.add(file.name)
-                self.functions.update(
-                    f.name for f in file.functions if f.is_declaration
-                )
-                self.globals.update(g.name for g in file.globals)
+
+        for name in self.headers:
+            header = self.files[name]
+            self.functions.update(
+                f.name
+                for f in header.functions
+                if f.is_declaration and not self.internal(name, f.name)
+            )
+            self.globals.update(
+                g.name for g in header.globals if not self.internal(name, g.name)
+            )
+
+    @cached_property
+    def _include_graph(self) -> IncludeGraph:
+        # Linkage is independent of the diagram's include depth and filters.
+        return IncludeGraph(
+            {
+                name: {basename(path) for path in file.includes}
+                for name, file in self.files.items()
+            }
+        )
+
+    def internal(self, filename: str, symbol: str) -> bool:
+        """A visible static declaration gives later extern declarations internal linkage."""
+        sites = self._internal.get(symbol)
+        return bool(
+            sites
+            and (filename in sites or self._include_graph.visible(filename, sites))
+        )
 
     def stem(self, name: str) -> str:
         if name not in self._stems:

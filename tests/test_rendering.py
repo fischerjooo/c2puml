@@ -470,3 +470,36 @@ int mode;
     assert text.count("count") == 1 and "extern int count" in text
     assert "flags" in text
     assert "unsigned mode" in text and "int mode" in text
+
+
+def test_static_header_declarations_do_not_publish_unrelated_definitions():
+    from c2puml import Project
+
+    files = {
+        "private.h": "static unsigned reset(void); static unsigned count;",
+        "bridge.h": '#include "private.h"\nextern unsigned reset(void); extern unsigned count;',
+        "sensor.c": '#include "bridge.h"\nunsigned reset(void){return ++count;}',
+        "app.c": "unsigned count; unsigned reset(unsigned value){return value;}",
+    }
+    project = Project.load(roots=["app.c"])
+    text = project.render_sources(files).single()
+    assert "- unsigned count" in text and "- unsigned reset(" in text
+    files["api.h"] = "extern unsigned count; extern unsigned reset(unsigned input);"
+    text = project.render_sources(files).single()
+    assert "+ unsigned count" in text and "+ unsigned reset(" in text
+    sensor = Project.load(roots=["sensor.c"])
+    sensor.config.include_depth = 0
+    assert "- unsigned reset()" in sensor.render_sources(files).single()
+
+
+def test_visible_static_prototype_wins_even_with_identical_external_signature():
+    from c2puml import Project
+
+    files = {
+        "api.h": "int run(int input);",
+        "main.c": "static int run(int); int run(int x){return x;}",
+    }
+    project = Project.load()
+    assert "- int run(" in project.render_sources(files).single()
+    files["main.c"] = "int run(int x){return x;}"
+    assert "+ int run(" in project.render_sources(files).single()
