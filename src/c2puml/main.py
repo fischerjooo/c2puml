@@ -281,9 +281,10 @@ def _init(args):
     if len(planned) != len(starters):
         raise ValueError("Configuration and template must use different paths")
     models = (Config.model_output_path, Config.model_transformed_output_path)
-    destination = base / output
-    validate_destinations(destination, models, planned)
-    planned.update((destination / name).resolve() for name in models)
+    for view in (settings, *settings["profiles"].values()):
+        destination = base / view["output_dir"]
+        validate_destinations(destination, models, planned)
+        planned.update((destination / name).resolve() for name in models)
     for item in starters:
         if os.path.lexists(item):
             raise FileExistsError(f"File already exists: {item}")

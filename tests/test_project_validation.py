@@ -181,3 +181,11 @@ def test_init_output_through_directory_link(tmp_path, monkeypatch):
     assert not Path("docs/nested").exists()
     assert main([]) == 0
     assert Path("docs/nested/api.puml").is_file()
+
+
+def test_init_protects_configuration_from_api_profile_model(tmp_path, monkeypatch):
+    from c2puml.main import main
+
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "-o", "planned", "-c", "planned/api/model.json"]) == 1
+    assert not Path("planned").exists()

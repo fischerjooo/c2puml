@@ -908,12 +908,12 @@ sources. Repeat init and check on the versioned wheel before release.
 Previously init -o api.c succeeded and check immediately rejected the file.
 Reuse output validation before creating starter files or directories. Guard
 against blocked ancestors and conflicts with the planned config, template
-and default models. The installed CLI rejected eight invalid paths each
+and models in both starter profiles. The CLI rejected eight invalid paths each
 for nested YAML and JSON. A new path with spaces through a directory link
 passed check without creation, then built byte-identically to the API.
-Repeated init preserved existing files. 798 installed tests, 137 baseline
+Repeated init preserved existing files. 799 installed tests, 137 baseline
 diagrams and 110 Chromium variants passed. Two ten-pair init trials,
-median ms: 65.8→67.3 and 66.2→68.1. Recheck the packaged starter flow
+median ms: 60.6→62.1 and 85.0→94.2. Recheck the packaged starter flow
 before release. Run check with the chosen profile to validate actual outputs.
 
 ### Consolidated release draft
