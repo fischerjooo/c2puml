@@ -222,6 +222,13 @@ Explicit `--root` arguments always have to match. Add `--up-to-date` to
 compare the expected diagram files and `--json` for machine-readable output.
 See the [CI guide](ci.md) for examples and exit codes.
 
+When restoring CI artifacts, keep both JSON files from the same build.
+In the development version, `generate` checks the raw file against the
+fingerprint in the transformed model when that model wins. A mismatch
+stops generation, even on tied timestamps. Run `transform` if the raw
+model is current, or rebuild if inputs changed. Legacy pairs warn and
+keep the timestamp rule.
+
 **After a change**, keep the output directory fixed and pick the shortest
 run that can see the change.
 

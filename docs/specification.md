@@ -281,6 +281,13 @@ without applying rename rules again. With no override, saved relationships
 carry over. Rebuild fully after changing sources, file filters or definitions.
 Keep separate output directories for different builds.
 
+In the development version, a transformed snapshot records `raw_sha256`
+for the exact raw JSON bytes, including formatting. When both files exist
+and the transformed one is at least as new, `generate` rejects a mismatched
+pair. A strictly newer raw file still selects the parse-only view. A single
+saved file works offline. This check does not track source or rule changes.
+Run `transform` after editing rules and a full build after editing C inputs.
+
 For a build gate, `project.run("check", diagrams_only=True)` requires every
 configured source directory and root selector, renders the diagrams and
 validates their paths without writing files. Call `result.outdated_diagrams`

@@ -283,8 +283,27 @@ Redirects use UTF-8 bytes. Terminals and text-only streams keep text I/O.
   overlapped. Wide cProfile showed 500 visibility calls and no single hot
   function over 4% self time. No evidence to justify another cache.
 
-Next assess stale saved models after artifact restoration equalizes mtimes.
-Generate prefers transformed on ties by contract. Use a full build in CI.
+## Restored snapshots · baseline 77c9cae
+
+After a same-size edit, parse and timestamp normalization, generate exited
+0 with an obsolete function. New transformed snapshots fingerprint the raw
+JSON bytes already staged or read. Generate streams raw bytes for a paired
+transformed winner and rejects mismatches before writing. Newer raw models
+still win. Legacy pairs warn. Single models remain usable offline.
+
+- 631 tests, wheel from sdist, metadata, pip check and controller golden
+  passed. Installed CLI/API covered tied saves, same-mtime header and rule
+  edits, read-only stale checks, recovery, corrupt JSON and byte parity.
+- Same EPYC 1001-file fixture, seed 0, jobs 1. Six alternating fresh processes
+  per revision, new output directories, then four warm runs each. Medians
+  in ms for first/warm build 98.08/109.24 → 100.69/105.98 and first/warm
+  generate with tied models 49.82/52.90 → 55.53/52.95. All 1500 links
+  retained. Peak RSS 34382 → 36360 KiB. Ranges overlap for wall times.
+  First calls include no OS cache flush.
+
+Remaining limit: matching snapshots can both be out of date. Generate
+intentionally does not read C sources or reapply transformations. Use full
+build/check in CI. Next verify release and Studio package parity.
 
 ### Consolidated release draft
 
@@ -293,6 +312,7 @@ tags and typedefs, callbacks and array bounds. Active include order and
 macro includes improve multi-file builds. Piped input accepts legacy
 encodings and redirected diagrams use UTF-8. YAML diagnostics include
 duplicate-key locations. Explicit source directories must now exist.
+Generation detects mismatched saved models after artifact restores.
 Reparse C for the new namespace and include-order information.
 
 - [ ] Confirm latest GitHub and PyPI pairs, pending uploads and 24-hour gate.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from glob import escape
@@ -23,12 +25,41 @@ def _override_path(value: str | Path, key: str) -> Path:
     return Path.cwd() / value
 
 
-def _latest_model(output: Path, raw: str, transformed: str) -> Path:
+def _raw_digest(source: Path) -> str:
+    """Verify the pair without keeping another full model in memory."""
+    digest = hashlib.sha256()
+    with source.open("rb") as stream:
+        while block := stream.read(128 * 1024):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _latest_model(output: Path, raw: str, transformed: str) -> ProjectModel:
     # A later parse-only run supersedes a previous transformation.
-    candidates = [p for p in (output / transformed, output / raw) if p.is_file()]
-    if not candidates:
-        raise ValueError(f"No model in {output}. Run parse first.")
-    return max(candidates, key=lambda p: p.stat().st_mtime_ns)
+    source, saved = output / raw, output / transformed
+    if not saved.is_file():
+        if not source.is_file():
+            raise ValueError(f"No model in {output}. Run parse first.")
+        return ProjectModel.load(source)
+    paired = source.is_file()
+    if paired and source.stat().st_mtime_ns > saved.stat().st_mtime_ns:
+        return ProjectModel.load(source)
+    model = ProjectModel.load(saved)
+    if paired:
+        if model.raw_sha256 is None:
+            logging.getLogger(__name__).warning(
+                "Cannot verify legacy model %s against %s. Run transform to refresh it.",
+                saved,
+                source,
+            )
+        elif _raw_digest(source) != model.raw_sha256:
+            raise ValueError(
+                f"Saved model {saved} does not match {source}. "
+                "Run transform on the current raw model or rebuild from source."
+            )
+    # Provenance belongs to the saved pair, not the rendered declarations.
+    model.raw_sha256 = None
+    return model
 
 
 def _root_pattern(root: str | Path, folders: list[str]) -> str:
@@ -230,13 +261,13 @@ class Project:
         save_models = write and not diagrams_only
         inputs = self.inputs.copy()
         if stage == "generate":
-            model = ProjectModel.load(_latest_model(output, raw, transformed))
+            model = _latest_model(output, raw, transformed)
             if config.has_include_overrides():
                 # The saved graph may have been computed for different roots.
                 # Preserve the saved declarations and never replay rename rules.
                 resolve_includes(model, config, strict_roots=self._explicit_roots)
         elif stage == "transform":
-            model = ProjectModel.load(output / raw)
+            model = ProjectModel.load(output / raw, as_raw=save_models)
         else:
             model = Parser().parse_model(
                 config.source_folders,
@@ -250,7 +281,10 @@ class Project:
         if stage in ("build", "check", "transform"):
             self._transform(model, check=stage == "check")
             if save_models:
+                if raw in files:
+                    model.raw_sha256 = hashlib.sha256(files[raw]).hexdigest()
                 files[transformed] = model.to_bytes()
+                model.raw_sha256 = None
 
         result = (
             self._render(model, inputs)
