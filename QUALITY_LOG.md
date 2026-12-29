@@ -1664,6 +1664,17 @@ freshness, JSON and Chromium verified both cases. 880 installed tests passed.
 147 (132–200)→143 (133–198) ms and zlib 83 (69–160)→84 (72–106) ms.
 No reliable end-to-end speed gain.
 
+### 113 · Preserve valid late completions despite disconnected tags
+
+A second, unrelated State definition erased the original dependency. Model
+and renderer now share a fallback for completions in the same translation
+unit. Six GCC C11 cases checked bare and typedef-backed tags, later sibling
+headers and conflicting consumers through CLI/API and Chromium. 882 installed
+tests passed, 64 upstream and 137 example diagrams unchanged. Declaration
+extraction dominated Lua. Across 14 same-core pairs (EPYC 9V45, Python 3.12.16),
+Lua took 168 (148–393)→168 (136–242) ms, zlib 72 (68–131)→74 (67–81) ms.
+No reliable speed change.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
