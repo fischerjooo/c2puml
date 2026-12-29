@@ -37,6 +37,17 @@ def test_parse_sources_returns_raw_model_without_transforming() -> None:
     assert get_type_hints(Parser.parse_model)["return"] is ProjectModel
 
 
+def test_duplicate_paths_across_source_folders(tmp_path: Path) -> None:
+    folders = [tmp_path / name for name in ("board", "vendor")]
+    for folder in folders:
+        folder.mkdir()
+        (folder / "api.h").write_text("void run(void);", encoding="utf-8")
+    with pytest.raises(DuplicateFilenameError, match="common parent.*Diagram roots"):
+        Parser().parse_model([str(folder) for folder in folders])
+    with pytest.raises(DuplicateFilenameError, match="exclude one source-relative"):
+        Parser().parse_model([str(tmp_path)])
+
+
 def test_duplicate_basenames_report_both_logical_paths() -> None:
     with pytest.raises(DuplicateFilenameError, match=r"one/api\.h.*two/api\.h"):
         Project.load().render_sources({r"one\api.h": "", "two/api.h": ""})

@@ -423,9 +423,9 @@ appear around that subject.
 c2puml links literal `#include "path/name.h"` and `#include <name.h>`
 directives to selected files by basename. Add the header directory to
 `source_folders` or pass it with `-s` to make the file available.
-If two directories contain the same basename, select one with
-`file_filters` before parsing. A root selector alone cannot resolve the
-collision.
+Diagram roots apply after parsing. To distinguish two files named `api.h`,
+use their common parent as the source folder and exclude one relative path,
+for example `file_filters: {exclude: ['^vendor/api[.]h$']}`.
 
 Check every include pattern. Version 2026.3.0 can skip an invalid expression
 when another one is valid. The development version rejects the whole list

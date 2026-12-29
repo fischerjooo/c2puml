@@ -43,9 +43,15 @@ def _assemble(
     for file in files:
         previous = model.files.get(file.name)
         if previous is not None:
+            advice = (
+                "Both files have the same source-relative path. Select one source "
+                "folder or use a common parent with file_filters.exclude."
+                if previous.relative_path == file.relative_path
+                else "Use file_filters.exclude to exclude one source-relative path."
+            )
             raise DuplicateFilenameError(
                 f"Duplicate filename detected: {file.name!r} from {previous.file_path!r} "
-                f"and {file.file_path!r}. Use file_filters to select one relative path."
+                f"and {file.file_path!r}. {advice} Diagram roots apply after parsing."
             )
         model.files[file.name] = file
     if sort:

@@ -137,6 +137,20 @@ int run(void) { return 1; }
       }),
     ),
   );
+  const duplicate = await generate(page, {
+    config,
+    root: "app/api.h",
+    files: {
+      [config]: "source_folders: [app, vendor]",
+      "app/api.h": "void run(void);",
+      "vendor/api.h": "void init(void);",
+    },
+  });
+  expect(duplicate.diagnostics[0]).toMatchObject({
+    severity: "error",
+    path: config,
+    message: expect.stringMatching(/common parent.*roots apply after parsing/),
+  });
   const yaml = await generate(page, {
     files: { ...source, [config]: "source_folders: [.]\nrender: ]" },
     config,
