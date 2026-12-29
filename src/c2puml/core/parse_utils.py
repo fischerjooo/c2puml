@@ -13,9 +13,10 @@ from ..literals import STRING as STRING
 # C joins continued lines before recognizing comments. Delimiters can straddle
 # those joins, but the directive scanner still needs the original line numbers.
 _GAP = rf"(?:{SPLICE})*"
+# Skip directly to the first possible closing star, then allow spliced ends.
 COMMENT = (
     rf"/{_GAP}/(?:[^\n]*{SPLICE})*[^\n]*"
-    rf"|/{_GAP}\*[\s\S]*?(?:\*{_GAP}/|\Z)"
+    rf"|/{_GAP}\*[^*]*(?s:.*?)(?:\*{_GAP}/|\Z)"
 )
 
 _WHITESPACE = re.compile(r"\s+")
