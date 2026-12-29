@@ -420,9 +420,7 @@ class Diagram:
             return next(iter(candidates.values()))
         # A project diagram may contain independent definitions with the same
         # spelling. Only walk selected includes for ambiguous names.
-        matches = self._graph.visible(filename, candidates)
-        if not matches:
-            matches = self._graph.earlier(filename, candidates, self._order)
+        matches = self._graph.type_sources(filename, candidates, self._order)
         # Keep an opaque alias for consumers that cannot see a completion.
         # Where both are visible, only the completed type is a candidate.
         targets = {

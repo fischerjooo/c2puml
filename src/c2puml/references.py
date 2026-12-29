@@ -66,6 +66,7 @@ class IncludeGraph:
     def __init__(self, adjacency: Mapping[str, Collection[str]]) -> None:
         self._includes = adjacency
         self._consumers: dict[str, set[str]] = {}
+        self._peer_source: str | None = None
         self._last_source: str | None = None
         self._reachable: set[str] = set()
 
@@ -120,6 +121,25 @@ class IncludeGraph:
         """Files sharing at least one translation unit with source."""
         return _closure(reachable_files(source, self._reverse), self._includes)
 
+    def peers(self, path: str) -> set[str]:
+        if path != self._peer_source:
+            self._peers = self.co_visible(path)
+            self._peer_source = path
+        return self._peers
+
+    def type_sources(
+        self,
+        source: str,
+        candidates: Collection[str],
+        order: Mapping[str, dict[str, int]],
+    ) -> set[str]:
+        """Prefer visible declarations, then allow later opaque tag completions."""
+        return (
+            self.visible(source, candidates)
+            or self.earlier(source, candidates, order)
+            or self._matches(self.peers(source), candidates)
+        )
+
     def visible(self, source: str, candidates: Collection[str]) -> set[str]:
         """Keep exactly the candidate filenames reachable from this source."""
         # Bound reverse walks across the entire pass. Evicting a header could
@@ -134,10 +154,14 @@ class IncludeGraph:
         if source != self._last_source:
             self._reachable = reachable_files(source, self._includes)
             self._last_source = source
+        return self._matches(self._reachable, candidates)
+
+    @staticmethod
+    def _matches(files: set[str], candidates: Collection[str]) -> set[str]:
         # A widely reused tag may have thousands of unrelated definitions.
-        if len(self._reachable) < len(candidates):
-            return {name for name in self._reachable if name in candidates}
-        return self._reachable.intersection(candidates)
+        if len(files) < len(candidates):
+            return {name for name in files if name in candidates}
+        return files.intersection(candidates)
 
 
 TYPE_REFERENCE = re.compile(r"\b(?:(struct|union|enum)\s+)?([A-Za-z_]\w*)\b")
@@ -232,7 +256,6 @@ class TypeIndex:
     def __init__(self, files: dict[str, FileModel]) -> None:
         self.files = files
         self._units: dict[str, set[str]] = {}
-        self._last_path: str | None = None
         self.names = {
             name
             for file in files.values()
@@ -324,10 +347,7 @@ class TypeIndex:
             self._units[target] = self._graph.co_visible(target)
         if target in self._units:
             return path in self._units[target]
-        if path != self._last_path:
-            self._peers = self._graph.co_visible(path)
-            self._last_path = path
-        return target in self._peers
+        return target in self._graph.peers(path)
 
     def dependencies(self, path: str, spellings: Iterable[str]) -> set[str]:
         found: set[str] = set()
@@ -357,9 +377,7 @@ class TypeIndex:
                     if self._shares_unit(path, target):
                         found.add(candidates[target])
                 elif candidates:
-                    visible = self._graph.visible(path, candidates)
-                    if not visible:
-                        visible = self._graph.earlier(path, candidates, self._order)
+                    visible = self._graph.type_sources(path, candidates, self._order)
                     if len(visible) == 1:
                         found.add(candidates[visible.pop()])
         return found

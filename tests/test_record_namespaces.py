@@ -494,3 +494,26 @@ def test_opaque_tag_needs_a_shared_translation_unit_for_completion():
     shared = project.render_sources(sources)
     assert shared.model.files["user.h"].structs["User"].uses == ["Private"]
     assert edge in shared.single()
+
+
+@pytest.mark.parametrize("name", ["State", "Private"])
+def test_disconnected_tag_does_not_hide_a_later_completion(name):
+    project = Project(Config(include_depth=1, render={"scope": "project"}))
+    definition = "struct State { int id; }"
+    if name == "Private":
+        definition = f"typedef {definition} Private"
+    sources = {
+        "api.h": "struct State; struct Owner { struct State *p; };",
+        "a.c": '#include "api.h"\n' + definition + ";",
+        "b.c": "struct State { double other; };",
+    }
+    result = project.render_sources(sources)
+    assert result.model.files["api.h"].structs["Owner"].uses == [name]
+    assert f"TYPEDEF_OWNER ..> TYPEDEF_{name.upper()} : <<uses>>" in result.single()
+    restored = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    assert Generator(project.config).render_project(restored) == result.diagrams
+
+    sources["b.c"] = '#include "api.h"\n' + sources["b.c"]
+    ambiguous = project.render_sources(sources)
+    assert ambiguous.model.files["api.h"].structs["Owner"].uses == []
+    assert "TYPEDEF_OWNER ..>" not in ambiguous.single()
