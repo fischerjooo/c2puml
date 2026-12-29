@@ -1643,6 +1643,16 @@ stdin (2/2). A renamed output failed the comparison. Raw median 54.8 ms
 (38.1–58.8), 20.9 MiB peak on EPYC 9V45, Python 3.12.16. All 64 raw
 diagrams unchanged across six projects and matched Chromium. 878 tests passed.
 
+### 111 · Skip ordinary C between directive markers
+
+Literal regex prefixes and first-character dispatch reduced median region
+scanning over 15 alternating pairs (EPYC 9V45, Python 3.12.16). Lua 20.9→18.9,
+zlib 12.5→11.2 and FreeRTOS 13.8→9.8 ms. Full builds were noisy over 30
+same-core pairs. Lua 148.4 (134–303)→148.9 (134–375) ms, FreeRTOS 89.6
+(47–167)→81.0 (58–164) ms. No general speed or RSS claim. Matched 20,000
+differential inputs, six project models and 64 native/CLI/Chromium diagrams.
+878 installed tests passed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
