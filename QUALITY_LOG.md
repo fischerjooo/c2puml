@@ -1569,6 +1569,20 @@ single-worker checks under concurrent browser load preserved model and
 diagram hashes. Median zlib / nanopb wall times were 184 / 92 → 180 / 113 ms
 and median peak RSS stayed within 0.1 MiB. No speed claim.
 
+### 105 · Flag conflicting local includes in Studio
+
+GCC -MM on a modified BME280 example selected ../include/common.h at
+humidity.c:12. Excluding it brought in OtherBoard from other/common.h
+without notice. Studio now warns at that active quoted include and names
+both paths. Correcting the filter clears the warning. Model keys, saved
+edges and output names still require unique basenames. Native consumers
+must verify their filters. Compiler search paths remain outside this check.
+
+875 installed tests and 137 candidate browser diagrams matched expectations.
+Seven warm Chromium worker runs per filter on the same input gave median
+conflicting / corrected times of 44 / 45 → 40 / 46 ms. Both outputs stayed
+byte-identical to native. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

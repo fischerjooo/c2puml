@@ -151,6 +151,28 @@ int run(void) { return 1; }
     path: config,
     message: expect.stringMatching(/common parent.*roots apply after parsing/),
   });
+  const board = {
+    config,
+    files: {
+      [config]: "source_folders: [.]\ndefines: {}\nfile_filters: {exclude: ['^board/']}",
+      "src/app.c": '#if OFF\n#include "../board/api.h"\n#endif\n#include "../board/api.h"\n',
+      "board/api.h": "void run(void);",
+      "vendor/api.h": "void init(void);",
+    },
+  };
+  const conflict = await generate(page, board);
+  expect(conflict.diagnostics).toEqual([
+    {
+      severity: "warning",
+      path: "src/app.c",
+      line: 4,
+      message: expect.stringMatching(/vendor.*board.*filters/),
+    },
+  ]);
+  board.files[config] = board.files[config].replace("^board/", "^vendor/");
+  expect((await generate(page, board)).diagnostics).toEqual([]);
+  board.files["src/app.c"] = "#include <../vendor/api.h>";
+  expect((await generate(page, board)).diagnostics).toEqual([]);
   const yaml = await generate(page, {
     files: { ...source, [config]: "source_folders: [.]\nrender: ]" },
     config,
