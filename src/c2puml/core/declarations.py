@@ -447,21 +447,19 @@ class Declarations:
         spec = node.child_by_field_name("type")
         if not spec or spec.is_missing:
             return []
-        # Recovery can split an opaque invocation into ERROR "(task,",
-        # identifier "argument", ERROR ")". Its argument is not a global.
+        # Recovery may put the opening and closing parts of an opaque
+        # invocation in ERROR nodes and treat its arguments as globals.
         if node.has_error and not owner and node.type == "declaration" and decls:
             left = spec.next_named_sibling
-            right = decls[0].node.next_named_sibling
+            right = node.named_children[-1]
             if (
                 left
                 and left.is_error
                 and _text(left).startswith("(")
-                and right
                 and right.is_error
                 and _text(right) == ")"
-                and decls[0].node.type == "identifier"
             ):
-                decls.pop(0)
+                return []
         label = (
             decls[0].name
             if decls

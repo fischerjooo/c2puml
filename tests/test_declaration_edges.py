@@ -139,6 +139,7 @@ def test_recovery_does_not_promote_task_macro_argument_to_global():
     source = """
         typedef struct A { ATTR Type field; } A;
         static TASK(Idle, argument);
+        static TASK(Worker, parameter, flags /* port */);
         static int (counter);
         static void (*handler)(int argument);
     """

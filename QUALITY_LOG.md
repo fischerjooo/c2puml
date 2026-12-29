@@ -1117,7 +1117,7 @@ KiB. No speed claim.
 
 FreeRTOS-Kernel V11.1.0 (GCC POSIX port, seven kernel sources, timers and
 mutexes off/on) exposed a false pvParameters global in timers.c. Ignore
-the identifier between recovery fragments of an opaque invocation.
+the arguments between recovery fragments of an opaque invocation.
 Keep valid grouped objects and function pointers. 826 installed tests passed.
 
 With explicit definitions on sources alone and separately with GCC -E -P,
@@ -1126,7 +1126,7 @@ saved, CLI check and candidate Chromium agreed on 28 diagrams. The 137
 examples stayed identical. Raw input still misses macro-generated private
 tasks. Header guards depend on include context and preprocessing flattens
 the graph. Sixteen alternating full-profile builds per wheel on EPYC 9V45
-gave median 35.15 → 34.55 ms and median peak RSS 20,440 → 20,446 KiB.
+gave median 34.36 → 34.05 ms and median peak RSS 20,428 → 20,434 KiB.
 No speed claim.
 
 ### Consolidated release draft
