@@ -1356,6 +1356,21 @@ retained model and diagram hashes. Median load and check took 86.9 → 87.3 ms
 for zlib and 37.6 → 38.2 ms for nanopb, median peak RSS within 124 KiB.
 No speed claim. This check does not infer collisions across files.
 
+### 91 · Check typedef destinations across visible headers
+
+In zlib 1.3.1, alloc_func → uInt across zlib.h and zconf.h silently passed
+freshness checks with 42 of 44 usage links in both profiles. The include
+graph now checks surviving destinations with different original names.
+Independent files and repeated declarations retain their scope. Visibility
+depends on modeled includes, so unseen compiler dependencies remain a limit.
+
+857 installed tests passed. CLI and API preserved prior outputs on rejection.
+Chromium matched both rejections and valid recovery. All 137 examples matched.
+With valid renames, 24 alternating pairs retained model and diagram hashes.
+Median wall/CPU ms on EPYC 9V45 were 129/108 → 115/104 for zlib and
+51/50 → 53/51 for nanopb, peak RSS medians within 12 KiB. An initial
+12-pair run was slower on both projects. No reliable speed conclusion.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

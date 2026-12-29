@@ -520,7 +520,7 @@ then `transformations_*` in alphabetical order. Zero-pad numbers so
   quotes in YAML for backreferences like `'\1'`. In JSON, write `"\\1"`.
   Merging distinct declarations in the same file and category fails.
   A function prototype and its definition can share a name.
-  In development builds, merging typedef names across categories or
+  In development builds, merging distinct typedef names in one translation unit or
   renaming distinct includes to one header also
   fails. Use `remove.includes` to drop unwanted dependencies explicitly.
   Renaming a qualified tag such as `struct X` to `Y` keeps `struct Y` in
