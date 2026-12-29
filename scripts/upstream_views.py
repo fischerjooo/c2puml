@@ -50,9 +50,6 @@ def view(name, request, stage):
             }
         }
     if name == "sqlite":
-        config["render"]["format"] = {
-            "parameter": "{{ type_name | replace('**', '~**') }}"
-        }
         config["transformations_01_statement"] = {
             "file_selection": [r"^sqlite3\.h$"],
             "keep": {
@@ -81,7 +78,7 @@ def main(corpus, output, jar):
             marker = {
                 "lua": b"luaL_openlibs",
                 "bosch": b"bme280_dev",
-                "sqlite": b"sqlite3_prepare_v2",
+                "sqlite": b"sqlite3_stmt ** ppStmt, const char ** pzTail",
                 "nanopb": b'class="link"',
             }[path.stem]
             if path.stem == "bosch" and svg.count(b'class="link"') != 2:
