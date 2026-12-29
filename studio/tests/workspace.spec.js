@@ -129,8 +129,20 @@ test("standalone transformation file works with one header and no project config
   await expect(page.locator("#status")).toHaveText("Generated", {
     timeout: 35000,
   });
-  await page.locator("[data-view=puml]").click();
   const generated = page.locator("#raw pre");
+  await page.locator("[data-view=model]").click();
+  await page.locator("#live").click();
+  const text = await generated.evaluateHandle((pre) => pre.firstChild);
+  await tree(page, "pump.h").click();
+  await edit(
+    page,
+    "void Pump_Start(void);\nvoid internal_tick(void);\nvoid Pump_Stop(void);",
+  );
+  await expect(page.locator("#stale")).toBeVisible();
+  expect(await text.evaluate((node) => node.isConnected)).toBe(true);
+  await page.locator("#live").click();
+  await expect(generated).toContainText("Stop");
+  await page.locator("[data-view=puml]").click();
   await expect(generated).toContainText("Start(");
   await expect(generated).not.toContainText(/Pump_Start|internal_tick/);
   await page.locator("#configure").click();

@@ -1052,6 +1052,10 @@ Two tabs reported successful saves while the last snapshot erased the first edit
 
 With 163 C headers and five rapid profile switches, an open Export menu downloaded nine bytes (`undefined`) under the previous filename. Studio now closes that menu when replacing the result or selection, leaving unrelated menus alone. The regression failed before and passed after. Desktop and 375 px touch Chromium verified cancellation, previous PlantUML, restart, current SVG and PlantUML, YAML recovery and saved profile/diagram restoration. Both browser workers matched their native wheels on 149 diagrams each.
 
+### 68 · Large Model view
+
+Studio now skips unchanged text while updating status. Local headless Chromium on shared EPYC 9V45, old/new then new/old, 403 headers (400 × 20 prototypes plus three roots), 77,652-byte ZIP, 3,112,957-character JSON, Live off. Across six batches of nine space insertions per build, median Playwright input through forced layout fell from 763–1,160 to 2.6–6.9 ms. Redundant text replacements fell from 27 to zero per run. Three profile switches took 3.00–4.01 s each before and 2.54–2.82 s after. Post-GC page JS heap was 11.2 vs 8.3 MiB, excluding workers. Local startup (3.0–4.23 s) and import including project creation (2.36–3.68 s) varied. Copy matched JSON export, an over-limit ZIP preserved the model and reopening retained profile and diagram.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
