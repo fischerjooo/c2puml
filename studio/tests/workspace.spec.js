@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { expect, test } from "@playwright/test";
+import { exportZip } from "../workspace/archive.js";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 const tree = (page, path) =>
@@ -271,4 +272,25 @@ test("configuration form preserves inherited base settings through multiple prof
     defines: { WITH_TIME: false },
     render: { scope: "project", filename: "packet-time.puml" },
   });
+});
+
+test("a nested dependency cannot select its build before the project config", async ({ page }) => {
+  await newProject(page);
+  const zip = await exportZip({
+    folders: [],
+    files: {
+      "firmware/vendor/c2puml.yaml": "source_folders: [.]",
+      "firmware/vendor/lib.c": "void Library(void) {}",
+      "firmware/c2puml.yaml": "source_folders: [src]\ndefines: {FEATURE: true}",
+      "firmware/src/app.c": "#if FEATURE\nvoid App(void) {}\n#endif",
+    },
+  });
+  await pick(page, [{
+    name: "firmware.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(await zip.arrayBuffer()),
+  }]);
+  await page.locator("[data-view=puml]").click();
+  await expect(page.locator("#raw pre")).toContainText("App()");
+  await expect(page.locator("#diagramList")).toHaveValue("app.puml");
 });

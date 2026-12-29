@@ -790,7 +790,10 @@ async function receive(input, fresh = false) {
       const next = mergeFiles(fresh ? defaults() : p, incoming, overwrite);
       if (!next.config)
         next.config =
-          names.find((v) => /(^|\/)c2puml\.(ya?ml|json)$/i.test(v)) ||
+          // ZIP and folder order can put a dependency before the project.
+          names
+            .filter((v) => /(^|\/)c2puml\.(ya?ml|json)$/i.test(v))
+            .sort((a, b) => a.split("/").length - b.split("/").length)[0] ||
           names.find(
             (v) =>
               isConfig(v) &&
