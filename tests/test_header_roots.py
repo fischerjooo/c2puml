@@ -298,3 +298,38 @@ def test_existing_cwd_root_outside_sources_cannot_select_a_namesake(tree, root, 
     assert "requested root" in json.loads(capsys.readouterr().out)["error"]
     assert project.run("generate").single() == expected
     assert project.render_sources(SOURCES).single() == expected
+
+
+def test_file_specific_paths_merge_before_profile_selection(tree):
+    Path("base.yaml").write_text(
+        "source_folders: [src]\n"
+        "file_specific:\n"
+        "  motor.h: {include_depth: 0}\n"
+        "  api/motor.h: {include_depth: 2, include_filter: ['^types\\.h$']}\n"
+    )
+    tree.write_text(
+        "extends: base.yaml\nprofiles:\n"
+        "  public:\n    file_specific:\n"
+        "      'api\\motor.h': {include_filter: []}\n"
+    )
+    args = ["-c", str(tree), "--profile", "public", "--root", "motor.h"]
+    assert main(args) == 0
+    assert main(["check", *args, "--up-to-date"]) == 0
+    project = Project.load(tree, profile="public", roots="motor.h")
+    text = project.run("generate").single()
+    assert "HEADER_TYPES --> HEADER_COMMON" in text
+    assert text == project.render_sources(SOURCES).single()
+    assert "HEADER_COMMON" not in Project.load(tree, roots="motor.h").run().single()
+
+
+def test_file_specific_edits_keep_literal_keys_and_reject_collisions():
+    project = Project.load()
+    files = {"lib/a+b[1].c": '#include "types.h"', "types.h": "int x;"}
+    project.config.file_specific = {
+        "a+b[1].c": {"include_depth": 1},
+        r"lib\a+b[1].c": {"include_depth": 0},
+    }
+    assert "HEADER_TYPES" not in project.render_sources(files).single()
+    project.config.file_specific["lib/a+b[1].c"] = {"include_depth": 1}
+    with pytest.raises(ConfigError, match="file_specific.*Duplicate key"):
+        project.render_sources(files)

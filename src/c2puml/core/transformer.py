@@ -8,7 +8,7 @@ from collections import ChainMap, deque
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
-from ..config import Config, load_config_from_path
+from ..config import Config, _file_settings, load_config_from_path
 from ..literals import sub_unquoted
 from ..models import FileModel, IncludeRelation, ProjectModel
 from ..outputs import protect_inputs
@@ -357,6 +357,7 @@ def resolve_includes(
 ) -> None:
     """Build a bounded breadth-first graph per selected root, including empty graphs."""
     roots = RenderOptions.load(config.render).roots
+    overrides = _file_settings(config.file_specific)
     files = {}
     for file in model.files.values():
         if file.name in files:
@@ -370,9 +371,7 @@ def resolve_includes(
     adjacency = {}
     for root in select_roots(files.values(), roots, strict=strict_roots):
         root.include_relations_resolved = True
-        settings = config.file_specific.get(
-            relative_path(root), config.file_specific.get(root.name, {})
-        )
+        settings = overrides.get(relative_path(root), overrides.get(root.name, {}))
         limit = settings.get("include_depth", config.include_depth)
         if not limit or not root.includes:
             continue

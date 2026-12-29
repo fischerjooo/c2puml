@@ -1297,6 +1297,20 @@ diagram hashes. Median load plus read-only check was 87.9 → 88.4 ms for
 zlib and 36.7 → 36.0 ms for nanopb, peak RSS medians within 34 KiB.
 Portable file_specific keys still need forward slashes.
 
+### 87 · Match file_specific paths across platforms
+
+In two inherited nanopb profiles, backslash keys left five include links
+instead of zero and one. Normalize only key separators before layer merges
+and when resolving edited settings. Reject duplicate path spellings within
+a mapping. Exact paths still precede basenames. Regexes remain unchanged.
+
+847 installed tests passed. Both separator styles gave identical model
+bytes, diagrams, CLI freshness and saved replay. Chromium matched 247
+native diagrams. Twelve alternating pairs on EPYC 9V45 kept control hashes
+unchanged. Median load plus read-only check was 84.0 → 83.3 ms for zlib
+and 36.8 → 36.9 ms for nanopb, peak RSS medians within 42 KiB. No speed
+claim. Paths remain source-relative without a leading ./ prefix.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
