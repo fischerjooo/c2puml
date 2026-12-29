@@ -703,6 +703,25 @@ API0 int unchanged;
     assert "API0 int unchanged;" in text
 
 
+def test_include_alias_stringifies_at_use_site(caplog):
+    source = """#define RAW(x) #x
+#define STR(x) RAW(x)
+#define HEADER STR(BOARD)
+#define SELECTED HEADER
+#define BOARD boards/a.h
+#include SELECTED
+#undef BOARD
+#define BOARD boards/b.h
+#include HEADER
+#undef STR
+#include SELECTED
+"""
+    file = CParser().parse_source(source, defines={})
+    assert file.include_order == ["boards/a.h", "boards/b.h"]
+    assert len(caplog.records) == 1
+    assert "main.c:11: Skipped '#include SELECTED'" in caplog.text
+
+
 def test_two_stage_include_stringification_tracks_current_macros():
     source = """#define STR(x) RAW(x)
 #define RAW(name) #name

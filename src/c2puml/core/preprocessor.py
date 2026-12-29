@@ -420,7 +420,10 @@ class _MacroTable:
         command = _directive(token)
         if not command:
             return token
-        operand = self._replacement(command[1]) or self._stringized_header(command[1])
+        # A whole alias can itself name a two-stage stringification call.
+        operand = self._replacement(command[1])
+        if not operand or not operand.startswith(('"', "<")):
+            operand = self._stringized_header(operand or command[1])
         if not operand:
             return token
         expanded = "#include " + operand
