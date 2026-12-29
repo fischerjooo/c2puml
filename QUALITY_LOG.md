@@ -1776,6 +1776,16 @@ declaring header. Cycles and pointer aliases stop resolution. Include-order
 limits from pass 122 remain. One and two CLI workers agreed, 895 installed
 tests passed and 138 example renders plus 65 upstream diagrams were unchanged.
 
+### 124 · Resolve handlers supplied by earlier sibling headers
+
+GCC C11 and nm confirmed a public driver function previously shown private
+when a board header included types.h before api.h. Without a reachable
+provider, require a unique co-visible typedef directly included earlier by
+every immediate parent. Missing order or disagreement stops inference.
+This cannot reconstruct conditional guard state. Serial and two-worker CLI
+outputs matched. 896 installed tests passed, 138 example renders and 65
+upstream diagrams unchanged.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

@@ -15,7 +15,13 @@ from typing import Optional
 from ..config import Config
 from ..models import FileModel, Function, ProjectModel
 from ..outputs import protect_inputs
-from ..references import IncludeGraph, include_paths, qualify_shared_tags, typedef_names
+from ..references import (
+    IncludeGraph,
+    include_paths,
+    ordered_headers,
+    qualify_shared_tags,
+    typedef_names,
+)
 from ..utils import read_source
 from .declarations import extract_declarations
 from .parser_tokenizer import SourceError
@@ -94,12 +100,16 @@ def _resolve_handlers(files: dict[str, FileModel]) -> None:
                 owners.setdefault(name, set()).add(file.name)
     graph = IncludeGraph({key: tuple(include_paths(key, files)) for key in files})
 
+    order = ordered_headers(files.values())
+
     def resolve(source: str, name: str) -> Function | None:
         # Each bare alias binds in its own header, not in the final consumer.
         seen = set()
         while name in owners and (source, name) not in seen:
             seen.add((source, name))
             visible = graph.visible(source, owners[name])
+            if not visible:
+                visible = graph.common_predecessor(source, owners[name], order)
             if len(visible) != 1:
                 return None
             source = visible.pop()

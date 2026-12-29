@@ -371,3 +371,27 @@ def test_function_alias_chain_binds_at_each_header():
     for provider in ('#include "unrelated.h"', "typedef Input Handler;", ""):
         files["interface.h"] = provider + "\ntypedef Handler Input;"
         assert not project.render_sources(files).model.files["api.h"].functions
+
+
+def test_handler_requires_agreement_on_an_earlier_sibling():
+    files = {
+        "common/types.h": "typedef int Handler(int pin);",
+        "common/api.h": "extern Handler sample, *vector;",
+        "common/board.h": '#include "types.h"\n#include "api.h"',
+        "board/input.c": '#include "../common/board.h"\nint sample(int pin) {return pin;}',
+        "other.h": "typedef float Handler;",
+    }
+    project = Project.load()
+    result = project.render_sources(files)
+    assert "+ int sample(int pin)" in result.single()
+    assert [g.name for g in result.model.files["api.h"].globals] == ["vector"]
+    for consumer in (
+        '#include "api.h"',
+        '#include "api.h"\n#include "types.h"',
+        '#include "other.h"\n#include "api.h"',
+        '#include "cycle.h"\n#include "api.h"\n#include "types.h"',
+    ):
+        result = project.render_sources(
+            {**files, "second.c": consumer, "cycle.h": '#include "second.c"'}
+        )
+        assert not result.model.files["api.h"].functions
