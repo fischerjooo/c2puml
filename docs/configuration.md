@@ -78,8 +78,7 @@ void Api_Trace(void) {}
 
 Use `--stdin` to read one file from a pipeline. The logical filename
 selects header declarations (`.h`) or implementation definitions (`.c`).
-The CLI sends PlantUML to stdout and errors to stderr. In the development
-version, redirected `--stdin` and `--stdout` diagrams use the same UTF-8
+The CLI sends PlantUML to stdout and errors to stderr. Redirected `--stdin` and `--stdout` diagrams use the same UTF-8
 bytes as generated files, regardless of the console encoding.
 For C input, use UTF-8 or include a byte-order mark with UTF-16 or UTF-32.
 
@@ -122,7 +121,7 @@ Choose how c2puml evaluates conditional directives.
 - **Default overview.** With no definitions supplied, the scanner selects
   top-level branches and can keep multiple nested alternatives inside a
   visible guard. A top-level `#if FEATURE` with an unknown name can remain
-  visible. In development builds, an active `#undef FEATURE` makes that
+  visible. An active `#undef FEATURE` makes that
   test false until a new definition. Use an explicit build for a variant.
 
 ### Save and override definitions
@@ -163,8 +162,7 @@ macros. Supply shared feature flags explicitly, for example `-DENABLE=1`.
 If targets use different values in a shared header, diagram each target
 separately with its own definitions and source selection.
 
-Use literal include paths with 2026.3.0. In the development version,
-an explicit build also accepts an object-like include macro that expands
+An explicit build accepts an object-like include macro that expands
 to one quoted or angle-bracketed header name. For example, this records
 a dependency on `driver.h` when `FEATURE` is enabled.
 
@@ -186,7 +184,7 @@ Object-like aliases can name either wrapper or the whole `STR(CONFIG)` call.
 #include STR(CONFIG)
 ```
 
-In development builds, an explicit profile warns when an active include
+An explicit profile warns when an active include
 cannot be expanded. The diagram omits that dependency. For `#include DRIVER`,
 set `defines: {DRIVER: '"driver.h"'}`. For unsupported function-like macros,
 use a literal include path or preprocess with your compiler.
@@ -194,7 +192,7 @@ Use a whole header name. Macro substitution inside an angle-bracketed
 replacement such as `#define DRIVER <NAME.h>` is unsupported when `NAME`
 is itself a macro.
 
-In development builds, explicit profiles expand object-like macros into
+Explicit profiles expand object-like macros into
 up to three declaration specifiers. Combine `const`, `volatile`, `restrict`,
 `inline` (also `__inline` or `__inline__`) and `_Noreturn` with at most one
 storage class (`extern` or `static`). For example, `#define LOCAL static inline`
@@ -233,7 +231,7 @@ location. If a version check fails, verify the source and header match.
 For a value supplied by a header, pass the same value in the build profile
 (e.g. `defines: {API_VERSION: 3}`) and rerun `c2puml check`.
 
-Development builds evaluate ordinary single ASCII characters such as
+c2puml evaluates ordinary single ASCII characters such as
 `'A' == 65`, simple C escapes and `\0`. For other character constants,
 non-ASCII targets, casts or function-like calls, preprocess with your compiler.
 Recursive expansion is unsupported.
@@ -241,7 +239,7 @@ Recursive expansion is unsupported.
 ### Inspect macro-generated functions
 
 Macros can hide a declaration such as `DECLARE(int count;)` or a definition
-such as `static TASK(Idle, argument) { ... }`. Development builds warn once
+such as `static TASK(Idle, argument) { ... }`. c2puml warns once
 per file for each recognized form they skip. Other forms can go undetected.
 A macro sharing a typedef name can make an argument look like a function
 name. To expand wrappers, use your compiler with the same build flags.
@@ -288,8 +286,7 @@ to start from all headers.
 
 `check` requires every source directory and every configured `render.roots`
 pattern to match. Regular builds can skip missing directories from configuration
-with a warning. In the development version, every explicit `-s` directory
-must exist for builds and parsing.
+with a warning. Every directory supplied with `-s` must exist.
 Explicit `--root` arguments always have to match. Add `--up-to-date` to
 compare the expected diagram files and `--json` for machine-readable output.
 See the [CI guide](ci.md) for examples and exit codes.
@@ -297,7 +294,7 @@ See the [CI guide](ci.md) for examples and exit codes.
 When restoring CI artifacts, keep both JSON files from the same build.
 Include the c2puml version in cache keys. After a downgrade, rebuild from
 source because older versions may reject newer model fields.
-In the development version, `generate` checks the raw file against the
+`generate` checks the raw file against the
 fingerprint in the transformed model when that model wins. A mismatch
 stops generation, even on tied timestamps. Run `transform` if the raw
 model is current, or rebuild if inputs changed. Legacy pairs warn and
@@ -311,7 +308,7 @@ run that can see the change.
   include graph. Otherwise the saved relationships carry over.
 - **Rename or removal rules** — run `transform`, then `generate`. A render
   never reapplies transformation rules.
-- **Project name** — in the development version, `generate` uses an explicit
+- **Project name** — `generate` uses an explicit
   `project_name` without rewriting either model. Omit it to keep the saved
   name. Run `transform` to persist the name in the transformed model.
 - **Sources, file filters or build flags** — run the full pipeline. A saved
@@ -320,7 +317,7 @@ run that can see the change.
 
 For separate stages, use the `local.yaml` created above and the
 [rules file](#ordered-transformations) below. Pass each override to the stage that applies it.
-The development CLI rejects misplaced stage options. A single configuration
+The CLI rejects misplaced stage options. A single configuration
 file can still supply settings for all stages.
 
 ```sh
@@ -431,14 +428,13 @@ use their common parent as the source folder and exclude one relative path,
 for example `file_filters: {exclude: ['^vendor/api[.]h$']}`.
 
 Check that each active include refers to the selected copy. An excluded
-header can still bind by basename to a different file. Development builds
-warn when a quoted include resolves locally to a filtered file and the model
+header can still bind by basename to a different file. c2puml
+warns when a quoted include resolves locally to a filtered file and the model
 selects another copy. Compiler search paths are not inferred. Use separate builds
 when two components require different copies.
 
-Check every include pattern. Version 2026.3.0 can skip an invalid expression
-when another one is valid. The development version rejects the whole list
-and reports each invalid index, so a typo cannot silently drop a component.
+If an include pattern is invalid, c2puml rejects the list and reports
+each invalid index.
 
 **`module.yaml`**
 
@@ -536,7 +532,7 @@ then `transformations_*` in alphabetical order. Zero-pad numbers so
   quotes in YAML for backreferences like `'\1'`. In JSON, write `"\\1"`.
   Merging distinct declarations in the same file and category fails.
   A function prototype and its definition can share a name.
-  In development builds, merging distinct typedef names in one translation unit or
+  Merging distinct typedef names in one translation unit or
   renaming distinct includes to one header also
   fails. Use `remove.includes` to drop unwanted dependencies explicitly.
   Renaming a qualified tag such as `struct X` to `Y` keeps `struct Y` in
@@ -573,7 +569,7 @@ Inside a daemonic process, even explicit worker requests run serially.
 If worker startup fails or a pool breaks, parsing resumes serially at the
 first outstanding file. Source errors still identify the failing path.
 
-In development builds, successful folder parses report skipped includes
+Successful folder parses report skipped includes
 through the caller's `c2puml` logger in file discovery and source order.
 Each file reports up to 50 locations, then one suppression notice. A failed
 batch may stop before all warnings are delivered.

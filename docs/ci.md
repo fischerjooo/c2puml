@@ -69,7 +69,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
-      - run: python -m pip install c2puml==2026.3.0
+      - run: python -m pip install c2puml==2026.4.0
       - run: c2puml check -c c2puml.yaml -o docs/diagrams --diagrams-only --up-to-date --json
 ```
 

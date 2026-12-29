@@ -128,8 +128,7 @@ assert "- static void helper()" in result.single()
 ```
 
 - `result.model` holds the transformed declarations. File keys are unique
-  basenames. File filters apply before duplicate detection. In the development
-  version, edits to `project.config.file_filters` take effect on the next
+  basenames. File filters apply before duplicate detection. Edits to `project.config.file_filters` take effect on the next
   parse. Reparse to restore files excluded from a saved model.
 - `result.diagrams` maps relative output names to PlantUML strings. Use
   `result.single()` when you expect exactly one diagram. It raises
@@ -289,7 +288,7 @@ without applying rename rules again. With no override, saved relationships
 carry over. Rebuild fully after changing sources, file filters or definitions.
 Keep separate output directories for different builds.
 
-In the development version, a transformed snapshot records `raw_sha256`
+A transformed snapshot records `raw_sha256`
 for the exact raw JSON bytes, including formatting. When both files exist
 and the transformed one is at least as new, `generate` rejects a mismatched
 pair. A strictly newer raw file still selects the parse-only view. A single
@@ -393,7 +392,7 @@ When a model fails validation, regenerate it with the original build flags.
 
 With multiple configured folders, a regular build can log a warning and
 continue with valid folders. Use `run("check")` to require all of them.
-The development version also requires every explicit `Project.load(sources=...)`
+c2puml also requires every explicit `Project.load(sources=...)`
 directory when building or parsing. Rendering in-memory sources and reading
 saved models do not require those directories. The CLI checks directories
 explicitly passed with `-s` even for `transform` and `generate`. Omit `-s`
@@ -506,7 +505,7 @@ assert "TYPEDEF_ROW ..> TYPEDEF_STATE" in diagram
 ### Limits
 
 The parser recovers recognizable declarations from incomplete input.
-In development builds, a Git conflict opener at the start of an active logical line
+A Git conflict opener at the start of an active logical line
 stops generation so the diagram cannot combine both alternatives.
 Use a compiler for C diagnostics. A successful parse cannot guarantee
 every declaration was recovered. The parser skips local variables and

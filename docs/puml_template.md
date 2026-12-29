@@ -93,14 +93,14 @@ least one entry.
 
 **Visibility follows the project model.** Header members are public.
 A non-static source definition is public when a header in the model
-declares the same function or global. In development builds, static declarations
+declares the same function or global. Static declarations
 never export names. A function retains internal linkage from a static prototype
 in its source or included headers. A shared declaration can export a name
 if any source or standalone header includes it without that static declaration.
 This assumes valid C and complete active includes. Set `defines` for conditional
 builds. Source macros are private. Headers
-show declarations and inline functions. Sources show definitions. The development
-version omits declaration-only `extern` objects from source sections and
+show declarations and inline functions. Sources show definitions. c2puml
+omits declaration-only `extern` objects from source sections and
 combines matching tentative definitions. By default each header shows
 identical full function signatures once. The model retains all declarations.
 Record diagrams omit unnamed bit-fields, so they cannot establish memory layout.

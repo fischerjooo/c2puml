@@ -29,7 +29,7 @@ from .models import (
 )
 from .project import Project, Result, convert
 
-__version__ = "2026.3.0"
+__version__ = "2026.4.0"
 __author__ = "C2PUML Team"
 
 # Preserve imports such as "from c2puml.parser import Parser".

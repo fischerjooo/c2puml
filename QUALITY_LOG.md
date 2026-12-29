@@ -1857,7 +1857,7 @@ Unnamed padding is intentionally omitted, so diagrams cannot prove layout.
 matched. Six pairs as in 127 gave Lua 136→130 ms and zlib 69→73 ms
 medians. No speed claim.
 
-### Consolidated release draft
+### 2026.4.0 migration notes
 
 - **Regenerate saved models from C** after upgrading or downgrading.
   Rebuild after source or flag changes. Snapshot generation checks paired
@@ -1879,6 +1879,8 @@ medians. No speed claim.
 - **Use writable output directories** for staged replacement. Omit the
   transform destination for in-place updates. Batch recovery attempts
   rollback and retains backups if recovery fails.
+
+### Publication checklist
 
 - [ ] Confirm latest GitHub and PyPI pairs, pending uploads and 24-hour gate.
 - [ ] Align package versions, guides and pins. Review exact main CI, wheel,
