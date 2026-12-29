@@ -3,9 +3,11 @@
 import json
 import logging
 import os
+import posixpath
 import re
 import shutil
 import sys
+from collections import Counter
 from pathlib import Path
 
 import tree_sitter
@@ -81,22 +83,19 @@ class Diagnostics(logging.Handler):
                 self.source = workspace_path(path).relative_to(WORKSPACE).as_posix()
 
     def check_includes(self, model, files, defines):
-        # The model already handles defines and transforms. Look up lines only
-        # for active, unresolved includes written with double quotes.
-        project_names = None
+        # Only replay active quoted includes with missing or conflicting targets.
+        names = Counter(p.rsplit("/", 1)[-1] for p in files)
         for file in model.files.values():
             if self.truncated:
                 break
-            missing = {
-                name
-                for name in file.includes
-                if name.replace("\\", "/").rsplit("/", 1)[-1] not in model.files
-            }
-            if not missing:
+            pending = {}
+            for name in file.includes:
+                key = name.replace("\\", "/").rsplit("/", 1)[-1]
+                if key not in model.files or names[key] > 1:
+                    pending[name] = key
+            if not pending:
                 continue
             path = Path(file.file_path).relative_to(WORKSPACE).as_posix()
-            # Replay only files with unresolved names. A raw text search can
-            # select a disabled branch or miss a macro-expanded header.
             source = files.get(path, "")
             # Even an empty explicit profile can stringify a local header name.
             if '"' not in source and defines is None:
@@ -107,18 +106,27 @@ class Diagnostics(logging.Handler):
                 if token.type is not TokenType.INCLUDE:
                     continue
                 match = _INCLUDE.match(token.value.replace("\n", ""))
-                if match and match[1] in missing:
-                    name = match[1]
-                    if project_names is None:
-                        project_names = {p.rsplit("/", 1)[-1] for p in files}
-                    if name.replace("\\", "/").rsplit("/", 1)[-1] in project_names:
-                        message = f"{name} not in model. Check source folders and filters."
-                    else:
-                        message = f"{name} not found in project. Import it if your compiler does not supply it."
-                    self.add(message, path, token.line)
-                    missing.remove(name)
-                    if not missing or self.truncated:
-                        break
+                if not match or match[1] not in pending:
+                    continue
+                name = match[1]
+                key = pending.pop(name)
+                if key in model.files:
+                    spelling = name.replace("\\", "/")
+                    local = posixpath.normpath(posixpath.join(posixpath.dirname(path), spelling))
+                    selected = Path(model.files[key].file_path).relative_to(WORKSPACE).as_posix()
+                    if local not in files or local == selected:
+                        continue
+                    message = (
+                        f"Model uses {selected} by basename. Local header {local} "
+                        "is outside the selection. Check source folders and filters."
+                    )
+                elif names[key]:
+                    message = f"{name} not in model. Check source folders and filters."
+                else:
+                    message = f"{name} not found in project. Import it if your compiler does not supply it."
+                self.add(message, path, token.line)
+                if not pending or self.truncated:
+                    break
 
     def emit(self, record):
         if not self.truncated:
