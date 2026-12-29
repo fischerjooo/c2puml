@@ -4,10 +4,19 @@ import json
 import os
 from importlib.metadata import version
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
-from c2puml import Config, FileModel, ModelVerifier, Project, ProjectModel, __version__
+from c2puml import (
+    Config,
+    ConfigError,
+    FileModel,
+    ModelVerifier,
+    Project,
+    ProjectModel,
+    __version__,
+)
 from c2puml.main import main
 from c2puml.outputs import safe_relative_path, validate_destinations, write_outputs
 
@@ -43,6 +52,25 @@ def folder(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(tmp_path)
     return path
+
+
+@pytest.mark.parametrize("key", ["defines", "variables"])
+@pytest.mark.parametrize("value", [False, [], ["ab"]])
+def test_mapping_overrides_reject_non_mappings(folder, key, value):
+    with pytest.raises(ConfigError, match=rf"^{key} must be a mapping$"):
+        Project.load(folder, **{key: value})
+    assert not Path("out").exists()
+
+
+def test_read_only_mapping_overrides(folder):
+    project = Project.load(
+        folder,
+        defines=MappingProxyType({"TRACE": True}),
+        variables=MappingProxyType({"label": "diagnostics"}),
+    )
+    diagram = project.run("check").single()
+    assert "trace(" in diagram and "title diagnostics" in diagram
+    assert Project.load(defines={}, variables={}).config.defines == {}
 
 
 def test_reusable_python_project_and_stages(folder):

@@ -160,6 +160,10 @@ class Project:
         to run serially or pass a positive integer to limit parallel workers.
         A transformations file adds stages after the selected profile's rules.
         """
+        for key, override in (("defines", defines), ("variables", variables)):
+            if override is not None and not isinstance(override, Mapping):
+                raise ConfigError(f"{key} must be a mapping")
+
         inputs: set[Path] = set()
         root_paths: dict[Path, str] = {}
         data: dict
