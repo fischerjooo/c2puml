@@ -324,6 +324,12 @@ class Project:
         inputs = self.inputs | self.config._inputs
         if stage == "generate":
             model = _latest_model(output, raw, transformed)
+            if write:
+                inputs.update(
+                    path.resolve()
+                    for path in (output / raw, output / transformed)
+                    if path.is_file()
+                )
             model.project_name = config._name_override or model.project_name
             if config.has_include_overrides():
                 # The saved graph may have been computed for different roots.
@@ -331,6 +337,8 @@ class Project:
                 resolve_includes(model, config, strict_roots=self._explicit_roots)
         elif stage == "transform":
             model = ProjectModel.load(output / raw, as_raw=save_models)
+            if write:
+                inputs.add((output / raw).resolve())
         else:
             model = Parser().parse_model(
                 config.source_folders,

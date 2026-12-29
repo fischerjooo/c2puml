@@ -1745,6 +1745,19 @@ speed claim. Matched spans and token kinds on 30,000 randomized strings,
 all seven models, 65 API/CLI/Chromium diagrams and 137 examples.
 891 installed tests passed.
 
+### 121 · Protect linked snapshots during staged writes
+
+Rechecked #425 with fresh processes per sample, one warmup, alternating
+order, one EPYC 9V45 CPU and Python 3.12.16. Zlib wall medians over 32
+pairs were 73.56→72.51 ms (ranges 64–94 and 66–116), CPU 73.56→72.50 ms,
+peak RSS medians within 8 KiB. The slowdown did not reproduce. Eight pairs
+per other profile preserved model and diagram hashes. No general speed claim.
+
+Both transform and generate replaced the input when model.json linked to
+the destination. Register resolved saved inputs with batch preflight.
+Installed CLI rejected both collisions without changing bytes and succeeded
+with separate targets. 893 installed tests passed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
