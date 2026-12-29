@@ -109,6 +109,26 @@ class IncludeGraph:
                         break
         return matches
 
+    def common_predecessor(
+        self,
+        source: str,
+        candidates: Collection[str],
+        order: Mapping[str, dict[str, int]],
+    ) -> set[str]:
+        """Require the same direct provider before this header in every parent."""
+        parents = self._reverse.get(source)
+        if not parents:
+            return set()
+        matches = self.peers(source).intersection(candidates)
+        if len(matches) != 1:
+            return set()
+        provider = next(iter(matches))
+        for parent in parents:
+            ranks = order.get(parent, {})
+            if provider not in ranks or ranks[provider] >= ranks.get(source, -1):
+                return set()
+        return matches
+
     def consumers(self, header: str, headers: Collection[str]) -> set[str]:
         """Find source consumers and standalone header roots, including through cycles."""
         return {
