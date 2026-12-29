@@ -1768,6 +1768,14 @@ No saved schema change. Include reachability does not model textual order
 or types supplied solely by sibling consumers. Installed CLI outputs
 matched with one and two workers. 894 installed tests passed.
 
+### 123 · Follow bare function aliases across headers
+
+GCC C11 and nm confirmed a public function through two aliases across
+three headers. Each step now requires one provider reachable from the
+declaring header. Cycles and pointer aliases stop resolution. Include-order
+limits from pass 122 remain. One and two CLI workers agreed, 895 installed
+tests passed and 138 example renders plus 65 upstream diagrams were unchanged.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

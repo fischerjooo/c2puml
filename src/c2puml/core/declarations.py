@@ -674,6 +674,13 @@ class Declarations:
                 self.typedefs[decl.name] = (
                     self.function(node, decl, base) if decl.function else prototype
                 )
+                if (
+                    not decl.operators
+                    and spec.type == "type_identifier"
+                    and prototype is None
+                    and base == _text(spec)
+                ):
+                    self.model._function_types[decl.name] = base
                 if decl.name != primary:
                     suffix = any(_operator(op) != "pointer" for op in decl.operators)
                     text = self.type_text(
@@ -700,7 +707,6 @@ class Declarations:
                     and not decl.operators
                     and spec.type == "type_identifier"
                     and decl.node.type != "init_declarator"
-                    and _text(spec) not in self.typedefs
                 ):
                     self.model._possible_handlers[
                         len(self.model.globals) + len(fields)
@@ -732,6 +738,6 @@ def extract_declarations(source: str, model: FileModel) -> None:
         check_source_tokens(source, model.file_path)
     declarations = Declarations(model, root, source_map)
     declarations.visit(root)
-    model._function_types = {
-        name: fn for name, fn in declarations.typedefs.items() if fn is not None
-    }
+    model._function_types.update(
+        {name: fn for name, fn in declarations.typedefs.items() if fn is not None}
+    )

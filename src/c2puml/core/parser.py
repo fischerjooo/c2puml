@@ -81,7 +81,11 @@ def _warn_shadowed(
 def _resolve_handlers(files: dict[str, FileModel]) -> None:
     """A bare function typedef declares a function even across includes."""
     names = {name for file in files.values() for name in file._function_types}
-    if not names:
+    if not any(
+        isinstance(t, Function)
+        for f in files.values()
+        for t in f._function_types.values()
+    ):
         return
     owners: dict[str, set[str]] = {}
     for file in files.values():
@@ -89,6 +93,22 @@ def _resolve_handlers(files: dict[str, FileModel]) -> None:
             if name in names:
                 owners.setdefault(name, set()).add(file.name)
     graph = IncludeGraph({key: tuple(include_paths(key, files)) for key in files})
+
+    def resolve(source: str, name: str) -> Function | None:
+        # Each bare alias binds in its own header, not in the final consumer.
+        seen = set()
+        while name in owners and (source, name) not in seen:
+            seen.add((source, name))
+            visible = graph.visible(source, owners[name])
+            if len(visible) != 1:
+                return None
+            source = visible.pop()
+            target = files[source]._function_types.get(name)
+            if not isinstance(target, str):
+                return target
+            name = target
+        return None
+
     for file in files.values():
         handlers: dict[int, list[Function]] = defaultdict(list)
         converted = set()
@@ -98,10 +118,7 @@ def _resolve_handlers(files: dict[str, FileModel]) -> None:
             item = file.globals[index]
             if item.type not in (name, f"extern {name}", f"static {name}"):
                 continue
-            visible = graph.visible(file.name, owners[name])
-            if len(visible) != 1:
-                continue
-            prototype = files[visible.pop()]._function_types.get(name)
+            prototype = resolve(file.name, name)
             if prototype is None:
                 continue
             fn = deepcopy(prototype)
