@@ -167,8 +167,23 @@ def _read_file(path):
         raise ConfigError(f"Invalid YAML: {exc}") from exc
 
 
+def _file_settings(settings):
+    """Match source-relative separators without treating names as patterns."""
+    entries = _mapping(settings, "file_specific")
+    if not any("\\" in name for name in entries):
+        return entries
+    try:
+        return unique_mapping(
+            (name.replace("\\", "/"), value) for name, value in entries.items()
+        )
+    except ValueError as exc:
+        raise ConfigError(f"file_specific: {exc}") from exc
+
+
 def _normalize(data):
-    """Translate legacy keys before merging so layer precedence is preserved."""
+    """Normalize keys before merging so layer precedence is preserved."""
+    if "file_specific" in data:
+        data["file_specific"] = _file_settings(data["file_specific"])
     for old, new in (
         ("project_roots", "source_folders"),
         ("include_depth_limit", "include_depth"),
