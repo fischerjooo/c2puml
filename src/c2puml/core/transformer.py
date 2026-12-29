@@ -18,8 +18,8 @@ from ..references import (
     basename,
     include_paths,
     is_bare_tag,
+    is_record_typedef,
     qualify_shared_tags,
-    typedef_names,
 )
 from .c_grammar import declarator_parts
 from .rendering import RenderOptions, macro_definition, relative_path, select_roots
@@ -221,6 +221,7 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
     unchanged = set()
     removed_aliases = set()
     renamed_tags: set[tuple[str, str]] = set()
+    destinations: dict[str, dict[str, str]] = {}
     for key, file in files.items():
         for category, attr in _TYPES.items():
             elements = getattr(file, attr)
@@ -236,6 +237,11 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
                 else:
                     updates[name] = new_name
                     local.setdefault(key, {})[name] = new_name
+                    if new_name and (
+                        category == "typedef"
+                        or is_record_typedef(category.removesuffix("s"), name, element)
+                    ):
+                        destinations.setdefault(new_name, {})[file.name] = name
                     if category == "typedef" and new_name is None:
                         removed_aliases.add(name)
                     if category != "typedef" and new_name:
@@ -255,16 +261,8 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
                     result[new_name] = element
             setattr(file, attr, dict(sorted(result.items())))
 
-        # Check surviving names after all categories have applied moves and removals.
-        if key in local:
-            destinations = set(local[key].values())
-            seen: set[str] = set()
-            for target in typedef_names(file):
-                if target in seen and target in destinations:
-                    raise ValueError(
-                        f"{file.name}: rename would merge typedefs into {target!r}"
-                    )
-                seen.add(target)
+    if destinations:
+        types.check_typedef_renames(destinations)
 
     # A name may have independent definitions in different translation units.
     # Avoid changing unrelated references when a definition retained its name.

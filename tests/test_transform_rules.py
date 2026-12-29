@@ -494,3 +494,38 @@ def test_record_rename_can_reuse_a_removed_alias():
     rules["remove"] = {"typedef": ["Word"]}
     result = Project(Config(transformations=rules)).render_sources(source)
     assert list(result.model.files["api.c"].structs) == ["Word"]
+
+
+def test_scoped_rename_rejects_only_co_visible_typedefs():
+    sources = {
+        "word.h": "typedef int Word;",
+        "packet.h": "typedef struct { int id; } Packet;",
+        "a.c": '#include "word.h"\nWord x;',
+        "b.c": '#include "packet.h"\nPacket y;',
+    }
+    config = Config(
+        transformations={
+            "file_selection": ["word.h"],
+            "rename": {"typedef": {"Word": "Packet"}},
+        }
+    )
+    project = Project(config)
+    assert len(project.render_sources(sources).diagrams) == 2
+    sources["both.c"] = (
+        '#include "word.h"\n#include "packet.h"\ntypedef struct { Word x; Packet y; } Frame;'
+    )
+    with pytest.raises(
+        ValueError,
+        match="word.h and packet.h: rename would merge typedefs into 'Packet'",
+    ):
+        project.render_sources(sources)
+
+
+def test_repeated_declaration_keeps_one_spelling_after_rename():
+    sources = {
+        "a.h": "typedef int Word;",
+        "b.h": "typedef int Word;",
+        "main.c": '#include "a.h"\n#include "b.h"\nWord x;',
+    }
+    config = Config(transformations={"rename": {"typedef": {"Word": "Count"}}})
+    assert "Count x" in Project(config).render_sources(sources).single()

@@ -165,11 +165,15 @@ def _records(file):
             yield kind, name, record
 
 
+def is_record_typedef(kind: str, name: str, record) -> bool:
+    return not is_bare_tag(record) and name != f"{kind} {record.tag_name}"
+
+
 def typedef_names(file: FileModel) -> Iterable[str]:
     """Yield ordinary type names, including typedefs stored as records."""
     yield from file.aliases
     for kind, name, record in _records(file):
-        if not is_bare_tag(record) and name != f"{kind} {record.tag_name}":
+        if is_record_typedef(kind, name, record):
             yield name
 
 
@@ -247,6 +251,33 @@ class TypeIndex:
             ):
                 if name in self.names:
                     self._values.setdefault(name, set()).add(file.name)
+
+    def check_typedef_renames(self, destinations: dict[str, dict[str, str]]) -> None:
+        """Check surviving ordinary names after all moves and removals."""
+        owners: dict[str, set[str]] = {}
+        for file in self.files.values():
+            for name in typedef_names(file):
+                if name not in destinations:
+                    continue
+                paths = owners.setdefault(name, set())
+                if file.name in paths and file.name in destinations[name]:
+                    raise ValueError(
+                        f"{file.name}: rename would merge typedefs into {name!r}"
+                    )
+                paths.add(file.name)
+
+        for name, paths in owners.items():
+            if len(paths) < 2:
+                continue
+            origins = destinations[name]
+            if paths == origins.keys() and len(set(origins.values())) == 1:
+                continue
+            for path, original in origins.items():
+                for other in sorted(paths & self._graph.co_visible(path)):
+                    if origins.get(other, name) != original:
+                        raise ValueError(
+                            f"{path} and {other}: rename would merge typedefs into {name!r}"
+                        )
 
     def is_value(self, path: str, name: str) -> bool:
         """An ordinary value can share a tag name, but not a typedef."""
