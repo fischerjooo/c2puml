@@ -13,7 +13,12 @@ from render_examples import _images, render
 from c2puml import Project
 from c2puml.outputs import write_outputs
 
-ROOTS = {"lua": "lualib.h", "sqlite": "sqlite3.h", "nanopb": "*.c"}
+ROOTS = {
+    "lua": "lualib.h",
+    "sqlite": "sqlite3.h",
+    "nanopb": "*.c",
+    "bosch": "bme280_defs.h",
+}
 
 
 def view(name, request, stage):
@@ -35,6 +40,14 @@ def view(name, request, stage):
         config["render"]["format"] = {
             "node": 'class "{{ node.filename | puml_quote }}" as {{ node.id }} {{ node.color }}',
             "relationship": "{{ edge.source }} --> {{ edge.target }}",
+        }
+    if name == "bosch":
+        config["render"].update(kinds=["struct", "enum"], relationships=["uses"])
+        config["transformations_01_device"] = {
+            "keep": {
+                "structs": ["^bme280_(dev|calib_data)$"],
+                "enums": ["^bme280_intf$"],
+            }
         }
     if name == "sqlite":
         config["render"]["format"] = {
@@ -67,9 +80,14 @@ def main(corpus, output, jar):
             svg, png = _images(path)
             marker = {
                 "lua": b"luaL_openlibs",
+                "bosch": b"bme280_dev",
                 "sqlite": b"sqlite3_prepare_v2",
                 "nanopb": b'class="link"',
             }[path.stem]
+            if path.stem == "bosch" and svg.count(b'class="link"') != 2:
+                raise ValueError(
+                    "Expected device links to the interface and calibration types"
+                )
             if marker not in svg:
                 raise ValueError(f"Missing expected content in {path.stem}.svg")
             files[path.name] = path.read_bytes()
@@ -85,6 +103,7 @@ def main(corpus, output, jar):
             .render(corpus.with_suffix(".md").read_text()),
             views={
                 "lua": "Lua standard library entry points",
+                "bosch": "Bosch BME280 device, interface and calibration data",
                 "sqlite": "SQLite prepared statements",
                 "nanopb": "nanopb header dependencies",
             },

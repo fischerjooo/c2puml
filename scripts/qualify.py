@@ -16,12 +16,28 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from statistics import median
 
-from upstream_gcc import oracle
+from upstream_gcc import BOSCH_DEFINES, kernel_defines, oracle
 
 import c2puml
 
 # Archive URL, SHA-256, input directory, file/diagram counts, median budget (ms).
 CASES = {
+    "freertos": (
+        "https://codeload.github.com/FreeRTOS/FreeRTOS-Kernel/tar.gz/refs/tags/V11.1.0",
+        "0e21928b3bcc4f9bcaf7333fb1c8c0299d97e2ec9e13e3faa2c5a7ac8a3bc573",
+        "FreeRTOS-Kernel-11.1.0",
+        7,
+        7,
+        750,
+    ),
+    "bosch": (
+        "https://codeload.github.com/boschsensortec/BME280_SensorAPI/tar.gz/refs/tags/bme280_v3.5.1",
+        "485cefbcb23bcb7625170081a686cd73582194f4dc9b3464b8b3c5149283e977",
+        "BME280_SensorAPI-bme280_v3.5.1",
+        7,
+        4,
+        400,
+    ),
     "lua": (
         "https://www.lua.org/ftp/lua-5.4.7.tar.gz",
         "9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30",
@@ -56,6 +72,8 @@ CASES = {
     ),
 }
 PROFILES = {
+    "freertos": ("POSIX timers + mutexes", ""),
+    "bosch": ("double", "defines: " + json.dumps(BOSCH_DEFINES)),
     "lua": ("overview", ""),
     "sqlite": ("3.46.1 public header", "render: {roots: ['*.h']}\ndefines: {}"),
     "nanopb": ("small", "defines: {}"),
@@ -115,8 +133,31 @@ def sources(name, archive):
             (src / "sqlite3.h").write_bytes(z.read(folder + "/sqlite3.h"))
     else:
         with tarfile.open(archive) as tar:
+            if name == "bosch":
+                for part in (
+                    "common/common.h",
+                    "humidity/humidity.c",
+                    "pressure/pressure.c",
+                    "temperature/temperature.c",
+                ):
+                    (src / Path(part).name).write_bytes(
+                        tar.extractfile(f"{folder}/examples/{part}").read()
+                    )
+            if name == "freertos":
+                Path("include").mkdir()
+                port = f"{folder}/portable/ThirdParty/GCC/Posix/portmacro.h"
+                Path("include/portmacro.h").write_bytes(tar.extractfile(port).read())
             for member in tar:
                 path = Path(member.name)
+                if (
+                    name == "freertos"
+                    and member.isfile()
+                    and path.parent == Path(folder, "include")
+                    and path.suffix == ".h"
+                ):
+                    Path("include", path.name).write_bytes(
+                        tar.extractfile(member).read()
+                    )
                 if (
                     member.isfile()
                     and path.parent == Path(folder)
@@ -131,6 +172,8 @@ def measure(name, archive, browser):
     with tempfile.TemporaryDirectory() as tmp:
         os.chdir(tmp)
         sources(name, archive)
+        if name == "freertos":
+            options = "defines: " + json.dumps(kernel_defines())
         cfg = Path("view.yaml")
         cfg.write_text(f"source_folders: [src]\ninclude_depth: 8\n{options}\n")
         paths = sorted(Path("src").iterdir())
@@ -225,10 +268,17 @@ def main():
         for name in CASES:
             print(f"Checking {name}", flush=True)
             archive = download(cache, name, args.offline)
-            if args.browser and name in ("lua", "nanopb"):
+            if args.browser and name in ("lua", "nanopb", "bosch"):
                 with tarfile.open(archive) as tar:
                     folder = CASES[name][2]
-                    member = folder + ("/lua.h" if name == "lua" else "/LICENSE.txt")
+                    member = (
+                        folder
+                        + {
+                            "lua": "/lua.h",
+                            "nanopb": "/LICENSE.txt",
+                            "bosch": "/LICENSE",
+                        }[name]
+                    )
                     notice = tar.extractfile(member).read().decode()
                     if name == "lua":
                         notice = notice[notice.rindex("Copyright (C) 1994-2024") :]
@@ -243,7 +293,16 @@ def main():
                 scores.append(
                     f"{key} {m['expected']} → {m['detected']} ({m['f1']:.4f})"
                 )
-                if m["extra"] or m["missing"]:
+                allowed = (
+                    {"tasks.c:prvIdleTask", "timers.c:prvTimerTask"}
+                    if (name, key) == ("freertos", "definitions")
+                    else set()
+                )
+                if m["missing"] or m["extra"]:
+                    for kind in ("missing", "extra"):
+                        if m[kind]:
+                            scores.append(f"{kind} " + ", ".join(m[kind]))
+                if m["extra"] or set(m["missing"]) - allowed:
                     failures.append(f"{name} {key}: {m}")
             if row["median_ms"] > row["budget_ms"]:
                 failures.append(f"{name}: median exceeded {row['budget_ms']} ms")
@@ -281,7 +340,7 @@ def main():
                 **env
             ),
             "",
-            "Counts cover selected public declarations, return types, function definitions and transitive headers only. Unsupported macro bodies are outside these checks. Peak RSS covers the native Python process.",
+            "Counts cover selected public declarations, return types, function definitions and transitive headers only. FreeRTOS includes two known macro-generated task gaps in its score. See the methodology for scope. Peak RSS covers the native Python process.",
         ]
     )
 
