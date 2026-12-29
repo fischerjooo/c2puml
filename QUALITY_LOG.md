@@ -1254,6 +1254,20 @@ and diagram hashes. Median load plus read-only check was 92.0 → 86.7 ms
 (zlib default) and 36.3 → 35.9 ms (nanopb large), peak RSS medians within
 44 KiB. Timings are controls only.
 
+### 84 · Isolate layout variables from build definitions
+
+With a shared YAML anchor, --var PB_ENABLE_MALLOC=1 changed nanopb's
+small build from 37 to 41 pb_decode.c functions. Project.load now isolates
+layout edits and copies nested caller variables. The API and CLI retained
+the 37 compiled symbols with an explicit root. Snapshot replay and CLI
+freshness agreed. Direct edits to project variables still affect later runs.
+
+841 installed tests passed. Chromium matched 237 baseline diagrams plus
+the equivalent nanopb layout configured in YAML. Twelve alternating pairs
+on EPYC 9V45 retained identical control model and diagram hashes. Median
+load plus read-only check was 90.7 → 88.2 ms for zlib and 35.3 → 36.0 ms
+for nanopb. Median peak RSS differed by at most 26 KiB. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

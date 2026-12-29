@@ -321,7 +321,8 @@ Use `--stdout` on a full run or `generate` for a single diagram. Use
 `--diagrams-only` on a full run to leave any existing models untouched.
 `--print-config` shows merged settings as JSON even before the template
 file exists. `--var team=Firmware` sets `variables.team` to a string.
-Repeat `--var` for more values. Use `-v` for diagnostic logs.
+Repeat `--var` for more layout values. Use `-D` to change C preprocessing
+and `-v` for diagnostic logs.
 
 ## Configuration files and paths
 
