@@ -1311,6 +1311,21 @@ unchanged. Median load plus read-only check was 84.0 → 83.3 ms for zlib
 and 36.8 → 36.9 ms for nanopb, peak RSS medians within 42 KiB. No speed
 claim. Paths remain source-relative without a leading ./ prefix.
 
+### 88 · Distinguish top-level paths from basename rules
+
+Leading ./ or .\ left five links in two nanopb views instead of zero
+and one. Both BME280 profiles retained four links at depth zero. Apply
+the same exact key to settings and roots. Nested relative spellings merge
+across layers, while ./main.c stays specific to the top level. Bare names,
+regexes, CLI root identity and parent components keep their semantics.
+
+849 installed tests passed. Saved replay and CLI freshness agreed.
+Chromium matched 251 native diagrams. Under variable shared load, twelve
+alternating pairs with active overrides retained control hashes. Median
+load and check on EPYC 9V45 took 106.7 → 106.4 ms for zlib and 51.5 →
+47.4 ms for nanopb. Peak RSS medians differed by at most 2 KiB. No speed
+claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

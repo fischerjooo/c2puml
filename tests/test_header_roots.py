@@ -333,3 +333,26 @@ def test_file_specific_edits_keep_literal_keys_and_reject_collisions():
     project.config.file_specific["lib/a+b[1].c"] = {"include_depth": 1}
     with pytest.raises(ConfigError, match="file_specific.*Duplicate key"):
         project.render_sources(files)
+
+
+@pytest.mark.parametrize("prefix", ["./", ".\\"])
+def test_file_specific_top_level_path_is_not_a_basename(prefix):
+    project = Project.load()
+    project.config.file_specific = {
+        "app.c": {"include_depth": 1},
+        prefix + "app.c": {"include_depth": 0},
+    }
+
+    def render(name):
+        return project.render_sources(
+            {name: '#include "types.h"', "types.h": "int x;"}
+        ).single()
+
+    assert "HEADER_TYPES" not in render("app.c")
+    assert "HEADER_TYPES" not in render("./app.c")
+    assert "HEADER_TYPES" in render("lib/app.c")
+    project.config.file_specific[prefix + "lib/app.c"] = {"include_depth": 0}
+    assert "HEADER_TYPES" not in render("lib/app.c")
+    project.config.file_specific["lib/app.c"] = {}
+    with pytest.raises(ConfigError, match="file_specific.*Duplicate key"):
+        render("lib/app.c")

@@ -8,7 +8,7 @@ from collections import ChainMap, deque
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
-from ..config import Config, _file_settings, load_config_from_path
+from ..config import Config, _exact_file_key, _file_settings, load_config_from_path
 from ..literals import sub_unquoted
 from ..models import FileModel, IncludeRelation, ProjectModel
 from ..outputs import protect_inputs
@@ -371,7 +371,10 @@ def resolve_includes(
     adjacency = {}
     for root in select_roots(files.values(), roots, strict=strict_roots):
         root.include_relations_resolved = True
-        settings = overrides.get(relative_path(root), overrides.get(root.name, {}))
+        settings = {}
+        if overrides:
+            path = _exact_file_key(relative_path(root))
+            settings = overrides.get(path, overrides.get(root.name, {}))
         limit = settings.get("include_depth", config.include_depth)
         if not limit or not root.includes:
             continue
