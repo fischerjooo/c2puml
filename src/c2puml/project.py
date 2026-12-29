@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, field
 from glob import escape
 from pathlib import Path
@@ -193,6 +194,13 @@ class Project:
 
         try:
             config = Config(data)
+            # YAML anchors can share a mapping with defines. Keep layout edits
+            # local, including nested values supplied by the caller.
+            config.render = config.render.copy()
+            if variables or "variables" in config.render:
+                config.render["variables"] = deepcopy(
+                    {**config.render.get("variables", {}), **(variables or {})}
+                )
             if path is None:
                 config._implicit_name = config.project_name  # inferred from cwd
             config.source_folders = list(
@@ -212,8 +220,6 @@ class Project:
                 config.defines = {**(config.defines or {}), **defines}
             if defines is not None or roots is not None:
                 config.validate(require_sources=False)
-            if variables:
-                config.render.setdefault("variables", {}).update(variables)
         except ValueError as exc:
             if path is not None:
                 raise ConfigError._in_file(path, exc) from exc
