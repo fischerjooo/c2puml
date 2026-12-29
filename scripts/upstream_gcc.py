@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from c2puml import CParser
+
 
 def _run(*args):
     return subprocess.check_output(args, text=True, timeout=60)
@@ -140,6 +142,68 @@ def sqlite_implementation(result, aux):
     }
 
 
+def lua_definitions(files):
+    """Compare raw and compiler-expanded implementations with GCC linkage."""
+    expected, raw, expanded, annotated = set(), set(), set(), set()
+    parser = CParser()
+    # Identify the pinned profile's static annotation independently of the model.
+    annotations = {
+        name
+        for header in Path("src").glob("*.h")
+        for name in re.findall(
+            r"^#define[ \t]+(\w+)[ \t]+static[ \t]+\w+[ \t]*$", header.read_text(), re.M
+        )
+    }
+    with TemporaryDirectory() as tmp:
+        aux = Path(tmp, "lua.txt")
+        for src in sorted(Path("src").glob("*.c")):
+            prefix = src.name + ":"
+            _run("gcc", "-fsyntax-only", "-aux-info", aux, src)
+            private = {}
+            for linkage, ret, name in re.findall(
+                r":NF \*/ (extern|static) (.*?)\b(\w+) \((?!\*)", aux.read_text()
+            ):
+                if linkage == "extern":
+                    expected.add(prefix + name)
+                else:
+                    private[name] = ret.strip()
+            # The pinned header supplies storage outside the raw C input.
+            marked = {
+                name: token
+                for token, name in re.findall(
+                    r"^(\w+)[ \t]+\w+[ \t]+\*?(\w+)[ \t]*\(", src.read_text(), re.M
+                )
+                if token in annotations
+            }
+            annotated.update(prefix + name for name in marked)
+            for fn in files[src.name].functions:
+                if fn.is_declaration:
+                    continue
+                if not fn.is_static:
+                    raw.add(prefix + fn.name)
+                if (
+                    fn.name in marked
+                    and fn.return_type != marked[fn.name] + " " + private[fn.name]
+                ):
+                    raise ValueError(
+                        f"{prefix}{fn.name}: unexpected return {fn.return_type}"
+                    )
+            unit = parser.parse_source(_run("gcc", "-E", "-P", src), src.name)
+            expanded.update(
+                prefix + fn.name
+                for fn in unit.functions
+                if not fn.is_declaration and not fn.is_static
+            )
+    if len(expected) != 339 or len(annotated) != 19 or raw - expected != annotated:
+        raise ValueError(
+            f"Unexpected Lua linkage scope: {len(expected)}, {sorted(raw - expected)}"
+        )
+    return {
+        "raw non-static": (expected, raw),
+        "expanded external": (expected, expanded),
+    }
+
+
 def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
     files = result.model.files
     if name == "lua":
@@ -153,7 +217,7 @@ def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
         actual = [fn.name for h in headers for fn in files[h].functions]
         if len(expected) != 154 or len(actual) != len(set(actual)):
             raise ValueError("Unexpected Lua API count or duplicate declarations")
-        return {"public": (expected, set(actual))}
+        return {"public": (expected, set(actual)), **lua_definitions(files)}
 
     with TemporaryDirectory() as tmp:
         if name == "sqlite_impl":

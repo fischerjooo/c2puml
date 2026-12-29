@@ -341,3 +341,26 @@ def test_opaque_declaration_does_not_consume_next_export(caplog):
     assert caplog.text.count("Skipped a declaration wrapped") == 1
     assert "api.h:3:" in caplog.text
     assert "DECLARE" in caplog.text and "compiler" in caplog.text
+
+
+def test_opaque_return_prefix_preserves_spelling_without_inventing_linkage():
+    source = """
+        typedef int Count;
+        local_api int read(void);
+        local_api Count *lookup(void) { return 0; }
+        Count plain(void);
+        static int broken(void) { return (; }
+    """
+    raw = CParser().parse_source(source)
+    assert [(f.name, f.return_type, f.is_static) for f in raw.functions] == [
+        ("read", "local_api int", False),
+        ("lookup", "local_api Count *", False),
+        ("plain", "Count", False),
+        ("broken", "static int", True),
+    ]
+    configured = CParser().parse_source(source, defines={"local_api": "static inline"})
+    assert [f.return_type for f in configured.functions[:2]] == [
+        "static inline int",
+        "static inline Count *",
+    ]
+    assert all(f.is_static and f.is_inline for f in configured.functions[:2])

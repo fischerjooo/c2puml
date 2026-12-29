@@ -1694,6 +1694,15 @@ Offline wheel median 613 ms (566–661), 78.1 MiB peak on EPYC 9V45, Python
 original 64 stayed identical. 884 tests passed. Raw macro coverage remains
 separate from this compiler-expanded check.
 
+### 116 · Preserve return types after opaque prefixes
+
+Recovered 19 lost Lua return types across five diagrams. Raw helpers already
+rendered private, but their header supplies static storage. GCC checks now
+separate 154 public names, 339 external definitions plus 19 raw non-static
+extras, and 339/339 after expansion. 885 installed tests passed. 65 diagrams
+matched Chromium and 137 examples stayed identical. Lua median 147→145 ms
+over 14 alternating pairs (EPYC 9V45, Python 3.12.16), no speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

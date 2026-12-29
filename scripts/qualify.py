@@ -314,8 +314,13 @@ def main():
                 if m["missing"] or m["extra"]:
                     for kind in ("missing", "extra"):
                         if m[kind]:
-                            scores.append(f"{kind} " + ", ".join(m[kind]))
-                if m["extra"] or set(m["missing"]) - allowed:
+                            if len(m[kind]) > 5:
+                                scores.append(f"{len(m[kind])} {kind} (see JSON)")
+                            else:
+                                scores.append(f"{kind} " + ", ".join(m[kind]))
+                # lua_definitions verifies the exact annotation set independently.
+                raw_lua = (name, key) == ("lua", "raw non-static")
+                if (m["extra"] and not raw_lua) or set(m["missing"]) - allowed:
                     failures.append(f"{name} {key}: {m}")
             if row["median_ms"] > row["budget_ms"]:
                 failures.append(f"{name}: median exceeded {row['budget_ms']} ms")
@@ -353,7 +358,7 @@ def main():
                 **env
             ),
             "",
-            "Counts cover selected public declarations, return types, function definitions, selected type links and transitive headers. SQLite implementation timing excludes GCC preprocessing. FreeRTOS raw definitions include two known macro gaps. Expanded tasks check the compiler-to-CLI pipeline separately, outside timing and browser parity. See the methodology for scope. Peak RSS covers the native Python process.",
+            "Counts cover selected public declarations, return types, function definitions, selected type links and transitive headers. Lua raw non-static includes 19 helpers with storage hidden in a header macro. The expanded linkage check is separate from raw timing and Chromium. SQLite implementation timing excludes GCC preprocessing. FreeRTOS raw definitions include two known macro gaps. Expanded tasks check the compiler-to-CLI pipeline separately, outside timing and browser parity. See the methodology for scope. Peak RSS covers the native Python process.",
         ]
     )
 
