@@ -1497,17 +1497,18 @@ and 137 examples. Tree-sitter 0.23.2 also matched the SQLite overview.
 ### 100 · Keep opaque declarations separate from the next prototype
 
 Lua 5.4.7 ltm.h:71 produced a global named LUAI_FUNC. GCC confirms it belongs
-to the next prototype. Preserve the boundary for uppercase wrappers ending
+to the next prototype. Preserve the boundary for standalone uppercase wrappers ending
 in a statement and warn once per file. Use compiler preprocessing to recover
 wrapped declarations. Without them two Lua table definitions now appear
 private. CLI and candidate Chromium agreed on the isolated line 71 warning.
 
 874 installed tests passed. Native and Chromium matched 137 examples, Lua
-(154 public names) and SQLite (291 configured functions). Twelve paired
-single-worker load/check medians on EPYC 9V45 in ms were Lua 162 → 164,
-SQLite 72 → 77, zlib 105 → 109 and nanopb 48 → 47. Repeat SQLite 89 → 100
-under variable load, with no uppercase calls in its active grammar input.
-Median peak RSS changed by under 80 KiB. No speed claim.
+(154 public names) and SQLite (291 configured functions). Two sets of 12 paired
+single-worker load/check medians on EPYC 9V45 in ms were Lua 187 → 199
+and 201 → 198, SQLite 110 → 148 and 101 → 112. SQLite slowed under
+variable load despite no uppercase calls in its active grammar input.
+Zlib and nanopb medians moved under 3 ms. Median peak RSS changed by
+at most 124 KiB. Recheck SQLite timings on a dedicated runner.
 
 Milestone gap: the SQLite PlantUML download matched native on desktop and
 mobile, but the oversized preview reported a misleading config location.

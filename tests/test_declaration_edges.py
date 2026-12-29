@@ -319,11 +319,11 @@ def test_linkage_blocks_recover_annotated_returns_and_keep_callbacks():
 def test_opaque_declaration_does_not_consume_next_export(caplog):
     source = """
         #ifdef ENABLED
-        DECLARE(const char *const names[4]; )
+        DECLARE(const char *const names[4]; /* table */ )
         EXPORT const char *lookup(int index);
         DECLARE(int other;)
         #endif
-        TYPE(int) number;
+        TYPE(int ignored;) number;
         void run(void) { CALL(step();); }
     """
     parser = CParser()
@@ -331,7 +331,9 @@ def test_opaque_declaration_does_not_consume_next_export(caplog):
     assert [f.name for f in file.functions] == ["run"]
     assert not caplog.records
     file = parser.parse_source(source, "api.h", defines={"ENABLED": 1})
-    assert [(g.name, g.type) for g in file.globals] == [("number", "TYPE(int)")]
+    assert [(g.name, g.type) for g in file.globals] == [
+        ("number", "TYPE(int ignored;)")
+    ]
     assert [(f.name, f.return_type) for f in file.functions] == [
         ("lookup", "EXPORT const char *"),
         ("run", "void"),

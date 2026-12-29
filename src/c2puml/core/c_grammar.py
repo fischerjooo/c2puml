@@ -245,6 +245,8 @@ _EXTENSION = re.compile(_OPAQUE + b"|" + _CANDIDATE.pattern + rb"|[()]", re.S)
 _FOLLOW = re.compile(
     _TRIVIA + rb"(?!(?:typedef|" + _ATTRIBUTE + rb")\b)(?=[a-zA-Z_*]|\(\s*\*)"
 )
+_STATEMENT_END = re.compile(rb";" + _TRIVIA + rb"\Z", re.S)
+_STANDALONE = re.compile(rb"[ \t\r]*(?:\n|;|$)")
 _BLANK = bytes(c if c in (10, 13) else 32 for c in range(256))
 
 
@@ -270,7 +272,8 @@ def prepare(source: bytes) -> tuple[bytes, dict[int, str]]:
             elif (
                 opening["macro"]
                 and not stack
-                and source[opening.end() : end - 1].rstrip().endswith(b";")
+                and _STANDALONE.match(source, end)
+                and _STATEMENT_END.search(source, opening.end(), end - 1)
             ):
                 # A complete statement inside a wrapper cannot serve as the
                 # type of the next declaration. Keep a file-scope marker.
