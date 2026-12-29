@@ -277,13 +277,15 @@ def test_named_parameters_supply_return_type_evidence_in_either_order():
 
 def test_annotation_evidence_excludes_macros_tags_and_parameter_names(caplog):
     source = """
-        typedef int DECL;
         #define DECL(name) int actual
         void test(DECL value, struct Tag t, int Count);
         API DECL(fake)(int idx);
         API Tag (bad)(void);
         API Count (other)(void);
+        #undef DECL
+        typedef int DECL;
+        API DECL(real)(void);
     """
     file = CParser().parse_source(source, "api.h")
-    assert [f.name for f in file.functions] == ["test"]
+    assert [f.name for f in file.functions] == ["test", "real"]
     assert caplog.text.count("Skipped ambiguous function") == 1

@@ -1451,7 +1451,7 @@ can still recover differently across runtimes.
 ### 97 · Recover annotated returns from named parameters
 
 Reuse the file's type-name scan for simple named parameters, including later
-prototypes. Exclude known function-like macros. Lua 5.4.7 overview now matches
+prototypes. Exclude known function-like macros from this inference. Lua 5.4.7 overview now matches
 154/154 GCC public names (previously 148). The six missing prototypes also
 correct private visibility on their definitions. Explicit export settings
 remain appropriate for ambiguous types and compiler-specific annotations.
@@ -1460,8 +1460,8 @@ remain appropriate for ambiguous types and compiler-specific annotations.
 two sets of three header diagrams. Explicit exports and 137 example diagrams
 were unchanged. CLI build, freshness check and saved replay agreed. Twelve
 paired single-worker medians on EPYC 9V45, load and check in ms, were Lua
-149.9 → 152.1, zlib 142.7 → 143.0 and nanopb 43.4 → 45.0. Median peak RSS
-changed by at most 48 KiB. No speed claim.
+173.1 → 176.0, zlib 101.7 → 93.5 and nanopb 48.3 → 45.0. Median peak RSS
+changed by at most 58 KiB. No speed claim.
 
 ### Consolidated release draft
 

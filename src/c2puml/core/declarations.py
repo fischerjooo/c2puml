@@ -11,7 +11,6 @@ import logging
 import re
 from copy import copy
 from dataclasses import dataclass
-from functools import cached_property
 
 from tree_sitter import Node
 
@@ -265,19 +264,14 @@ class Declarations:
             if node.type not in {"compound_statement", "initializer_list"}:
                 stack.extend(node.named_children)
 
-    @cached_property
-    def _function_macros(self) -> set[str]:
-        # A function-like macro can share a typedef's spelling and expand
-        # only when followed by parentheses, as in API TYPE(name)(args).
-        return {
-            match["name"]
-            for macro in self.model.macros
-            if (match := macro_definition(macro)[1]) and match["params"]
-        }
+        # A function-like macro can also appear as a parameter type.
+        # That evidence alone cannot disambiguate API TYPE(name)(args).
+        for macro in self.model.macros:
+            _, match = macro_definition(macro)
+            if match and match["params"]:
+                self.parameter_types.discard(match["name"])
 
     def _known_return_type(self, name: str) -> bool:
-        if name in self._function_macros:
-            return False
         if name in _TYPE_KEYWORDS or name in self.typedefs:
             return True
         self._scan_names()
