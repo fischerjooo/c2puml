@@ -1206,6 +1206,23 @@ Warm Chromium worker medians (three runs, then reverse order) were 1157 →
 expanded FreeRTOS. No consistent raw-source gain. Include context and
 macro expansion remain separate concerns when choosing the input.
 
+### 81 · Scan raw block comments in runs
+
+Profiling put source region scanning among the largest raw parsing costs.
+Skip to the first possible closing star before testing spliced delimiters.
+All 279,936 seven-character comment bodies over six delimiter and whitespace
+characters matched prior spans. The installed wheel passed 831 tests.
+Native CLI, API, snapshot replay and freshness checks agreed on zlib 1.3.1,
+FreeRTOS V11.1.0 and nanopb. Chromium matched their 100 diagrams and 137
+examples byte for byte.
+
+Twenty alternating fresh-process pairs on EPYC 9V45, single-worker
+Project.run, gave raw medians of 68.5 → 65.3 ms (zlib default), 31.3 →
+29.3 (FreeRTOS full) and 16.9 → 16.6 (nanopb large). Model hashes matched.
+Median peak RSS changed by at most 22 KiB. Five warm Chromium worker runs
+gave 218 → 204, 125 → 128 and 63 → 64 ms (nanopb small). Browser results
+varied. Numeric macro scanning remains a separate profiling target.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
