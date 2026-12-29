@@ -30,8 +30,9 @@ def traversals(monkeypatch):
     return visits
 
 
-def test_duplicate_tags_in_long_chain_share_walks_without_recursion(traversals):
-    definitions = [_definition(0), _definition(1)]
+@pytest.mark.parametrize("count", [1, 2])
+def test_tags_in_long_chain_share_walks_without_recursion(traversals, count):
+    definitions = [_definition(i) for i in range(count)]
     previous = definitions[0].name
     consumers = []
     for i in range(1500):
@@ -46,7 +47,9 @@ def test_duplicate_tags_in_long_chain_share_walks_without_recursion(traversals):
     assert all(
         file.structs[f"View{i}"].uses == ["Device0"] for i, file in enumerate(consumers)
     )
-    assert len(traversals) == 2
+    assert len(traversals) == count
+    if count == 1:
+        return
     # Reachability is local to one pass, even when reusing the model.
     consumers[-1].includes.add(definitions[1].name)
     model.update_uses_fields()

@@ -231,6 +231,8 @@ class TypeIndex:
 
     def __init__(self, files: dict[str, FileModel]) -> None:
         self.files = files
+        self._units: dict[str, set[str]] = {}
+        self._last_path: str | None = None
         self.names = {
             name
             for file in files.values()
@@ -305,7 +307,7 @@ class TypeIndex:
 
     @cached_property
     def _graph(self) -> IncludeGraph:
-        """Only ambiguous tags need an include graph."""
+        """Resolve cross-file references within their include context."""
         files = {file.name: file for file in self.files.values()}
         return IncludeGraph(
             {
@@ -314,6 +316,18 @@ class TypeIndex:
                 if file.includes
             }
         )
+
+    def _shares_unit(self, path: str, target: str) -> bool:
+        # Co-visibility is symmetric. Reuse common definitions across files,
+        # then walk once per consuming file when the header budget is full.
+        if target not in self._units and len(self._units) < _CACHED_HEADERS:
+            self._units[target] = self._graph.co_visible(target)
+        if target in self._units:
+            return path in self._units[target]
+        if path != self._last_path:
+            self._peers = self._graph.co_visible(path)
+            self._last_path = path
+        return target in self._peers
 
     def dependencies(self, path: str, spellings: Iterable[str]) -> set[str]:
         found: set[str] = set()
@@ -337,7 +351,11 @@ class TypeIndex:
                 if path in candidates:
                     found.add(candidates[path])
                 elif len(candidates) == 1:
-                    found.update(candidates.values())
+                    # An opaque tag may be completed later by a consumer,
+                    # but never by a disconnected translation unit.
+                    target = next(iter(candidates))
+                    if self._shares_unit(path, target):
+                        found.add(candidates[target])
                 elif candidates:
                     visible = self._graph.visible(path, candidates)
                     if not visible:
