@@ -365,3 +365,54 @@ def test_explicit_default_name_and_unsafe_filename_on_saved_model(tmp_path):
         project.run("generate", write=True)
     assert saved.read_bytes() == before
     assert list(tmp_path.iterdir()) == [saved]
+
+
+def test_filtered_local_header_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    sources = {
+        "src/main.c": '#if OFF\n#include "../board/api.h"\n#endif\n#include <../board/api.h>\n#include "../board/api.h"\n',
+        "board/api.h": "void board(void);",
+        "other/api.h": "void other(void);",
+    }
+    config = Config(defines={}, file_filters={"exclude": ["^board/"]})
+    for name, text in sources.items():
+        path = tmp_path / name
+        path.parent.mkdir()
+        path.write_text(text, encoding="utf-8")
+    parser = Parser()
+    for model in (
+        parser.parse_sources(sources, config),
+        parser.parse_model([str(tmp_path)], config=config),
+    ):
+        assert model.files["api.h"].functions[0].name == "other"
+        assert b"_quoted" not in model.to_bytes()
+    assert len(caplog.messages) == 2
+    for message in caplog.messages:
+        assert "main.c:5: Model uses" in message
+        assert "other/api.h" in message.replace("\\", "/")
+        assert "board/api.h" in message
+    caplog.clear()
+    parser.parse_model(
+        [str(tmp_path), str(tmp_path / "board")],
+        config=Config(file_filters={"exclude": ["^board/", "^other/"]}),
+    )
+    sources["src/main.c"] = '#include <../board/api.h>\n#include "api.h"\n'
+    parser.parse_sources(sources, config)
+    assert not caplog.messages
+
+
+def test_local_include_conflicts_are_bounded(caplog: pytest.LogCaptureFixture) -> None:
+    config = Config(file_filters={"exclude": ["^board/"]})
+    parser = Parser()
+    parser.parse_sources(
+        {"src/api.h": '#include "../board/api.h"', "board/api.h": ""}, config
+    )
+    assert not caplog.messages
+    sources = {
+        f"{folder}/{i}.h": "" for folder in ("board", "other") for i in range(52)
+    }
+    sources["main.c"] = "".join(f'#include "board/{i}.h"\n' for i in range(52))
+    parser.parse_sources(sources, config)
+    assert len(caplog.messages) == 51
+    assert "suppressed" in caplog.messages[-1]

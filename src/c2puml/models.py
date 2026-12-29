@@ -227,6 +227,8 @@ class FileModel:
     include_order: list[str] = field(default_factory=list)
 
     def __post_init__(self):
+        # Transient parser evidence, outside the saved model fields.
+        self._quoted_includes: dict[str, int] | None = None
         if not self.name:
             self.name = PureWindowsPath(self.file_path).name
 

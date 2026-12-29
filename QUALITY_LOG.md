@@ -1583,6 +1583,21 @@ Seven warm Chromium worker runs per filter on the same input gave median
 conflicting / corrected times of 44 / 45 → 40 / 46 ms. Both outputs stayed
 byte-identical to native. No speed claim.
 
+### 106 · Native filtered-header diagnostics
+
+The modified BME280 humidity example previously produced OtherBoard with
+empty CLI stderr despite GCC -MM selecting ../include/common.h. The parser
+now reports both paths at line 12 using active quoted include positions and
+filtered inputs. Correcting the filter clears the warning. Studio deduplicates
+the native report. No extra file reads, model schema changes or implicit filters.
+Unscanned directories and compiler search paths remain outside native checks.
+
+877 installed tests passed. Chromium matched 137 baseline diagrams and both
+firmware outputs. Twelve alternating single-worker checks under browser load
+on EPYC 9V45 preserved model and diagram hashes. Median wall times in ms
+were zlib 143 → 144 and nanopb 71 → 68. Median peak RSS rose by at most
+110 KiB. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

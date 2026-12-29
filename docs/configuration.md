@@ -428,7 +428,9 @@ use their common parent as the source folder and exclude one relative path,
 for example `file_filters: {exclude: ['^vendor/api[.]h$']}`.
 
 Check that each active include refers to the selected copy. An excluded
-header can still bind by basename to a different file. Use separate builds
+header can still bind by basename to a different file. Development builds
+warn when a quoted include resolves locally to a filtered file and the model
+selects another copy. Compiler search paths are not inferred. Use separate builds
 when two components require different copies.
 
 Check every include pattern. Version 2026.3.0 can skip an invalid expression
