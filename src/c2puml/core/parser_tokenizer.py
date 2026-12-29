@@ -105,7 +105,18 @@ _HASH = rf"(?:#|{_DIGRAPH})"
 
 
 def has_directive_marker(source: str) -> bool:
-    return "#" in source or "%:" in source or "%\\" in source
+    # Expanded sources can still contain hashes in format strings. A
+    # directive can only follow whitespace, a line boundary or a comment.
+    # Leave possible comment endings, splices and digraphs to the scanner.
+    pos = source.find("#")
+    while pos >= 0:
+        before = pos - 1
+        while before >= 0 and source[before] != "\n" and source[before].isspace():
+            before -= 1
+        if before < 0 or source[before] in "\n/":
+            return True
+        pos = source.find("#", pos + 1)
+    return "%:" in source or "%\\" in source
 
 
 # Consume complete runs of ordinary lines in bounded chunks. A slash, quote,

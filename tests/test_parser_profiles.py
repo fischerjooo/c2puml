@@ -70,6 +70,14 @@ int selected;
     assert [f.name for f in explicit.functions] == ["release"]
 
 
+@pytest.mark.parametrize(
+    "prefix", [" \t", "/* config */ ", "\\\n  ", "/* split *\\\n/"]
+)
+def test_literal_hashes_do_not_hide_later_directives(prefix):
+    source = 'const char *fmt = "item # %d";\n' + prefix + '#include "api.h"\n'
+    assert CParser().parse_source(source, defines={}).includes == {"api.h"}
+
+
 def test_adjacent_directives_preserve_lines_without_empty_code_spans():
     source = "".join(f"#define ID{i} {i}\n" for i in range(500))
     assert all(region.type is TokenType.DEFINE for region in source_regions(source))
