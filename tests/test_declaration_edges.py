@@ -133,3 +133,14 @@ def test_repeated_definition_signatures_do_not_mask_old_style_declarations():
     assert wide.parameters[0].type == "long"
     assert get.parameters == following.parameters
     assert get.parameters[0] is not following.parameters[0]
+
+
+def test_recovery_does_not_promote_task_macro_argument_to_global():
+    source = """
+        typedef struct A { ATTR Type field; } A;
+        static TASK(Idle, argument);
+        static int (counter);
+        static void (*handler)(int argument);
+    """
+    model = CParser().parse_source(source, "tasks.c")
+    assert [g.name for g in model.globals] == ["counter", "handler"]
