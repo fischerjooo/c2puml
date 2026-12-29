@@ -1809,6 +1809,21 @@ overall ranges 16.70–56.93 and 14.61–30.61). Both peaked at 31,104 KiB.
 No upstream speed claim. Seven model and diagram hashes, serial and
 two-worker CLI and 138 examples matched. 896 installed tests passed.
 
+### 127 · Avoid copying expanded source for literal hashes
+
+SQLite 3.46.1 expanded C contains 25 hashes but no directives. Skip
+region assembly when no hash can begin a directive. Possible comment
+endings, splices and digraphs retain the scanner. No missed directives
+against source_regions on 30,000 randomized inputs (seed 127).
+
+Installed load through run, one EPYC 9V45 CPU, Python 3.12, jobs=1,
+two warmups then 16/16/24 alternating pairs. SQLite peak KiB fell
+61,712→59,180, 61,708→59,120 and 61,896→59,320. Median ms varied
+434→407, 454→462 and 484→487 (last ranges 392–560 and 383–571).
+Zlib 71→80 over six pairs then 88→84 over 24. No speed claim.
+900 installed tests passed. Seven model and diagram hashes and 138
+example renders matched.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
