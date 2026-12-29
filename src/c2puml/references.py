@@ -14,6 +14,10 @@ if TYPE_CHECKING:
     from .models import FileModel
 
 
+def basename(path: str) -> str:
+    return path.strip('<>"').replace("\\", "/").rpartition("/")[2]
+
+
 def include_paths(source: str, files: dict[str, FileModel]) -> dict[str, list[str]]:
     """Group alternate spellings of each include under its unique filename."""
     paths: dict[str, list[str]] = {}
@@ -33,7 +37,7 @@ def ordered_headers(files: Iterable[FileModel]) -> dict[str, dict[str, int]]:
             ranks = order[file.name] = {}
             for position, path in enumerate(file.include_order):
                 if path in file.includes:
-                    key = path.strip('<>"').replace("\\", "/").rsplit("/", 1)[-1]
+                    key = basename(path)
                     ranks.setdefault(key, position)
     return order
 
