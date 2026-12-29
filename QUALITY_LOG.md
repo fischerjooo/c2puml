@@ -1431,6 +1431,23 @@ median on Lua, 88 → 91 on zlib and 37.6 → 37.2 on nanopb. Control hashes
 matched. Twenty more Lua pairs took 158.4 → 158.9 ms with median peak RSS
 24918 → 24972 KiB. No consistent speed change.
 
+### 96 · Align annotated return types across runtimes
+
+On Lua 5.4.7, switching the same parser from UTF-8 to UTF-16 split
+lua_newthread into a false global and a call. Retry affected file-scope
+declarations with the opaque prefix represented by one type token, retaining
+the original spelling and offsets. GCC confirmed lua_State * and lua_Unsigned
+returns. Replaying all 62 files byte-for-byte, including lua.hpp omitted
+from the earlier browser fixture, reduced differing diagrams from 32/34 to
+zero. All three header views matched too. Overview recovers 148 of 154
+public names. Explicit export definitions retain all 154 in the API view.
+
+870 installed tests passed. CLI check, saved replay and 137 examples matched.
+Twelve alternating EPYC 9V45 single-worker pairs took 157.7 → 163.6 ms
+median on Lua, 96.0 → 97.1 on zlib and 37.9 → 40.0 on nanopb. Median peak
+RSS stayed within 42 KiB. Control hashes matched. Other unsupported syntax
+can still recover differently across runtimes.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

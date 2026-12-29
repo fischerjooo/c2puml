@@ -147,13 +147,43 @@ def _splice(match: re.Match[bytes]) -> bytes:
     return text
 
 
+# Recovery costs depend on byte lengths. An opaque annotation can split
+# API Type *fn(...) into a global and a call in UTF-16 but not UTF-8.
+_ANNOTATED = re.compile(
+    rb"[A-Z_][A-Z_0-9]+[ \t]+(?:const[ \t]+)?[A-Za-z_]\w*"
+    rb"(?=(?:[ \t]+[A-Za-z_]\w*|[ \t]*\*[ \t]*(?:[A-Za-z_]\w*|\([A-Za-z_]\w*\)))[ \t]*\()"
+)
+
+
+def _parse_unit(source: bytes) -> tuple[Node, SourceMap]:
+    data, spellings = prepare(source)
+    root = parse(data).root_node
+    if root.has_error:
+        output = None
+        for node in root.named_children:
+            if not node.has_error or node.type not in {
+                "declaration",
+                "function_definition",
+            }:
+                continue
+            match = _ANNOTATED.match(source, node.start_byte)
+            if match and node.start_byte not in spellings:
+                if output is None:
+                    output = bytearray(data)
+                start, end = match.span()
+                spellings[start] = " ".join(match[0].decode().split())
+                output[start:end] = b"int".ljust(end - start)
+        if output is not None:
+            root = parse(bytes(output)).root_node
+    return root, SourceMap(source, spellings)
+
+
 def translation_unit(source: bytes) -> tuple[Node, SourceMap]:
     """Parse declarations, restoring the original input on any ambiguous block."""
     if b"\\" in source and _JOIN.search(source):
         source = _SPLICES.sub(_splice, source)
     compact, ranges = _compact(source)
-    data, spellings = prepare(compact)
-    root = parse(data).root_node
+    root, source_map = _parse_unit(compact)
     for start, end in ranges:
         block = root.descendant_for_byte_range(start, end)
         if not (
@@ -164,9 +194,8 @@ def translation_unit(source: bytes) -> tuple[Node, SourceMap]:
             and block.parent
             and block.parent.type == "function_definition"
         ):
-            data, spellings = prepare(source)
-            return parse(data).root_node, SourceMap(source, spellings)
-    return root, SourceMap(compact, spellings)
+            return _parse_unit(source)
+    return root, source_map
 
 
 # Supply a grammatical role and retain the original token spelling by offset.

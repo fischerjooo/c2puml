@@ -232,3 +232,30 @@ def test_ambiguous_function_return_warns_once_and_accepts_configuration(caplog):
     fixed = parser.parse_source(source, "api.h", defines={"API": "extern"})
     assert [fn.name for fn in fixed.functions] == ["get", "next"]
     assert not caplog.text
+
+
+def test_annotated_return_types_do_not_become_globals():
+    source = """
+        typedef struct State State;
+        typedef int (*Handler)(State *s);
+        EXPORT_API State *(newthread)(State *s);
+        EXPORT_API const Value *lookup(State *s);
+        EXPORT_API Count count(State *s) { return 1; }
+    """
+    file = CParser().parse_source(source, "api.h")
+    assert not file.globals
+    assert [(f.name, f.return_type) for f in file.functions] == [
+        ("newthread", "EXPORT_API State *"),
+        ("lookup", "EXPORT_API const Value *"),
+        ("count", "EXPORT_API Count"),
+    ]
+    assert all(f.parameters[0].name == "s" for f in file.functions)
+
+
+def test_annotation_recovery_keeps_valid_declarations_and_configured_storage():
+    source = (
+        "typedef int STATUS; STATUS code __attribute__((used)); API State *get(void);"
+    )
+    file = CParser().parse_source(source, "api.h", defines={"API": "static"})
+    assert [(g.name, g.type) for g in file.globals] == [("code", "STATUS")]
+    assert file.functions[0].is_static
