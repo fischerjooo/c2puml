@@ -1613,6 +1613,19 @@ Median native load through render times in that order of projects were
 Three focused views rendered as SVG and PNG. The SQLite view escapes
 double pointers that PlantUML can interpret as bold in default signatures.
 
+### 108 · Embedded compiler profiles
+
+FreeRTOS-Kernel V11.1.0 POSIX with timers and mutexes recovered 137/139
+GCC definitions. Both private macro tasks remain scored as misses (F1
+0.9928). A simulated third miss, vTaskStartScheduler, failed qualification.
+Bosch BME280 v3.5.1 double precision matched 39 definitions and 11 transitive
+header memberships. Its focused device view rendered both expected type links.
+
+Offline installed-wheel replay passed 877 tests and matched CLI and Chromium
+on 64 diagrams. Two five-sample batches on EPYC 9V45 gave kernel medians of
+33 and 80 ms and Bosch medians of 9 and 15 ms under varying concurrent load.
+Peak RSS stayed below 21 MiB for both. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

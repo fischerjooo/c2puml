@@ -1,4 +1,4 @@
-"""Compiler checks for the four pinned source trees, run from their parent."""
+"""Compiler checks for the pinned source trees, run from their parent."""
 
 import re
 import subprocess
@@ -8,6 +8,47 @@ from tempfile import TemporaryDirectory
 
 def _run(*args):
     return subprocess.check_output(args, text=True, timeout=60)
+
+
+RTOS_FLAGS = ["-Iinclude", "-DconfigUSE_TIMERS=1", "-DconfigUSE_MUTEXES=1"]
+BOSCH_DEFINES = {"BME280_DOUBLE_ENABLE": 1, "BME280_INTF_RET_TYPE": "signed char"}
+
+
+def kernel_defines():
+    """Use the POSIX port defaults and the same scheduler settings as GCC."""
+    Path("include/FreeRTOSConfig.h").write_text("""#define configUSE_PREEMPTION 1
+#define configUSE_IDLE_HOOK 0
+#define configUSE_TICK_HOOK 0
+#define configTICK_RATE_HZ 1000
+#define configMAX_PRIORITIES 8
+#define configMINIMAL_STACK_SIZE 128
+#define configTOTAL_HEAP_SIZE 65536
+#define configUSE_16_BIT_TICKS 0
+#define configUSE_CO_ROUTINES 0
+#define configTIMER_TASK_PRIORITY 2
+#define configTIMER_QUEUE_LENGTH 10
+#define configTIMER_TASK_STACK_DEPTH 256
+#define configUSE_TASK_NOTIFICATIONS 1
+""")
+    macros = _run(
+        "gcc",
+        *RTOS_FLAGS,
+        "-dM",
+        "-E",
+        "-include",
+        "FreeRTOS.h",
+        "-x",
+        "c",
+        "/dev/null",
+    )
+    values = re.findall(
+        r"^#define ((?:config|INCLUDE_|port)\w+) (\d+)[UL]*$", macros, re.M
+    )
+    return {
+        **{k: int(v) for k, v in values},
+        "PRIVILEGED_DATA": "",
+        "PRIVILEGED_FUNCTION": "",
+    }
 
 
 def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
@@ -38,13 +79,17 @@ def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
                 raise ValueError(f"Unexpected SQLite GCC scope: {len(expected)}")
             return {"returns": (expected, actual)}
 
-        flags = {"zlib": ["-DHAVE_UNISTD_H"], "nanopb": []}[name]
+        flags = {
+            "zlib": ["-DHAVE_UNISTD_H"],
+            "nanopb": [],
+            "freertos": RTOS_FLAGS,
+            "bosch": [f"-D{k}={v}" for k, v in BOSCH_DEFINES.items()],
+        }[name]
         symbols, definitions, headers, links = set(), set(), set(), set()
         for src in sorted(Path("src").glob("*.c")):
             obj = Path(tmp, "unit.o")
             _run("gcc", "-O0", *flags, "-c", src, "-o", obj)
             nm = _run("nm", "--defined-only", obj)
-            deps = _run("gcc", *flags, "-MM", src)
             prefix = src.name + ":"
             symbols.update(prefix + fn for fn in re.findall(r" [tT] (\w+)", nm))
             definitions.update(
@@ -52,6 +97,9 @@ def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
                 for fn in files[src.name].functions
                 if not fn.is_declaration
             )
+            if name == "freertos":
+                continue  # This profile parses the kernel translation units only.
+            deps = _run("gcc", *flags, "-MM", src)
             headers.update(
                 prefix + Path(h).stem.upper() for h in deps.split() if h.endswith(".h")
             )
@@ -61,6 +109,17 @@ def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
                 for h in re.findall(r" --> HEADER_(\w+) : <<include>>", diagram)
             )
         scope = len(symbols), len(headers)
-        if scope != {"zlib": (152, 60), "nanopb": (78, 8)}[name]:
+        if (
+            scope
+            != {
+                "zlib": (152, 60),
+                "nanopb": (78, 8),
+                "bosch": (39, 11),
+                "freertos": (139, 0),
+            }[name]
+        ):
             raise ValueError(f"Unexpected {name} GCC scope: {scope}")
-        return {"definitions": (symbols, definitions), "headers": (headers, links)}
+        checks = {"definitions": (symbols, definitions)}
+        if headers:
+            checks["headers"] = (headers, links)
+        return checks

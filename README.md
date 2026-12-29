@@ -173,7 +173,8 @@ for parallel parsing and file selection.
 [Latest results and diagrams](https://fischerjooo.github.io/c2puml/benchmarks/)
 compare selected C declarations and dependencies with GCC and report end-to-end
 speed and memory. Explore the [Lua API](https://fischerjooo.github.io/c2puml/benchmarks/lua.svg),
-[SQLite statements](https://fischerjooo.github.io/c2puml/benchmarks/sqlite.svg) and
+[SQLite statements](https://fischerjooo.github.io/c2puml/benchmarks/sqlite.svg),
+[Bosch BME280 types](https://fischerjooo.github.io/c2puml/benchmarks/bosch.svg) and
 [nanopb includes](https://fischerjooo.github.io/c2puml/benchmarks/nanopb.svg).
 [Reproduce the checks](https://github.com/fischerjooo/c2puml/blob/main/docs/benchmarks.md)
 or [inspect main CI](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml).
