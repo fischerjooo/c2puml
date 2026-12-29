@@ -23,6 +23,7 @@ from .parse_utils import (
     normalize_dim_value,
 )
 from .parser_tokenizer import check_literals
+from .preprocessor import report_warning
 
 _RECORDS = {"struct_specifier", "union_specifier", "enum_specifier"}
 _IDENTIFIERS = {"identifier", "field_identifier", "type_identifier", "primitive_type"}
@@ -84,6 +85,7 @@ class Declarations:
 
     def __init__(self, model: FileModel, root: Node, source_map: SourceMap) -> None:
         self.root = root
+        self.warned_definition = False
         self.model = model
         self.source, self.spellings = source_map
         self.origin = 0
@@ -447,6 +449,20 @@ class Declarations:
         spec = node.child_by_field_name("type")
         if not spec or spec.is_missing:
             return []
+        if (
+            not decls
+            and node.type == "function_definition"
+            and spec.type == "macro_type_specifier"
+            and not self.warned_definition
+        ):
+            self.warned_definition = True
+            name = _text(spec.child_by_field_name("name"))[:100]
+            report_warning(
+                self.model.file_path,
+                spec.start_point[0] + 1,
+                f"Skipped a function definition near {name!r}. "
+                "For macro-generated functions, preprocess this file with your compiler.",
+            )
         # Recovery may put the opening and closing parts of an opaque
         # invocation in ERROR nodes and treat its arguments as globals.
         if node.has_error and not owner and node.type == "declaration" and decls:

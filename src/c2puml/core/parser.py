@@ -18,10 +18,10 @@ from .declarations import extract_declarations
 from .parser_tokenizer import SourceError
 from .preprocessor import (
     ConditionalError,
-    IncludeWarning,
+    ParseWarning,
     PreprocessorManager,
-    include_warnings,
-    log_include_warning,
+    log_parse_warning,
+    parse_warnings,
 )
 from .verifier import ModelVerifier
 from .workers import Source, parse_files
@@ -124,15 +124,15 @@ class CParser:
             partial(self._parse_input, defines=defines), sources(), jobs
         ):
             for notice in notices:
-                log_include_warning(*notice)
+                log_parse_warning(*notice)
             yield model
 
     def _parse_input(
         self, source: Source, defines: dict[str, str | int | bool] | None
-    ) -> tuple[FileModel, list[IncludeWarning]]:
+    ) -> tuple[FileModel, list[ParseWarning]]:
         path, relative = source
-        notices: list[IncludeWarning] = []
-        token = include_warnings.set(notices)
+        notices: list[ParseWarning] = []
+        token = parse_warnings.set(notices)
         try:
             return self.parse_file(path, relative, defines=defines), notices
         except SourceError:
@@ -140,7 +140,7 @@ class CParser:
         except (OSError, ValueError) as exc:
             raise RuntimeError(f"Failed to parse {path}: {exc}") from exc
         finally:
-            include_warnings.reset(token)
+            parse_warnings.reset(token)
 
     @staticmethod
     def _find_c_files(root: Path, recursive: bool) -> Iterator[Source]:

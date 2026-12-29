@@ -605,13 +605,21 @@ def _directive(token):
 # Folder parsing returns these small notices alongside each file. Direct
 # parsing has no collector and reports to the caller immediately.
 _MAX_INCLUDE_WARNINGS = 50
-IncludeWarning = tuple[str, int, str]
-include_warnings: ContextVar[list[IncludeWarning] | None] = ContextVar(
-    "include_warnings", default=None
+ParseWarning = tuple[str, int, str]
+parse_warnings: ContextVar[list[ParseWarning] | None] = ContextVar(
+    "parse_warnings", default=None
 )
 
 
-def log_include_warning(filename: str, line: int, message: str) -> None:
+def report_warning(filename: str, line: int, message: str) -> None:
+    notices = parse_warnings.get()
+    if notices is None:
+        log_parse_warning(filename, line, message)
+    else:
+        notices.append((filename, line, message))
+
+
+def log_parse_warning(filename: str, line: int, message: str) -> None:
     logging.getLogger(__name__).warning(
         "%s:%d: %s",
         filename,
@@ -673,11 +681,7 @@ class PreprocessorManager:
                         if skipped <= _MAX_INCLUDE_WARNINGS
                         else "Further skipped includes in this file suppressed."
                     )
-                    notices = include_warnings.get()
-                    if notices is None:
-                        log_include_warning(filename, region.line, message)
-                    else:
-                        notices.append((filename, region.line, message))
+                    report_warning(filename, region.line, message)
             elif region.type is TokenType.DEFINE:
                 macros[region.value.strip()] = None
         parts.append("\n" * (source.count("\n") + 1 - line))
