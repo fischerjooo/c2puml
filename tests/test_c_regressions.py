@@ -352,3 +352,22 @@ def test_included_function_typedef_preserves_linkage_and_object_pointers(tmp_pat
     assert ProjectModel.load(path) == result.model
     api.functions[1].parameters[0].name = "edited"
     assert api.functions[2].parameters[0].name == "channel"
+
+
+def test_function_alias_chain_binds_at_each_header():
+    files = {
+        "base.h": "typedef int Handler(int channel);",
+        "interface.h": '#include "base.h"\ntypedef Handler Input; typedef Input *Callback;',
+        "api.h": '#include "interface.h"\ntypedef Input Sample; extern Sample sample, *vector; extern Callback hook;',
+        "pin.c": '#include "api.h"\nint sample(int channel) {return channel;}',
+        "unrelated.h": "typedef float Handler;",
+    }
+    project = Project.load()
+    result = project.render_sources(files)
+    api = result.model.files["api.h"]
+    assert [fn.name for fn in api.functions] == ["sample"]
+    assert [obj.name for obj in api.globals] == ["vector", "hook"]
+    assert "+ int sample(int channel)" in result.single()
+    for provider in ('#include "unrelated.h"', "typedef Input Handler;", ""):
+        files["interface.h"] = provider + "\ntypedef Handler Input;"
+        assert not project.render_sources(files).model.files["api.h"].functions

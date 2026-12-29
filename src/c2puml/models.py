@@ -229,7 +229,7 @@ class FileModel:
     def __post_init__(self):
         # Transient parser evidence, outside the saved model fields.
         self._possible_handlers: dict[int, tuple[int, str]] = {}
-        self._function_types: dict[str, Function] = {}
+        self._function_types: dict[str, Function | str] = {}
         self._quoted_includes: dict[str, int] | None = None
         if not self.name:
             self.name = PureWindowsPath(self.file_path).name
