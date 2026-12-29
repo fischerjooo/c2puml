@@ -113,8 +113,9 @@ tab resumes the saved copy. Shared links exclude your local edits.
 Studio saves workspaces to IndexedDB in this browser profile. Clearing site
 data or closing private browsing can remove them. Export a **Project ZIP** for
 a backup. A ZIP comment records the selected configuration, root, profile,
-transformation file and template for a new or empty Studio project. The
-files are ordinary text files and can be extracted without Studio. Export
+transformation file, template and diagram for a new or empty Studio project.
+If the selected diagram is no longer generated, Studio shows the first one.
+The files are ordinary text files and can be extracted without Studio. Export
 the current SVG, PNG, PlantUML, JSON or Python recipe, print to PDF, or
 download all PlantUML files together.
 

@@ -1040,6 +1040,10 @@ profile switch, edits, zoom, pan, SVG and PlantUML export worked. Reopening
 the ZIP restored file and profile but selected the first diagram. Reselecting
 the exported diagram gave identical bytes. Check selection persistence next.
 
+### 65 · Studio ZIP diagram selection
+
+Reopening a two-root ZIP reset zeta.puml to alpha.puml. The optional diagram name in the existing ZIP comment now selects only a regenerated output. On desktop and 375 px touch Chromium, the extended profile, active header and PlantUML bytes survived reopening. Missing, removed and malformed selections fell back to the first output. Invalid YAML disabled selection until recovery. Nine browser tests passed and both released and candidate workers matched their native outputs across 149 diagrams each.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

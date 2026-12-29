@@ -141,6 +141,7 @@ export async function importFiles(input) {
               )
                 studio[key] = value;
             }
+            if (typeof meta.diagram === "string") studio.diagram = meta.diagram;
             if (studio.config && typeof meta.profile === "string")
               studio.profile = meta.profile;
           }
@@ -190,6 +191,7 @@ export async function exportZip(project) {
   const comment = new TextEncoder().encode(
     JSON.stringify({
       format: "c2puml-studio/1",
+      diagram: project.diagram,
       active,
       config,
       transformations,

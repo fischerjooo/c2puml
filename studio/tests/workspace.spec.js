@@ -176,11 +176,14 @@ test("folder input and ZIP round trip preserve nested paths and independent loca
   const dir = info.outputPath("firmware");
   await mkdir(join(dir, "include"), { recursive: true });
   await writeFile(join(dir, "include", "motor.h"), "void start(void);");
+  await writeFile(join(dir, "sensor.h"), "void sample(void);");
   await writeFile(join(dir, "layout.puml.j2"), "@startuml\n@enduml\n");
   await pick(page, dir, "Add folder");
   await expect(tree(page, "firmware/include/motor.h")).toBeVisible();
   await page.locator("#mkdir").click();
   await submit(page, "firmware/empty");
+  const diagram = page.locator("#diagramList");
+  await diagram.selectOption("sensor.puml");
   await page.locator("#export").click();
   const pending = page.waitForEvent("download");
   await menu(page, "Project ZIP");
@@ -198,6 +201,9 @@ test("folder input and ZIP round trip preserve nested paths and independent loca
     "Import as new project",
   );
   await expect(page.locator("#name")).toHaveText("Restored");
+  await expect(diagram).toHaveValue("sensor.puml", { timeout: 35000 });
+  await page.locator("[data-view=puml]").click();
+  await expect(page.locator("#raw pre")).toContainText("sample()");
   await expect(tree(page, "firmware/empty")).toBeVisible();
   await expect(tree(page, "firmware/layout.puml.j2")).toBeVisible();
   await tree(page, "firmware/include/motor.h").click();

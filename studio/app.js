@@ -147,6 +147,7 @@ const out = output(
   },
   pane,
   saveZip,
+  persist,
 );
 function profileNames(project, config = project.config) {
   if (!config) return [];

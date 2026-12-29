@@ -236,6 +236,7 @@ test("ZIP restores generation selections but never the local workspace ID", asyn
     config: "c2puml.yaml",
     transformations: "rules/api.json",
     profile: "api",
+    diagram: "pump-api.puml",
     root: "src/pump.c",
     active: "src/pump.c",
     template: "",
