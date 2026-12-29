@@ -1713,6 +1713,16 @@ example diagrams unchanged. Repeat medians in ms over 14 alternating pairs
 (EPYC 9V45, Python 3.12.16) were Lua 185→174 and zlib 96→92. Shared-host
 variance and mixed first-run results preclude a speed claim.
 
+### 118 · Skip ordinary runs during source checks
+
+Expanded SQLite load through diagrams (EPYC 9V45, Python 3.12.16, one CPU,
+two warmups, 12 alternating pairs per order) fell from 802→722 and
+763→705 ms median. Faster in 20/24 pairs, overlapping ranges, peak RSS
+71.6→72.0 MiB. Smaller controls varied, including zlib 100→100 and
+76→83 ms. Diagnostic matches and offsets agreed on all seven inputs and
+20,000 randomized strings. 890 installed tests passed. 65 upstream diagrams
+matched API, CLI and Chromium and 137 examples stayed byte-identical.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
