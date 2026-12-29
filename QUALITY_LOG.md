@@ -1626,6 +1626,15 @@ on 64 diagrams. Two five-sample batches on EPYC 9V45 gave kernel medians of
 33 and 80 ms and Bosch medians of 9 and 15 ms under varying concurrent load.
 Peak RSS stayed below 21 MiB for both. No speed claim.
 
+### 109 · Literal double pointers
+
+PlantUML hid both double pointers in SQLite’s sqlite3_prepare_v2 as bold markup.
+Escape repeated pairs in default declarations after shortening. The gallery now
+uses default signatures and checks rendered SVG text. PNG confirmed both pairs.
+878 installed tests passed, 137 example diagrams unchanged. Offline native
+and Chromium agreed on 64 diagrams. Only two Lua views and one SQLite view
+changed, exclusively by adding escapes.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

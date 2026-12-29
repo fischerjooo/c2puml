@@ -158,6 +158,11 @@ to preserve C's placement of the identifier. The top-level
 `max_function_signature_chars` setting shortens default signatures at
 parameter boundaries. `{{ parameters }}` still contains the full formatted list.
 
+Default declarations escape repeated `**` as `~**` so PlantUML displays both
+pointers. Signature limits apply before escaping.
+Custom parameter formats control their own markup. For example,
+`{{ type_name | replace('**', '~**') }}` displays pointer types literally.
+
 ## Write a complete layout
 
 Use a project layout to draw a single dependency map across source files.
