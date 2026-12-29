@@ -1514,6 +1514,20 @@ Milestone gap: the SQLite PlantUML download matched native on desktop and
 mobile, but the oversized preview reported a misleading config location.
 Retest the final versioned wheel and refresh release notes before publishing.
 
+### 101 · Separate preview failures from source diagnostics
+
+SQLite 3.46.1 exceeded the renderer's 8192-pixel limit. Studio blamed
+c2puml.yaml:1 even when the renderer failed to load. Preview errors now
+open the current PlantUML. Limit messages suggest narrowing the view or
+exporting. Actual YAML errors still navigate to their source.
+
+Chromium at 375×812 touch and 1440×900 recovered from blocked renderer
+loads. Candidate SQLite downloads matched native configured and overview
+output (75,241 and 79,929 bytes). Bundled 2026.3.0 exports were unchanged
+from the prior Studio build. They still differ from native 2026.3.0 on
+sqlite3_value_double. Recheck the versioned wheel before release.
+31 browser, 17 Studio unit and 874 installed Python tests passed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

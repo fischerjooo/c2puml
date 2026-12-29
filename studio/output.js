@@ -59,14 +59,12 @@ export function output(project, jump, pane, saveZip, persist) {
         "More warnings omitted. Fix the listed issues and run again.";
       panel.append(hint);
     }
-    for (const { message, path, line, column, severity } of items) {
+    for (const { message, path, line, column, severity, action } of items) {
       const location = [path, line || 1, column].filter(Boolean).join(":");
       const b = button(
         (path ? location + "  " : "") + message,
         severity === "error" ? "CircleX" : "TriangleAlert",
-        () => {
-          if (path) jump(path, line, column);
-        },
+        action || (path ? () => jump(path, line, column) : null),
         severity,
       );
       if (severity === "error") panel.prepend(b);
@@ -169,14 +167,14 @@ export function output(project, jump, pane, saveZip, persist) {
       if (id !== renderId) return;
       status("Preview unavailable", "error");
       waiting.textContent =
-        "Preview unavailable. See PlantUML for the generated text.";
+        "Preview unavailable. You can still download PlantUML.";
       diagnostics(
         [
           ...result.diagnostics,
           {
             severity: "error",
-            path: project().template || project().config,
-            message: e.message,
+            message: e.message + " → Open PlantUML",
+            action: () => setView("puml"),
           },
         ],
         true,

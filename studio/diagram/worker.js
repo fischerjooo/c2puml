@@ -45,8 +45,15 @@ Object.assign(globalThis, {
     fail("External libraries are disabled."),
 });
 
+const maxSvgSize = 8192;
+
 function onError(error) {
-  postMessage({ error: String(error.message || error).slice(0, 512) });
+  const message = String(error.message || error).slice(0, 512);
+  postMessage({
+    error: message.includes("Diagram too large for browser rendering:")
+      ? `Preview exceeds ${maxSvgSize} pixels per side. Narrow the view or export PlantUML.`
+      : message,
+  });
 }
 
 self.onmessage = ({ data }) => {
@@ -60,6 +67,6 @@ self.onmessage = ({ data }) => {
       }
     },
     onError,
-    { maxSvgSize: 8192 },
+    { maxSvgSize },
   );
 };

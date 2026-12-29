@@ -92,7 +92,9 @@ The [template guide](../docs/puml_template.md) describes the available data.
 Turn off **Live** to work manually. **Ctrl/Cmd + Enter** runs the project.
 Tap a YAML or JSON syntax error to open the file at the reported line and column.
 **50+ warnings** means Studio shows the first 50. Fix the listed issues and run again.
-A failed run leaves the last valid preview marked as previous. Tree-sitter warnings are best effort.
+A failed run marks the last valid preview as previous. If only the preview
+fails, tap **Open PlantUML** to inspect the new text or use **Export → PlantUML**.
+Tree-sitter warnings are best effort.
 Studio checks quoted includes against selected project files. Your compiler
 may also search system directories. Import project headers and check source
 folders and filters if you need their declarations in the diagram.
