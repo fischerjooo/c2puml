@@ -1240,6 +1240,20 @@ matched across all four project profiles, median peak RSS within 42 KiB.
 Compact warmed builds improved in 34/40 pairs. Default whole builds and
 browser timings varied. No general speed claim.
 
+### 83 · Reject malformed Python overrides
+
+Project.load accepted variables=["ab"] as a=b, silently changing a zlib
+diagram title. False could suppress overrides or leak TypeError. Require
+mappings before merging defines and variables. Empty and read-only mappings
+still work. Rejected calls preserved all prior CLI outputs.
+
+839 installed tests passed. CLI freshness checks and snapshot replay agreed.
+Chromium matched 237 native diagrams. Twelve alternating fresh-process pairs
+on EPYC 9V45 with valid template variables and defines gave identical model
+and diagram hashes. Median load plus read-only check was 92.0 → 86.7 ms
+(zlib default) and 36.3 → 35.9 ms (nanopb large), peak RSS medians within
+44 KiB. Timings are controls only.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
