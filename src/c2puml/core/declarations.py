@@ -140,6 +140,7 @@ class Declarations:
         self.unscanned_root: Node | None = root
         self.warned_definition = False
         self.warned_signature = False
+        self.warned_wrapper = False
         self.model = model
         self.source, self.spellings = source_map
         self.origin = 0
@@ -160,8 +161,17 @@ class Declarations:
                 self.declaration(node)
             elif node.type in _RECORDS:
                 self.record(node)
-            elif node.type == "expression_statement" and node.named_child_count:
-                self.typed_statement(node)
+            elif node.type == "expression_statement":
+                if node.named_child_count:
+                    self.typed_statement(node)
+                elif not self.warned_wrapper and node.start_byte in self.spellings:
+                    self.warned_wrapper = True
+                    report_warning(
+                        self.model.file_path,
+                        node.start_point[0] + 1,
+                        f"Skipped a declaration wrapped in {self.spellings[node.start_byte]!r}. "
+                        "Preprocess this file with your compiler to expand declaration macros.",
+                    )
             elif node.is_error:
                 _check_unclosed_record(node, self.model.file_path)
                 logging.getLogger(__name__).debug(

@@ -237,11 +237,12 @@ or recursive expansion are unsupported.
 
 ### Inspect macro-generated functions
 
-A wrapper such as `static TASK(Idle, argument) { ... }` can hide the function
-name. c2puml warns once per file when it recognizes a skipped definition.
-Other forms can go undetected. A function-like macro sharing a typedef name
-can also make an argument look like the function name. To expand wrappers, use your build flags
-with the compiler. This example uses GCC and Bash.
+Macros can hide a declaration such as `DECLARE(int count;)` or a definition
+such as `static TASK(Idle, argument) { ... }`. Development builds warn once
+per file for each recognized form they skip. Other forms can go undetected.
+A macro sharing a typedef name can make an argument look like a function
+name. To expand wrappers, use your compiler with the same build flags.
+This example uses GCC and Bash.
 
 ```bash
 set -o pipefail

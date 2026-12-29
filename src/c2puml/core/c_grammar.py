@@ -245,6 +245,8 @@ _EXTENSION = re.compile(_OPAQUE + b"|" + _CANDIDATE.pattern + rb"|[()]", re.S)
 _FOLLOW = re.compile(
     _TRIVIA + rb"(?!(?:typedef|" + _ATTRIBUTE + rb")\b)(?=[a-zA-Z_*]|\(\s*\*)"
 )
+_STATEMENT_END = re.compile(rb";" + _TRIVIA + rb"\Z", re.S)
+_STANDALONE = re.compile(rb"[ \t\r]*(?:\n|;|$)")
 _BLANK = bytes(c if c in (10, 13) else 32 for c in range(256))
 
 
@@ -267,6 +269,16 @@ def prepare(source: bytes) -> tuple[bytes, dict[int, str]]:
             start = opening.start()
             if opening["attribute"]:
                 output[start:end] = source[start:end].translate(_BLANK)
+            elif (
+                opening["macro"]
+                and not stack
+                and _STANDALONE.match(source, end)
+                and _STATEMENT_END.search(source, opening.end(), end - 1)
+            ):
+                # A complete statement inside a wrapper cannot serve as the
+                # type of the next declaration. Keep a file-scope marker.
+                spellings[start] = opening["macro"].decode()
+                output[start:end] = b";" + source[start + 1 : end].translate(_BLANK)
             elif opening["type"] or (opening["macro"] and _FOLLOW.match(source, end)):
                 args = source[opening.end() : end - 1].decode().strip()
                 macro = (opening["type"] or opening["macro"]).decode()
