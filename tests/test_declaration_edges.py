@@ -145,3 +145,18 @@ def test_recovery_does_not_promote_task_macro_argument_to_global():
     """
     model = CParser().parse_source(source, "tasks.c")
     assert [g.name for g in model.globals] == ["counter", "handler"]
+
+
+def test_skipped_function_wrapper_reports_first_active_definition(caplog):
+    source = """#if 0
+static DISABLED(Task, arg) {}
+#endif
+static TASK /* port */ (Idle, arg) {}
+static TASK(Worker, arg) {}
+static API(int) actual(void) {}
+"""
+    model = CParser().parse_source(source, "tasks.c", defines={})
+    assert [fn.name for fn in model.functions] == ["actual"]
+    assert caplog.text.count("Skipped a function definition") == 1
+    assert "tasks.c:4:" in caplog.text and "TASK" in caplog.text
+    assert "preprocess" in caplog.text

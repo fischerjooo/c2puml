@@ -1129,6 +1129,21 @@ the graph. Sixteen alternating full-profile builds per wheel on EPYC 9V45
 gave median 34.36 → 34.05 ms and median peak RSS 20,428 → 20,434 KiB.
 No speed claim.
 
+### 76 · Report skipped function wrappers
+
+FreeRTOS V11.1.0 raw profiles recovered 102/103 and 137/139 GCC object
+function names. Missing private task definitions were silent. Warn once
+per file at the first wrapper with no recovered declarator, using the
+existing worker result channel. CLI and Chromium located tasks.c:5748 and
+timers.c:748 in the full profile. GCC -E -P recovered every compiled name
+plus header helpers. Separately, overview header sets matched GCC -MM for
+all seven roots in both profiles (71 root/header pairs each).
+
+827 installed tests passed. Fresh, saved and candidate browser outputs
+matched for 28 kernel diagrams. The 137 examples were unchanged. Two
+16-pair full-profile runs gave 35.08 → 37.11 and 37.88 → 37.99 ms median
+with median peak RSS within 6 KiB. No stable speed difference established.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
