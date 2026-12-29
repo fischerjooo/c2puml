@@ -1,7 +1,7 @@
 """Tree-sitter C grammar and the translation boundary for compiler extensions."""
 
 import re
-from typing import NamedTuple
+from typing import Iterator, NamedTuple
 
 import tree_sitter_c
 from tree_sitter import Language, Node, Parser, Tree
@@ -150,9 +150,21 @@ def _splice(match: re.Match[bytes]) -> bytes:
 # Recovery costs depend on byte lengths. An opaque annotation can split
 # API Type *fn(...) into a global and a call in UTF-16 but not UTF-8.
 _ANNOTATED = re.compile(
-    rb"[A-Z_][A-Z_0-9]+[ \t]+(?:const[ \t]+)?[A-Za-z_]\w*"
+    rb"[A-Z_][A-Z_0-9]+[ \t]+(?:const[ \t]+)?"
+    rb"(?:(?:unsigned|signed)[ \t]+(?:char|int|short|long)|[A-Za-z_]\w*)"
     rb"(?=(?:[ \t]+[A-Za-z_]\w*|[ \t]*\*[ \t]*(?:[A-Za-z_]\w*|\([A-Za-z_]\w*\)))[ \t]*\()"
 )
+
+
+def file_scope(scope: Node) -> Iterator[Node]:
+    """Visit declarations inside linkage blocks without entering function bodies."""
+    nodes = list(reversed(scope.named_children))
+    while nodes:
+        node = nodes.pop()
+        if node.type in {"linkage_specification", "declaration_list"}:
+            nodes.extend(reversed(node.named_children))
+        else:
+            yield node
 
 
 def _parse_unit(source: bytes) -> tuple[Node, SourceMap]:
@@ -160,7 +172,7 @@ def _parse_unit(source: bytes) -> tuple[Node, SourceMap]:
     root = parse(data).root_node
     if root.has_error:
         output = None
-        for node in root.named_children:
+        for node in file_scope(root):
             if not node.has_error or node.type not in {
                 "declaration",
                 "function_definition",

@@ -1463,6 +1463,23 @@ paired single-worker medians on EPYC 9V45, load and check in ms, were Lua
 173.1 → 176.0, zlib 101.7 → 93.5 and nanopb 48.3 → 45.0. Median peak RSS
 changed by at most 58 KiB. No speed claim.
 
+### 98 · Preserve annotated signatures inside linkage blocks
+
+Share the file-scope walk between recovery and extraction, including extern
+"C" blocks. Keep signed and unsigned return spellings. SQLite 3.46.1 overview
+missed eight GCC functions and dropped return tokens on 269 others. All 291
+now match GCC names and preprocessed return types after removing the export
+prefix. Overview includes eight optional APIs. Explicit empty defines still
+give exactly 291 and identical bytes. Macro-generated names can still need
+compiler preprocessing, especially when a macro shares a typedef name.
+
+873 installed tests passed. CLI, saved replay, freshness checks and Chromium
+agreed on both SQLite views. All 137 examples stayed identical. Lua retained
+154 public names and restored three internal unsigned int spellings. Twelve
+paired single-worker load/check medians on EPYC 9V45 in ms were SQLite
+64.9 → 69.8, Lua 151.6 → 152.5 and zlib 100.8 → 99.8. SQLite recovery cost
+2,384 KiB extra median peak RSS. Controls changed by at most 6 KiB.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

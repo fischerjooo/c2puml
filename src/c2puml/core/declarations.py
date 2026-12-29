@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from tree_sitter import Node
 
 from ..models import Alias, Enum, EnumValue, Field, FileModel, Function, Struct, Union
-from .c_grammar import SourceMap, parse, translation_unit
+from .c_grammar import SourceMap, file_scope, parse, translation_unit
 from .parse_utils import (
     clean_alias_string,
     clean_value_string,
@@ -155,15 +155,11 @@ class Declarations:
 
     def visit(self, scope: Node) -> None:
         """Walk file scopes depth first, never descending into function bodies."""
-        nodes = list(reversed(scope.named_children))
-        while nodes:
-            node = nodes.pop()
+        for node in file_scope(scope):
             if node.type in {"declaration", "type_definition", "function_definition"}:
                 self.declaration(node)
             elif node.type in _RECORDS:
                 self.record(node)
-            elif node.type in {"linkage_specification", "declaration_list"}:
-                nodes.extend(reversed(node.named_children))
             elif node.type == "expression_statement" and node.named_child_count:
                 self.typed_statement(node)
             elif node.is_error:

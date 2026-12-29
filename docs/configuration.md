@@ -239,7 +239,8 @@ or recursive expansion are unsupported.
 
 A wrapper such as `static TASK(Idle, argument) { ... }` can hide the function
 name. c2puml warns once per file when it recognizes a skipped definition.
-Other forms can go undetected. To expand wrappers, use your build flags
+Other forms can go undetected. A function-like macro sharing a typedef name
+can also make an argument look like the function name. To expand wrappers, use your build flags
 with the compiler. This example uses GCC and Bash.
 
 ```bash
