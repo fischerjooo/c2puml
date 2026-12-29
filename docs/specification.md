@@ -459,8 +459,10 @@ Reparse older inputs to recover any declaration missing from saved JSON.
 
 When several files define the same tag, a local definition wins. Otherwise
 the parser follows the includes in the model. It omits ambiguous links
-when multiple definitions are reachable. Combined diagrams use the selected
-include graph to distinguish repeated type names.
+when multiple definitions are reachable. If consumers complete a shared header's
+opaque tag differently, the model leaves that link unresolved. Individual
+diagrams can show the completion selected by their includes. A combined
+view omits the edge when both definitions are present.
 
 For a callback such as `typedef void (*Action)(struct Action *);`, define
 or forward-declare `struct Action` first. With the definition in scope,

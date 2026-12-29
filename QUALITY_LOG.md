@@ -1675,6 +1675,15 @@ extraction dominated Lua. Across 14 same-core pairs (EPYC 9V45, Python 3.12.16),
 Lua took 168 (148–393)→168 (136–242) ms, zlib 72 (68–131)→74 (67–81) ms.
 No reliable speed change.
 
+### 114 · Resolve conflicting tag completions per diagram
+
+Earlier and later consumers of a shared opaque tag now retain their own
+links. The combined view omits the disputed edge. Verified eight GCC C11
+cases with renames, JSON, installed CLI/API and Chromium, plus stale snapshot
+replay. 884 tests passed, 137 examples and 64 upstream diagrams unchanged.
+100/400/800 consumer renders took 5/20/42 ms median. Lua full builds across
+14 alternating pairs took 135→136 ms (EPYC 9V45, Python 3.12.16).
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

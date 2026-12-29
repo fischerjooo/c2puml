@@ -127,17 +127,10 @@ class IncludeGraph:
             self._peer_source = path
         return self._peers
 
-    def type_sources(
-        self,
-        source: str,
-        candidates: Collection[str],
-        order: Mapping[str, dict[str, int]],
-    ) -> set[str]:
-        """Prefer visible declarations, then allow later opaque tag completions."""
-        return (
-            self.visible(source, candidates)
-            or self.earlier(source, candidates, order)
-            or self._matches(self.peers(source), candidates)
+    def type_sources(self, source: str, candidates: Collection[str]) -> set[str]:
+        """A consumer can complete an opaque tag before or after the shared header."""
+        return self.visible(source, candidates) or self._matches(
+            self.peers(source), candidates
         )
 
     def visible(self, source: str, candidates: Collection[str]) -> set[str]:
@@ -349,7 +342,13 @@ class TypeIndex:
             return path in self._units[target]
         return target in self._graph.peers(path)
 
-    def dependencies(self, path: str, spellings: Iterable[str]) -> set[str]:
+    def dependencies(
+        self,
+        path: str,
+        spellings: Iterable[str],
+        *,
+        conflicts: list[dict[str, str]] | None = None,
+    ) -> set[str]:
         found: set[str] = set()
         for spelling in spellings:
             if spelling.isidentifier():
@@ -377,7 +376,9 @@ class TypeIndex:
                     if self._shares_unit(path, target):
                         found.add(candidates[target])
                 elif candidates:
-                    visible = self._graph.type_sources(path, candidates, self._order)
+                    visible = self._graph.type_sources(path, candidates)
                     if len(visible) == 1:
                         found.add(candidates[visible.pop()])
+                    elif visible and conflicts is not None:
+                        conflicts.append({file: candidates[file] for file in visible})
         return found
