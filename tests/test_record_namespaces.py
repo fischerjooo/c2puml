@@ -476,3 +476,21 @@ def test_composed_renames_keep_tag_references_and_callback_separate():
     model.update_uses_fields()
     assert model.to_bytes() == result.model.to_bytes()
     assert Generator(config).render_project(model) == result.diagrams
+
+
+def test_opaque_tag_needs_a_shared_translation_unit_for_completion():
+    project = Project(Config(include_depth=1, render={"scope": "project"}))
+    sources = {
+        "user.h": "struct State; struct User { struct State *opaque; };",
+        "a.c": '#include "user.h"',
+        "b.c": "typedef struct State { int internal; } Private;",
+    }
+    edge = "TYPEDEF_USER ..> TYPEDEF_PRIVATE"
+    separate = project.render_sources(sources)
+    assert separate.model.files["user.h"].structs["User"].uses == []
+    assert edge not in separate.single()
+
+    sources["b.c"] = '#include "user.h"\n' + sources["b.c"]
+    shared = project.render_sources(sources)
+    assert shared.model.files["user.h"].structs["User"].uses == ["Private"]
+    assert edge in shared.single()

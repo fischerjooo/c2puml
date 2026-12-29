@@ -1653,6 +1653,17 @@ same-core pairs. Lua 148.4 (134–303)→148.9 (134–375) ms, FreeRTOS 89.6
 differential inputs, six project models and 64 native/CLI/Chromium diagrams.
 878 installed tests passed.
 
+### 112 · Keep opaque tags within a translation unit
+
+An unrelated C file supplied the only State definition and produced a false
+User → Private edge. Require a shared translation unit for unique tag bindings,
+retaining later completions and bounding repeated graph walks. GCC C11, CLI
+freshness, JSON and Chromium verified both cases. 880 installed tests passed.
+137 examples and 64 upstream diagrams unchanged. Parsing dominated profiling.
+14 alternating same-core pairs (EPYC 9V45, Python 3.12.16) gave Lua medians
+147 (132–200)→143 (133–198) ms and zlib 83 (69–160)→84 (72–106) ms.
+No reliable end-to-end speed gain.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
