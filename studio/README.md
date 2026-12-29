@@ -33,6 +33,8 @@ workspace. You can always reopen it under **Open saved project**.
 - Choose **Import** to add files, a folder or a ZIP at any time. Drop files
   directly onto the workspace to add them to the current project. **Import as
   new project** keeps the old project separate. Conflicts require confirmation.
+  With no saved selection, Studio prefers the `c2puml.yaml`, `.yml` or `.json`
+  closest to the project root. Use **Configure** to choose another file.
 - **Examples** opens a fresh copy. The project menu can reset an example, rename
   or duplicate the current project, and reopen saved projects. On narrow screens
   use **Files**, **Editor**, **Output** and the overflow menu.

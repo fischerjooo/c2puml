@@ -1542,6 +1542,20 @@ Both runtimes preserved edits, selected diagram and downloads after ZIP
 reopen. The regression failed before the fix (2,004 px in 537 px).
 31 browser, 17 Studio unit and 874 installed Python tests passed.
 
+### 103 · Prefer the project config over nested dependencies
+
+Import order selected a vendor SQLite view instead of app.puml in a
+106-file firmware ZIP. Prefer the shallowest conventional config. Equal
+depth keeps import order. Existing selections and ZIP metadata still win.
+
+Chromium with released and candidate wheels opened the application on
+375×812 touch and 1440×900 desktop. Folder and ZIP imports, flag edits,
+native CLI byte comparisons and ZIP reopen passed. The form edit took
+0.83–0.96 s to appear in text. Through reopen, 23 taps or 18 clicks,
+excluding picker interactions. Explicit vendor selection also restored.
+32 browser, 17 Studio unit and 874 installed Python tests passed.
+Duplicate basenames still require file filters before root selection.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
