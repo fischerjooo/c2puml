@@ -19,11 +19,12 @@ export function output(project, jump, pane, saveZip, persist) {
     result,
     view = "diagram",
     current = false;
-  let code = "",
+  let displayed,
     problems = [],
     imageFor = "",
     live = true;
-  const state = $("#status"),
+  const raw = $("#raw pre"),
+    state = $("#status"),
     list = $("#diagramList"),
     waiting = $("#waiting span");
   function status(text, style = "") {
@@ -94,12 +95,22 @@ export function output(project, jump, pane, saveZip, persist) {
     );
     for (const b of $$("#views button"))
       b.classList.toggle("active", b.dataset.view === view);
-    if (!result || show) return;
-    if (view === "model") code = JSON.stringify(result.model, null, 2);
-    if (view === "puml") code = result.diagrams[name];
-    if (view === "usage")
-      code = result.recipe.cli + "\n\n# Python API\n" + result.recipe.python;
-    $("#raw pre").textContent = code;
+    // Status changes and edits can redisplay the same multi-megabyte model.
+    // Worker results are immutable, so only format a changed source.
+    let source;
+    if (result && !show) {
+      if (view === "model") source = result.model;
+      if (view === "puml") source = result.diagrams[name];
+      if (view === "usage") source = result.recipe;
+    }
+    if (source === displayed) return;
+    if (source === undefined) raw.textContent = "";
+    else if (view === "model")
+      raw.textContent = JSON.stringify(source, null, 2);
+    else if (view === "usage")
+      raw.textContent = source.cli + "\n\n# Python API\n" + source.python;
+    else raw.textContent = source;
+    displayed = source;
   }
   function setView(next) {
     view = next;
@@ -109,11 +120,11 @@ export function output(project, jump, pane, saveZip, persist) {
     b.onclick = () => setView(b.dataset.view);
   $("#copy").onclick = async () => {
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(raw.textContent);
       notice("Copied to clipboard");
     } catch {
       const range = document.createRange();
-      range.selectNodeContents($("#raw pre"));
+      range.selectNodeContents(raw);
       getSelection().removeAllRanges();
       getSelection().addRange(range);
       notice("Output selected. Use Copy.");
