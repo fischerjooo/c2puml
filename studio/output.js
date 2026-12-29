@@ -14,6 +14,7 @@ export function output(project, jump, pane, saveZip, persist) {
   let revision = 0,
     renderId = 0,
     timer,
+    closeExport,
     busy = false,
     result,
     view = "diagram",
@@ -130,6 +131,8 @@ export function output(project, jump, pane, saveZip, persist) {
     display();
   }
   async function render() {
+    // Export labels and filenames belong to the previous result or selection.
+    closeExport?.();
     const name = list.value;
     const id = ++renderId;
     imageFor = "";
@@ -238,6 +241,7 @@ export function output(project, jump, pane, saveZip, persist) {
     display();
   }
   function reset() {
+    closeExport?.();
     invalidate();
     stop();
     result = null;
@@ -283,7 +287,7 @@ export function output(project, jump, pane, saveZip, persist) {
     const disabled = !hasImage() || !imageFor || imageFor !== name;
     const stem = basename(name).replace(/\.puml$/i, "");
     const label = result && !current ? " (previous)" : "";
-    menu(anchor, [
+    closeExport = menu(anchor, [
       [
         "SVG diagram" + label,
         "FileImage",

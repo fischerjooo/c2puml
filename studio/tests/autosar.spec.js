@@ -28,8 +28,14 @@ test("AUTOSAR profiles switch views without leaving the example", async ({
     "CRYIF --> HEADER_CRYPTO",
     "Csm_Hash()",
   ]);
-  await page.locator("#profile").selectOption("api");
+  // Open export before the worker can replace the architecture diagram.
+  await page.locator("#profile").evaluate((select) => {
+    select.value = "api";
+    select.dispatchEvent(new Event("change"));
+    document.querySelector("#saveOutput").click();
+  });
   await expect(page.locator("#diagramList option")).toHaveCount(4);
+  await expect(page.locator("#menu")).toBeHidden();
   for (const [component, method] of [
     ["Csm", "Csm_Hash"],
     ["CryIf", "CryIf_ProcessJob"],
