@@ -503,6 +503,8 @@ then `transformations_*` in alphabetical order. Zero-pad numbers so
   quotes in YAML for backreferences like `'\1'`. In JSON, write `"\\1"`.
   Merging distinct declarations in the same file and category fails.
   A function prototype and its definition can share a name.
+  Renaming a qualified tag such as `struct X` to `Y` keeps `struct Y` in
+  C type references and leaves a separate typedef named `X` alone.
 - Categories are `functions`, `globals`, `macros`, `includes`, `typedef`,
   `structs`, `unions` and `enums`. Macro rules match the identifier.
   `rename.files` changes logical filenames and includes while preserving
