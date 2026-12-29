@@ -101,7 +101,9 @@ This assumes valid C and complete active includes. Set `defines` for conditional
 builds. Source macros are private. Headers
 show declarations and inline functions. Sources show definitions. The development
 version omits declaration-only `extern` objects from source sections and
-combines matching tentative definitions. The model retains all declarations.
+combines matching tentative definitions. By default each header shows
+identical full function signatures once. The model retains all declarations.
+Record diagrams omit unnamed bit-fields, so they cannot establish memory layout.
 
 **Choose relationships by the question you want to answer.** Both
 endpoints need to be visible. For instance, setting `kinds: [struct, enum]`

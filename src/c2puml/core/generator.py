@@ -391,6 +391,15 @@ class Generator:
                         members.append("\n")
                     members.append(line)
                     previous = visibility
+            # A prototype and inline definition can print the same signature.
+            # Shortened or custom formats can also hide distinct signatures.
+            if (
+                header
+                and section == "functions"
+                and not self.max_function_signature_chars
+                and not {"function", "parameter"}.intersection(self.options.format)
+            ):
+                members = list(dict.fromkeys(members))
             if members:
                 node.sections[section] = members
 
