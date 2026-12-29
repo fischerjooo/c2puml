@@ -29,6 +29,7 @@ class ConditionalError(SourceError):
 
 
 _NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+_PLAIN_WORDS = re.compile(r"\w+")
 _EXPRESSION = re.compile(
     r"defined\b(?:\s*\(\s*([A-Za-z_]\w*)\s*\)|\s+([A-Za-z_]\w*))"
     r"|[A-Za-z_]\w*|[0-9]\w*|&&|\|\||==|!=|>=|<=|<<|>>|\+\+|--|\S"
@@ -375,6 +376,10 @@ class _MacroTable:
                 return resolved[word] + "\n" * raw.count("\n")
             return raw if raw != word else resolved[word]
 
+        # Without comments, quotes or splices, CODE_WORDS reduces to word runs.
+        # Keep numeric runs intact, including suffixes that look like macros.
+        if not any(c in source for c in ("/", '"', "'", "\\")):
+            return _PLAIN_WORDS.sub(replace, source)
         return CODE_WORDS.sub(replace, source)
 
     def _stringized_header(self, operand: str) -> str | None:
