@@ -100,7 +100,8 @@ WRAPPED_RETURN = re.compile(
 )
 
 # C permits %: in place of #, even across physical line splices.
-_HASH = rf"(?:#|%(?:{SPLICE})*:)"
+_DIGRAPH = rf"%(?:{SPLICE})*:"
+_HASH = rf"(?:#|{_DIGRAPH})"
 
 
 def has_directive_marker(source: str) -> bool:
@@ -109,11 +110,12 @@ def has_directive_marker(source: str) -> bool:
 
 # Consume complete runs of ordinary lines in bounded chunks. A slash, quote,
 # splice, percent or hash always returns control to the lexical scanner.
+# Start each alternative with a literal so the regex engine can skip ordinary
+# text. The first character identifies the marker, including both comment forms.
 _MARKERS = re.compile(
-    r"""(?=[/"'\\#%\n])(?:"""
-    + _PROTECTED
-    + rf"|(?P<SPLICE>{SPLICE})|(?P<HASH>{_HASH})"
-    + r"""|(?P<EOL>\n(?:[^/"'\\#%\n]{0,256}\n){0,128}))"""
+    rf"{COMMENT}|{STRING}?|{CHARACTER}?"
+    rf"|{SPLICE}|#|{_DIGRAPH}"
+    r"""|\n(?:[^/"'\\#%\n]{0,256}\n){0,128}"""
 )
 _SPLICE = re.compile(SPLICE)
 _COMMAND = re.compile(r"#(?:\s|/\n*\*(?:[^*]|\*(?!\n*/))*\*\n*/)*([a-zA-Z_](?:\n*\w)*)")
@@ -163,7 +165,7 @@ def check_block_comments(source: str, filename: str) -> None:
     # C joins physical lines before recognizing escapes inside literals.
     joined = _SPLICE.sub("", source) if "\\" in source else source
     for match in _MARKERS.finditer(joined):
-        if match.lastgroup == "COMMENT" and match.end() == len(joined):
+        if match.end() == len(joined) and joined[match.start()] == "/":
             text = match[0]
             if text.startswith("/*") and not text[2:].endswith("*/"):
                 line = _physical_line(source, match.start())
@@ -204,9 +206,8 @@ def source_regions(source: str) -> list[Token]:
     last_hash = max(source.rfind("#"), source.rfind("%:"), source.rfind("%\\"))
     directive = None
     for match in _MARKERS.finditer(source):
-        if leading and source[pos : match.start()].strip():
-            leading = False
-        if match.lastgroup == "EOL":
+        marker = source[match.start()]
+        if marker == "\n":
             if directive is not None:
                 regions.append(
                     _directive_token(source[directive : match.start()], first, 0)
@@ -218,8 +219,10 @@ def source_regions(source: str) -> list[Token]:
             if match.start() > last_hash:
                 break
             leading = True
-        elif match.lastgroup not in ("COMMENT", "SPLICE"):
-            if leading and match.lastgroup == "HASH":
+        elif leading and source[pos : match.start()].strip():
+            leading = False
+        elif marker not in "/\\":
+            if leading and marker in "#%":
                 directive = match.start()
                 if start < directive:
                     regions.append(
