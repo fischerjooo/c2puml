@@ -1723,6 +1723,17 @@ two warmups, 12 alternating pairs per order) fell from 802→722 and
 20,000 randomized strings. 890 installed tests passed. 65 upstream diagrams
 matched API, CLI and Chromium and 137 examples stayed byte-identical.
 
+### 119 · Avoid indexing type names for ordinary identifier hits
+
+SQLite's generated sqlite3_trace record name also appears in function names.
+Skip confirmed ordinary identifiers, with a 64-probe budget before falling
+back to the full index. Expanded SQLite load through diagrams (EPYC 9V45,
+Python 3.12.16, single CPU, two warmups, 12 alternating pairs per order)
+fell from 478→413 and 557→477 ms median, faster in 23/24 pairs. Peak RSS
+fell from about 72 to 60 MiB. Smaller controls varied (zlib 79→90 and
+83→84 ms). Seven model hashes, 47 collision controls, 65 API/CLI/Chromium
+diagrams and 137 examples stayed identical. 891 installed tests passed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
