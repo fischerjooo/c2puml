@@ -62,7 +62,7 @@ def _root_pattern(root: str | Path, config: Config) -> tuple[str, Path | None]:
     """Map a path within an input directory to the model's logical path."""
     if not isinstance(root, (str, Path)):
         raise ConfigError(f"Invalid render.roots entry {root!r}")
-    pattern = str(root).replace("\\", "/").removeprefix("./")
+    pattern = str(root).replace("\\", "/")
     if (
         config.source_folders
         and ("/" in pattern or "[" in pattern)
@@ -90,7 +90,7 @@ def _root_pattern(root: str | Path, config: Config) -> tuple[str, Path | None]:
         # Keep the original literal selector for excluded paths and saved models.
         if first is not None:
             return escape(first.as_posix()), absolute
-    return pattern, None
+    return pattern.removeprefix("./"), None
 
 
 @dataclass
