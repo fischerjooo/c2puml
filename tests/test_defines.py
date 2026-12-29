@@ -153,6 +153,18 @@ def test_bad_active_directives_report_location(tmp_path, line):
         Parser().parse_model([str(tmp_path)], config=Config(defines={}))
 
 
+def test_ascii_conditions_preserve_quoted_names_and_escapes():
+    source = r"""
+#if 'A' == 65 && '0' == 48 && LETTER == 'A' && '/' == 47 /* ASCII */
+#if '\n' == 10 && '\0' == 0 && '\'' == 39 && '\\' == 92
+yes
+#endif
+#endif
+"""
+    assert selected(source, {"A": 1, "LETTER": "'A'"}) == ["yes"]
+    assert selected(source, {"LETTER": "'B'"}) == []
+
+
 def test_object_macros_are_substituted_before_arithmetic():
     source = """\
 #define SUM 1 + 2
@@ -200,6 +212,10 @@ def test_integer_conditions_follow_c_rules(condition):
         ("1 >> -1", "shift count"),
         ("1 << 1000000000", "shift count"),
         ("0x10000000000000000ULL", "exceeds 64 bits"),
+        ("'AB'", "unsupported character"),
+        ("L'A'", "unsupported character"),
+        ("'é'", "unsupported character"),
+        (r"'\xFF'", "unsupported character"),
         ("08", "invalid integer"),
         ("1 ? 1", "expected ':'"),
         ("0 && (1 + )", "expected integer"),
