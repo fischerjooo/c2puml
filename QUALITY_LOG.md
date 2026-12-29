@@ -1064,6 +1064,12 @@ Studio now updates the selected row and rebuilds the tree on project refresh or 
 
 Reuse the complete JSON from ProjectModel.to_bytes() inside the worker reply. In local Chromium, identical warmed workers on the same host ran Motor, BME280 and 402 sources (400 headers × 20 prototypes plus main.c and api.h). Pyodide WebAssembly capacity stayed at 30 MiB on controls and fell from 43.25 to 36 MiB on 402 sources in both orders. Doubling the generated headers reached 51.94 vs 43.25 MiB. This excludes browser and JS memory. Response hashes matched after removing timing and sorting top-level keys. Two runs of 12 warm requests per build on 402 sources gave median round trips of 746→766 and 864→716 ms. Time outside generation including messaging varied from 14 to 19 ms and page heap after GC stayed at 4.06 MiB. No general latency claim.
 
+### 71 · Explicit roots in fresh builds
+
+A filtered a/api.h silently rendered b/nested/api.h and passed check. Fresh builds and checks now verify source provenance after transformations, before writes. Bare names, in-memory inputs and saved-model replay keep logical selection. Regressions cover filters, disappearance between runs and filename swaps. Installed wheel: 820 tests passed. Candidate Chromium rejected the substitution and matched all 137 examples plus 12 Bosch BME280 v3.5.1 diagrams checked against GCC and CLI.
+
+BME280 temperature root, Linux Python 3.12, jobs=1, 16 alternating fresh-process pairs per batch: median run time 9.41→9.83 and 10.87→13.04 ms, median peak RSS 19,230–19,294 KiB. Hash unchanged. Timing was noisy: 60 in-process pairs with the provenance check disabled/enabled gave 13.18/12.61 ms. The check alone averaged 3.25 µs for one root.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

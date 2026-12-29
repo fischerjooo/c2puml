@@ -234,3 +234,45 @@ def test_header_hint_respects_configured_roots(tree):
             {"api.h": "void run(void);"}
         )
     assert "--root '*.h'" not in str(exc.value)
+
+
+def test_filtered_disk_root_cannot_fall_back_to_same_basename(tree, capsys):
+    Path("src/motor.h").write_text("void Excluded(void);")
+    tree.write_text("source_folders: [src]\nfile_filters: {include: ['^api/']}\n")
+    path = Path("src/motor.h")
+    project = Project.load(tree, roots=path)
+    with pytest.raises(ValueError, match="motor.h"):
+        project.run(write=True)
+    for stage in (["check", "--json"], ["--stdout"]):
+        assert main([*stage, "-c", str(tree), "--root", str(path)]) == 1
+        result = capsys.readouterr()
+        if "--json" in stage:
+            assert json.loads(result.out)["ok"] is False
+        else:
+            assert not result.out and "motor.h" in result.err
+    assert not Path("output").exists()
+    logical = Project.load(tree, roots="motor.h")
+    assert "Motor_start()" in logical.run().single()
+    assert "Motor_start()" in project.render_sources(SOURCES).single()
+
+
+def test_existing_root_identity_survives_repeated_builds(tree):
+    path = Path("src/controller.h")
+    path.write_text("void Intended(void);")
+    project = Project.load(tree, roots=path)
+    assert "Intended()" in project.run(write=True).single()
+    path.unlink()
+    Path("src/api/controller.h").write_text("void Different(void);")
+    with pytest.raises(ValueError, match="controller.h"):
+        project.run(write=True)
+    assert "Intended()" in project.run("generate").single()
+
+
+def test_file_rename_cannot_redirect_a_physical_root(tree):
+    tree.write_text(
+        "source_folders: [src]\n"
+        "transformations: {rename: {files: {'^motor.c$': other.c, '^other.c$': motor.c}}}\n"
+    )
+    with pytest.raises(ValueError, match="requested root"):
+        Project.load(tree, roots="src/motor.c").run()
+    assert "private_impl()" in Project.load(tree, roots="motor.c").run().single()
