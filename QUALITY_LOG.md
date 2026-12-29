@@ -1414,6 +1414,23 @@ Twelve alternating single-worker pairs on EPYC 9V45 retained model and
 diagram hashes. Median load and check took 92.2 → 91.7 ms for zlib and
 37.7 → 37.5 ms for nanopb, median peak RSS within 120 KiB. No speed claim.
 
+### 95 · Recover parenthesized API names behind annotations
+
+On Lua 5.4.7 (62 files), 26 of 154 public header function names matched
+GCC preprocessing. The grammar read 128 as functions returning functions.
+Recognizing built-in and local return types restored 122 names. Ambiguous
+signatures now warn once per file. Explicit export definitions on the
+three API headers gave all 154 names and byte-identical Chromium output.
+The full unconfigured tree still differs across runtimes on 32/34 diagrams,
+as before. Header line differences stayed identical. One source visibility
+difference surfaced for a misparsed lua_Unsigned return in lapi.c.
+
+868 installed tests and 137 unchanged examples. CLI check and saved replay
+matched. Twelve alternating EPYC 9V45 single-worker pairs took 149 → 161 ms
+median on Lua, 88 → 91 on zlib and 37.6 → 37.2 on nanopb. Control hashes
+matched. Twenty more Lua pairs took 158.4 → 158.9 ms with median peak RSS
+24918 → 24972 KiB. No consistent speed change.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

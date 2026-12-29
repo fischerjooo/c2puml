@@ -211,3 +211,24 @@ def test_integer_tables_keep_initializer_spelling_and_expression_spacing():
         "{{0xAUL, 1}, {2, 3}, }",
         "{4, -5, 1 << 2}",
     ]
+
+
+def test_parenthesized_api_names_keep_annotation_and_arguments():
+    source = "typedef int Code; API int (get)(int index); API Code (close)(void); int (normal)(void); int (*factory(int))(double);"
+    functions = CParser().parse_source(source, "api.h").functions
+    assert [fn.name for fn in functions] == ["get", "close", "normal", "factory"]
+    assert functions[0].return_type == "API int"
+    assert functions[0].parameters[0].name == "index"
+    assert functions[1].return_type == "API Code"
+
+
+def test_ambiguous_function_return_warns_once_and_accepts_configuration(caplog):
+    source = '#include "types.h"\nAPI Code (get)(void);\nAPI Code (next)(void);'
+    parser = CParser()
+    assert not parser.parse_source(source, "api.h").functions
+    assert caplog.text.count("Skipped ambiguous function") == 1
+    assert "api.h:2:" in caplog.text and "defines" in caplog.text
+    caplog.clear()
+    fixed = parser.parse_source(source, "api.h", defines={"API": "extern"})
+    assert [fn.name for fn in fixed.functions] == ["get", "next"]
+    assert not caplog.text
