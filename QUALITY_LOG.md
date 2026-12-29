@@ -1159,6 +1159,19 @@ sets matched GCC -MM. Fresh and saved renders agreed. Chromium matched all
 large-profile diagrams. Sixteen alternating large-profile builds per wheel
 gave median 18.64 → 18.67 ms and median peak RSS 19,526 → 19,522 KiB.
 
+### 78 · Keep synthetic type tokens out of global names
+
+Consecutive assertions in nanopb 0.4.9.1 produced a fictitious int global.
+Use the existing spelling map to reject substituted identifiers during
+recovery. Both profiles retained the bytes field, all 14 incoming byte-type
+links and 78/82 compiled function names. A lone unsupported invocation can
+still affect a following type. Use expanded input to check such declarations.
+
+829 installed tests passed. CI check detected all six stale source diagrams.
+Fresh, saved and Chromium renders agreed on 12 source/expanded diagrams,
+with 137 examples unchanged. Sixteen alternating large-profile builds per
+wheel gave median 19.90 → 19.74 ms and median peak RSS 19,532 → 19,496 KiB.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
