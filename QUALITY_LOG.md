@@ -1172,6 +1172,23 @@ Fresh, saved and Chromium renders agreed on 12 source/expanded diagrams,
 with 137 examples unchanged. Sixteen alternating large-profile builds per
 wheel gave median 19.90 → 19.74 ms and median peak RSS 19,532 → 19,496 KiB.
 
+### 79 · Avoid walking integer tables token by token
+
+No new lone-macro failure reproduced on nanopb or FreeRTOS. Profiling
+zlib v1.3.1 showed costly traversal of generated initializer lists. Read
+plain integer tables directly before normalizing separators. Expressions,
+comments, strings and syntax errors retain the grammar path.
+
+830 installed tests passed. Both wheels produced identical models and
+60 diagrams (15 roots, two profiles, raw and expanded). GCC matched
+152/154 functions and 60/59 root-header pairs with explicit build macros.
+Chromium matched native output and all 137 examples stayed unchanged.
+Two 12-pair alternating runs on EPYC 9V45, single-worker Project.run,
+gave default medians 85.1 → 76.7 and 81.4 → 73.3 ms. Compact medians
+83.9 → 77.7 and 84.3 → 74.9 ms. Median peak RSS stayed near 22,000 KiB.
+Three warm Chromium worker runs gave 354 → 200 ms median on default raw
+input (sequential batches). No general speed claim for other workloads.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

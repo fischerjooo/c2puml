@@ -200,3 +200,14 @@ static TASK(Job, arg) {}
     ]
     assert model.structs["Packet"].fields[0].name == "count"
     assert "api.c:6: Skipped a function definition" in caplog.text
+
+
+def test_integer_tables_keep_initializer_spelling_and_expression_spacing():
+    model = CParser().parse_source(
+        "unsigned table[][2] = {{0xAUL,1},\n {2,3},};"
+        "int mixed[] = {4 /* note */, -5, 1<<2};"
+    )
+    assert [field.value for field in model.globals] == [
+        "{{0xAUL, 1}, {2, 3}, }",
+        "{4, -5, 1 << 2}",
+    ]
