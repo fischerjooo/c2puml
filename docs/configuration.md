@@ -232,8 +232,10 @@ location. If a version check fails, verify the source and header match.
 For a value supplied by a header, pass the same value in the build profile
 (e.g. `defines: {API_VERSION: 3}`) and rerun `c2puml check`.
 
-Conditions containing character literals, casts, function-like macro calls
-or recursive expansion are unsupported.
+Development builds evaluate ordinary single ASCII characters such as
+`'A' == 65`, simple C escapes and `\0`. For other character constants,
+non-ASCII targets, casts or function-like calls, preprocess with your compiler.
+Recursive expansion is unsupported.
 
 ### Inspect macro-generated functions
 

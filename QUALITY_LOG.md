@@ -1703,6 +1703,16 @@ extras, and 339/339 after expansion. 885 installed tests passed. 65 diagrams
 matched Chromium and 137 examples stayed identical. Lua median 147→145 ms
 over 14 alternating pairs (EPYC 9V45, Python 3.12.16), no speed claim.
 
+### 117 · ASCII conditions in explicit profiles
+
+Lua 5.4.7 lctype.h:21 failed on `'A' == 65`. The five-file slice now
+selects llimits.h like GCC, with identical API, CLI and Chromium output.
+Full Lua still needs preprocessing for function-like calls. Raw and expanded
+scores stayed separate. 890 installed tests passed, 65 upstream and 137
+example diagrams unchanged. Repeat medians in ms over 14 alternating pairs
+(EPYC 9V45, Python 3.12.16) were Lua 185→174 and zlib 96→92. Shared-host
+variance and mixed first-run results preclude a speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import Enum
 
-from ..literals import STRING
+from ..literals import CHARACTER, LITERAL
 from .parse_utils import SPLICE
 from .parser_tokenizer import (
     CODE_WORDS,
@@ -32,8 +32,13 @@ _NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 _PLAIN_WORDS = re.compile(r"\w+")
 _EXPRESSION = re.compile(
     r"defined\b(?:\s*\(\s*([A-Za-z_]\w*)\s*\)|\s+([A-Za-z_]\w*))"
+    rf"|(?:u8|[LuU])?{CHARACTER}"
     r"|[A-Za-z_]\w*|[0-9]\w*|&&|\|\||==|!=|>=|<=|<<|>>|\+\+|--|\S"
 )
+_ESCAPES = {
+    "\\" + key: ord(value)
+    for key, value in zip("abfnrtv0'\"\\?", "\a\b\f\n\r\t\v\0'\"\\?")
+}
 _LITERAL = re.compile(
     r"(0[xX][a-fA-F0-9]+|0[bB][01]+|[0-9]+)"
     r"([uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?"
@@ -134,6 +139,16 @@ def _expand(expression, macros):
             word = match[0]
             if match[1] or match[2]:
                 yield _Integer(int((match[1] or match[2]) in macros))
+            elif word.endswith("'"):
+                # Assume ASCII execution characters. Reject target-dependent
+                # prefixes, multi-character constants and other numeric escapes.
+                value = word[1:-1]
+                if word.startswith("'") and len(value) == 1 and value.isascii():
+                    yield _Integer(ord(value))
+                elif word.startswith("'") and value in _ESCAPES:
+                    yield _Integer(_ESCAPES[value])
+                else:
+                    raise ConditionalError(f"unsupported character constant {word!r}")
             elif word == "defined":
                 raise ConditionalError("expected an identifier after defined")
             elif _NAME.fullmatch(word):
@@ -593,7 +608,7 @@ class PreprocessorEvaluator:
 _INCLUDE = re.compile(
     r'#include\s*(?:/\*(?:[^*]|\*(?!/))*\*/\s*)*(?:"([^"]+)"|<([^>]+)>)'
 )
-_COMMENTS = re.compile(rf"({STRING})|/\*.*?\*/|//.*")
+_COMMENTS = re.compile(rf"({LITERAL})|/\*.*?\*/|//.*")
 _COMMAND = re.compile(r"#\s*(\w+)(.*)")
 
 
