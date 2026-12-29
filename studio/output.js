@@ -10,13 +10,12 @@ import {
 import { isSource, basename } from "./editor.js";
 import { validateProject, exportZip } from "./workspace/index.js";
 
-export function output(project, jump, pane, saveZip) {
+export function output(project, jump, pane, saveZip, persist) {
   let revision = 0,
     renderId = 0,
     timer,
     busy = false,
     result,
-    name = "",
     view = "diagram",
     current = false;
   let code = "",
@@ -78,6 +77,7 @@ export function output(project, jump, pane, saveZip) {
     else notice("No diagnostics for this run.");
   };
   function display() {
+    const name = list.value;
     const show = view === "diagram",
       image = show && hasImage();
     $("#surface").hidden = !image;
@@ -130,6 +130,7 @@ export function output(project, jump, pane, saveZip) {
     display();
   }
   async function render() {
+    const name = list.value;
     const id = ++renderId;
     imageFor = "";
     display();
@@ -170,8 +171,14 @@ export function output(project, jump, pane, saveZip) {
     }
     display();
   }
+  function rememberDiagram() {
+    const p = project();
+    if (p.diagram === list.value) return;
+    p.diagram = list.value;
+    persist();
+  }
   list.onchange = () => {
-    name = list.value;
+    rememberDiagram();
     render();
   };
   function invalidate() {
@@ -213,9 +220,9 @@ export function output(project, jump, pane, saveZip) {
       result = next;
       result.recipe = recipe(p, next);
       current = true;
-      const names = Object.keys(next.diagrams);
-      if (!names.includes(name)) name = names[0];
-      options(list, names, name);
+      // options falls back to the first generated name for stale ZIP selections.
+      options(list, Object.keys(next.diagrams), p.diagram || "");
+      rememberDiagram();
       const count = Object.keys(files).filter(isSource).length;
       $("#metrics").textContent =
         `${count} source ${count === 1 ? "file" : "files"} · ${next.ms} ms`;
@@ -234,7 +241,7 @@ export function output(project, jump, pane, saveZip) {
     invalidate();
     stop();
     result = null;
-    name = "";
+    list.replaceChildren();
     imageFor = "";
     resetPreview();
     diagnostics([]);
@@ -272,6 +279,7 @@ export function output(project, jump, pane, saveZip) {
     }
   };
   function exportMenu(anchor) {
+    const name = list.value;
     const disabled = !hasImage() || !imageFor || imageFor !== name;
     const stem = basename(name).replace(/\.puml$/i, "");
     const label = result && !current ? " (previous)" : "";
