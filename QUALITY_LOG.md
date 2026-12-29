@@ -1798,6 +1798,17 @@ Both processes peaked at 31,104 KiB. Serial and parallel CLI matched.
 896 installed tests passed. Seven upstream model and diagram hashes and
 138 example renders matched. No general speed or memory gain claimed.
 
+### 126 · Resolve repeated function types once per file
+
+Added three typedef aliases to the generated driver workload from 125.
+GCC C11 -aux-info and both wheels agreed on all 1,024 declarations.
+Per-file reuse cut visibility calls from 4,096 to four without sharing
+mutable parameters. Same setup as 125, two runs of 24 alternating pairs.
+Median ms fell from 19.69 to 19.13 and 18.90 to 15.95 (40/48 faster,
+overall ranges 16.70–56.93 and 14.61–30.61). Both peaked at 31,104 KiB.
+No upstream speed claim. Seven model and diagram hashes, serial and
+two-worker CLI and 138 examples matched. 896 installed tests passed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

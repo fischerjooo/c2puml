@@ -121,6 +121,7 @@ def _resolve_handlers(files: dict[str, FileModel]) -> None:
 
     for file in files.values():
         handlers: dict[int, list[Function]] = defaultdict(list)
+        prototypes: dict[str, Function | None] = {}
         converted = set()
         for index, (position, name) in file._possible_handlers.items():
             if name not in owners:
@@ -128,7 +129,9 @@ def _resolve_handlers(files: dict[str, FileModel]) -> None:
             item = file.globals[index]
             if item.type not in (name, f"extern {name}", f"static {name}"):
                 continue
-            prototype = resolve(file.name, name)
+            if name not in prototypes:
+                prototypes[name] = resolve(file.name, name)
+            prototype = prototypes[name]
             if prototype is None:
                 continue
             fn = copy(prototype)
