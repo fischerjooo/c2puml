@@ -26,6 +26,9 @@ from .parse_utils import (
 from .parser_tokenizer import SourceError, check_source_tokens
 from .preprocessor import report_warning
 
+_TYPE_KEYWORDS = frozenset(
+    "void char short int long float double unsigned signed _Bool".split()
+)
 _RECORDS = {"struct_specifier", "union_specifier", "enum_specifier"}
 _IDENTIFIERS = {"identifier", "field_identifier", "type_identifier", "primitive_type"}
 _ATTRIBUTES = {
@@ -121,12 +124,21 @@ def _check_unclosed_record(node: Node, filename: str) -> None:
                 )
 
 
+def _single_parameter(operator: Node) -> Node | None:
+    params = operator.child_by_field_name("parameters")
+    if not params:
+        return None
+    args = [n for n in params.named_children if n.type != "comment"]
+    return args[0] if len(args) == 1 else None
+
+
 class Declarations:
     """One translation unit. No typedefs or synthetic names escape its scope."""
 
     def __init__(self, model: FileModel, root: Node, source_map: SourceMap) -> None:
         self.unscanned_root: Node | None = root
         self.warned_definition = False
+        self.warned_signature = False
         self.model = model
         self.source, self.spellings = source_map
         self.origin = 0
@@ -376,13 +388,9 @@ class Declarations:
         decl = Declarator.read(child)
         if decl.name or not decl.function:
             return decl
-        params = decl.operators[0].child_by_field_name("parameters")
-        arguments = (
-            [n for n in params.named_children if n.type != "comment"] if params else []
-        )
-        if len(arguments) != 1:
+        argument = _single_parameter(decl.operators[0])
+        if not argument:
             return decl
-        argument = arguments[0]
         typename = argument.child_by_field_name("type")
         if (
             not typename
@@ -467,6 +475,37 @@ class Declarations:
         if key and len(self.signatures) < 128:
             self.signatures[key] = tuple((arg.name, arg.type) for arg in args)
         return args
+
+    def _annotated_function(self, node: Node, decl: Declarator, base: str) -> None:
+        # C functions cannot return functions. With an opaque annotation,
+        # API int (read)(void) can be parsed as a function named "int".
+        inner, outer = decl.operators
+        arg = _single_parameter(inner)
+        if (
+            (decl.name in _TYPE_KEYWORDS or decl.name in self.typedefs)
+            and arg
+            and not inner.has_error
+            and arg.named_child_count == 1
+        ):
+            name = arg.child_by_field_name("type")
+            if (
+                name
+                and name.type == "type_identifier"
+                and _text(name) not in self.typedefs
+            ):
+                actual = Declarator(_text(name), [outer], decl.node)
+                self.model.functions.append(
+                    self.function(node, actual, f"{base} {decl.name}")
+                )
+                return
+        if not self.warned_signature:
+            self.warned_signature = True
+            report_warning(
+                self.model.file_path,
+                node.start_point[0] + 1,
+                f"Skipped ambiguous function declaration near {base[:100]!r}. "
+                "Set declaration macros in defines or preprocess with your compiler.",
+            )
 
     def function(
         self, node: Node, decl: Declarator, base: str, prototype: Function | None = None
@@ -580,7 +619,15 @@ class Declarations:
             elif owner and node.type == "declaration":
                 fields.append(self.parameter(base, decl, owner))
             elif not owner and (decl.function or prototype):
-                self.model.functions.append(self.function(node, decl, base, prototype))
+                if (
+                    len(decl.operators) == 2
+                    and _operator(decl.operators[1]) == "function"
+                ):
+                    self._annotated_function(node, decl, base)
+                else:
+                    self.model.functions.append(
+                        self.function(node, decl, base, prototype)
+                    )
             else:
                 value = width = None
                 if decl.node.type == "init_declarator":

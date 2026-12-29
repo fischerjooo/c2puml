@@ -201,6 +201,10 @@ keeps source helpers private. With `defines: {API: extern}`, source diagrams
 omit `API int remote;` and retain initialized definitions. An empty annotation
 such as `#define API` or `defines: {API: ""}` leaves the return type intact.
 
+If a declaration such as `API Result (read)(void);` is ambiguous, supply
+the export annotation from your build, for example `-DAPI=extern`.
+This lets the parser distinguish the return type from the function name.
+
 An explicit profile also unwraps simple return types such as `API(Node *) make(void);`
 when the same file defines `#define API(T) T`. Start the wrapper on its
 own line. The function name can follow on the next line.
