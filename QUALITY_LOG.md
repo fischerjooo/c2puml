@@ -1824,6 +1824,17 @@ Zlib 71→80 over six pairs then 88→84 over 24. No speed claim.
 900 installed tests passed. Seven model and diagram hashes and 138
 example renders matched.
 
+### 128 · Resolve stringified include aliases at the point of use
+
+GCC C11 -MM and -E selected boards/a.h then boards/b.h through aliases
+to STR(BOARD) across a redefinition. The old CLI skipped both. Reuse the
+existing two-stage stringifier after whole-alias resolution in explicit
+profiles. An undefined wrapper still warns. Installed check, CLI and API
+agreed on the three-file project. 901 installed tests passed. Seven model
+and diagram hashes and 138 examples matched. Six alternating pairs per
+profile (same setup as 127) gave Lua 135→137 ms and zlib 72→71 ms
+medians. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
