@@ -165,6 +165,14 @@ def _records(file):
             yield kind, name, record
 
 
+def typedef_names(file: FileModel) -> Iterable[str]:
+    """Yield ordinary type names, including typedefs stored as records."""
+    yield from file.aliases
+    for kind, name, record in _records(file):
+        if not is_bare_tag(record) and name != f"{kind} {record.tag_name}":
+            yield name
+
+
 def record_tags(file) -> Iterable[tuple[str, str, str]]:
     """Yield the C tag and model name for each record in a file."""
     for kind, name, record in _records(file):
