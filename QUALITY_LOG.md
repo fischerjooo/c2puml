@@ -1326,6 +1326,21 @@ load and check on EPYC 9V45 took 106.7 → 106.4 ms for zlib and 51.5 →
 47.4 ms for nanopb. Peak RSS medians differed by at most 2 KiB. No speed
 claim.
 
+### 89 · Reject include renames that merge distinct headers
+
+Renaming pb_common.h to pb.h in nanopb silently reduced five include links
+to three and passed freshness checks in both profiles. Use the existing
+collision check with the renderer’s header identity. Alternate paths to one
+header and explicit removal still work. Both CLI and API rejected the bad
+rule before writing. Corrected rules restored five links and saved replay.
+
+850 installed tests passed. Chromium matched 251 controls, rejected both
+collisions and matched four successful builds around them. Twelve alternating
+pairs with include renames on EPYC 9V45 retained model and diagram hashes.
+Median load and check was 93.8 → 92.1 ms for zlib and 40.8 → 40.9 ms for
+nanopb, peak RSS medians within 34 KiB. No speed claim. Cross-category
+type renames can still create ambiguous names.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

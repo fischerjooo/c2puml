@@ -11,7 +11,13 @@ from pathlib import Path
 from typing import Any
 
 from ..models import FileModel, ProjectModel
-from ..references import IncludeGraph, forward_kind, ordered_headers, record_tags
+from ..references import (
+    IncludeGraph,
+    basename,
+    forward_kind,
+    ordered_headers,
+    record_tags,
+)
 from .parse_utils import LITERAL
 from .rendering import (
     ARROWS,
@@ -96,10 +102,6 @@ class Edge:
 
 def is_header(file: DiagramFile) -> bool:
     return file.name.lower().endswith((".h", ".hpp", ".hxx"))
-
-
-def basename(path: str) -> str:
-    return path.strip('<>"').replace("\\", "/").rpartition("/")[2]
 
 
 def is_static_object(spelling: str) -> bool:

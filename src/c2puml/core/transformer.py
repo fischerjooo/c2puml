@@ -15,6 +15,7 @@ from ..outputs import protect_inputs
 from ..references import (
     TYPE_REFERENCE,
     TypeIndex,
+    basename,
     include_paths,
     is_bare_tag,
     qualify_shared_tags,
@@ -68,11 +69,16 @@ class _Rule:
     def apply_unique(self, name, origins, filename):
         new_name = self.apply(name)
         if new_name is not None:
-            previous = origins.setdefault(new_name, name)
-            if previous != name:
+            # Alternate include spellings already identify one model file.
+            include = self.category == "includes"
+            target = basename(new_name) if include else new_name
+            previous = origins.setdefault(target, name)
+            if previous != name and not (
+                include and basename(previous) == basename(name)
+            ):
                 raise ValueError(
                     f"{filename}: rename.{self.category} would merge "
-                    f"{previous!r} and {name!r} into {new_name!r}"
+                    f"{previous!r} and {name!r} into {target!r}"
                 )
         return new_name
 
@@ -339,7 +345,11 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
                 values = _filter_list(getattr(file, attr), rules[attr], file.name)
                 setattr(file, attr, values)
         if "includes" in rules:
-            renamed = {item: rules["includes"].apply(item) for item in file.includes}
+            origins: dict[str, str] = {}
+            renamed = {
+                item: rules["includes"].apply_unique(item, origins, file.name)
+                for item in sorted(file.includes)
+            }
             file.includes = {name for name in renamed.values() if name is not None}
             file.include_order = list(
                 dict.fromkeys(

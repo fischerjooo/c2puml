@@ -444,3 +444,21 @@ def test_swapping_header_names_redirects_includes_once():
     assert project.files["a.h"] is b
     assert project.files["b.h"] is a
     assert edges(root) == {("root.c", "b.h", 1)}
+
+
+def test_include_rename_cannot_silently_drop_another_header():
+    names = ["public/api.h", "private.h", "./private.h"]
+    root = FileModel("main.c", includes=set(names), include_order=names.copy())
+    project = model(root, FileModel("api.h"), FileModel("private.h"))
+    stage = {"rename": {"includes": {r"private\.h$": "api.h"}}}
+    with pytest.raises(
+        ValueError, match=r"main.c: rename.includes.*private.h.*public/api.h"
+    ):
+        transform(project, transformations=stage)
+    assert root.includes == set(names) and root.include_order == names
+
+    stage["remove"] = {"includes": ["^public/"]}
+    stage["rename"]["includes"] = {r"^(?:\./)?private\.h$": "api.h"}
+    transform(project, transformations=stage)
+    assert root.includes == {"api.h"} and root.include_order == ["api.h"]
+    assert edges(root) == {("main.c", "api.h", 1)}
