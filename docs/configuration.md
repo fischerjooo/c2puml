@@ -178,7 +178,7 @@ a dependency on `driver.h` when `FEATURE` is enabled.
 Aliases follow the definitions in effect at the include, up to 64 levels.
 Explicit builds also recognize two-step stringification of a whole unquoted
 path such as `-DCONFIG=board.h` with these definitions in the same file.
-The include can use `STR(CONFIG)` directly or through an object-like alias.
+Object-like aliases can name either wrapper or the whole `STR(CONFIG)` call.
 
 ```c
 #define STR(x) RAW(x)
