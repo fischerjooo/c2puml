@@ -267,6 +267,15 @@ def prepare(source: bytes) -> tuple[bytes, dict[int, str]]:
             start = opening.start()
             if opening["attribute"]:
                 output[start:end] = source[start:end].translate(_BLANK)
+            elif (
+                opening["macro"]
+                and not stack
+                and source[opening.end() : end - 1].rstrip().endswith(b";")
+            ):
+                # A complete statement inside a wrapper cannot serve as the
+                # type of the next declaration. Keep a file-scope marker.
+                spellings[start] = opening["macro"].decode()
+                output[start:end] = b";" + source[start + 1 : end].translate(_BLANK)
             elif opening["type"] or (opening["macro"] and _FOLLOW.match(source, end)):
                 args = source[opening.end() : end - 1].decode().strip()
                 macro = (opening["type"] or opening["macro"]).decode()

@@ -314,3 +314,28 @@ def test_linkage_blocks_recover_annotated_returns_and_keep_callbacks():
             "local": "static void",
         }
         assert "Callback" in file.aliases
+
+
+def test_opaque_declaration_does_not_consume_next_export(caplog):
+    source = """
+        #ifdef ENABLED
+        DECLARE(const char *const names[4]; )
+        EXPORT const char *lookup(int index);
+        DECLARE(int other;)
+        #endif
+        TYPE(int) number;
+        void run(void) { CALL(step();); }
+    """
+    parser = CParser()
+    file = parser.parse_source(source, "api.h", defines={})
+    assert [f.name for f in file.functions] == ["run"]
+    assert not caplog.records
+    file = parser.parse_source(source, "api.h", defines={"ENABLED": 1})
+    assert [(g.name, g.type) for g in file.globals] == [("number", "TYPE(int)")]
+    assert [(f.name, f.return_type) for f in file.functions] == [
+        ("lookup", "EXPORT const char *"),
+        ("run", "void"),
+    ]
+    assert caplog.text.count("Skipped a declaration wrapped") == 1
+    assert "api.h:3:" in caplog.text
+    assert "DECLARE" in caplog.text and "compiler" in caplog.text
