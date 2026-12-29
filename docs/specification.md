@@ -504,7 +504,7 @@ assert "TYPEDEF_ROW ..> TYPEDEF_STATE" in diagram
 ### Limits
 
 The parser recovers recognizable declarations from incomplete input.
-In development builds, an opening Git conflict marker in active C code
+In development builds, a Git conflict opener at the start of an active logical line
 stops generation so the diagram cannot combine both alternatives.
 Use a compiler for C diagnostics. A successful parse cannot guarantee
 every declaration was recovered. The parser skips local variables and
