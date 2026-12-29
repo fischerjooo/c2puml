@@ -201,6 +201,11 @@ export function menu(anchor, items) {
         : rect.top - height - 4,
     ) + "px";
   menuRoot.querySelector("button:not(:disabled)")?.focus();
+  // The shared popup may already contain a different menu when work finishes.
+  const first = menuRoot.firstChild;
+  return () => {
+    if (menuRoot.firstChild === first) menuRoot.hidden = true;
+  };
 }
 document.addEventListener("pointerdown", (e) => {
   if (!menuRoot.contains(e.target)) menuRoot.hidden = true;

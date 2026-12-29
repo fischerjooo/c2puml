@@ -1048,6 +1048,10 @@ Reopening a two-root ZIP reset zeta.puml to alpha.puml. The optional diagram nam
 
 Two tabs reported successful saves while the last snapshot erased the first edit. Saves and deletes now check the existing timestamp inside the write transaction. Reopening updates only picker recency. In desktop and 375 px touch Chromium the first edit survived reopening and the stale tab exported its own edit as ZIP. Conflicts require manual reconciliation. Reset and duplicate survived reload. Corrupt, duplicate-path, unsafe and binary-only archives left the current project intact, malformed comments were ignored, and both workers matched their native wheels on 149 diagrams each.
 
+### 67 · Exports during profile changes
+
+With 163 C headers and five rapid profile switches, an open Export menu downloaded nine bytes (`undefined`) under the previous filename. Studio now closes that menu when replacing the result or selection, leaving unrelated menus alone. The regression failed before and passed after. Desktop and 375 px touch Chromium verified cancellation, previous PlantUML, restart, current SVG and PlantUML, YAML recovery and saved profile/diagram restoration. Both browser workers matched their native wheels on 149 diagrams each.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
