@@ -134,16 +134,20 @@ def _physical_line(source: str, offset: int) -> int:
 
 
 # Match complete tokens first. C23 number separators are not character quotes.
-_LITERAL_CHECK = re.compile(
+_TOKEN_CHECK = re.compile(
     r'\b(?:u8|[LuU])?R"(?P<delimiter>[^\s()\\]{0,16})\([\s\S]*?\)(?P=delimiter)"|'
+    r"(?P<conflict>(?m:^<{7,}(?=\s|$)))|"
     rf"""{COMMENT}|{STRING}|{CHARACTER}|\b[0-9][\w.']*|(?P<opening>["'])"""
 )
 
 
-def check_literals(source: str, filename: str) -> None:
-    """Locate unmatched quotes in selected code when the grammar recovers."""
+def check_source_tokens(source: str, filename: str) -> None:
+    """Locate unmatched quotes and conflict markers outside complete tokens."""
     joined = _SPLICE.sub("", source) if "\\" in source else source
-    for match in _LITERAL_CHECK.finditer(joined):
+    for match in _TOKEN_CHECK.finditer(joined):
+        if match.lastgroup == "conflict":
+            line = _physical_line(source, match.start())
+            raise SourceError(f"{filename}: line {line}: unresolved merge conflict")
         if match.lastgroup == "opening":
             kind = "string" if match[0] == '"' else "character"
             line = _physical_line(source, match.start())

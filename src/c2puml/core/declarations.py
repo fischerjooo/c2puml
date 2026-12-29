@@ -23,7 +23,7 @@ from .parse_utils import (
     fix_pointer_spacing,
     normalize_dim_value,
 )
-from .parser_tokenizer import check_literals
+from .parser_tokenizer import check_source_tokens
 from .preprocessor import report_warning
 
 _RECORDS = {"struct_specifier", "union_specifier", "enum_specifier"}
@@ -564,6 +564,6 @@ class Declarations:
 
 def extract_declarations(source: str, model: FileModel) -> None:
     root, source_map = translation_unit(source.encode())
-    if root.has_error:
-        check_literals(source, model.file_path)
+    if root.has_error or "<<<<<<<" in source:
+        check_source_tokens(source, model.file_path)
     Declarations(model, root, source_map).visit(root)

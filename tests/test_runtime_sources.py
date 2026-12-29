@@ -193,3 +193,26 @@ def test_spliced_number_separator_during_annotation_recovery():
     CParser().parse_source(source)
     with pytest.raises(ValueError, match="line 5: unterminated string"):
         CParser().parse_source(source + 'char *s = "unfinished;')
+
+
+def test_unresolved_merge_cannot_combine_alternative_apis():
+    source = (
+        "#if ACTIVE\r\n<<<<<<< HEAD\r\nint read(void);\r\n=======\r\n"
+        "int read_new(void);\r\n>>>>>>> topic\r\n#endif\r\nint ok(void);"
+    )
+    parser = CParser()
+    assert parser.parse_source(source, "api.h", defines={}).functions[0].name == "ok"
+    for defines in (None, {"ACTIVE": 1}):
+        with pytest.raises(
+            ValueError, match="api.h: line 2: unresolved merge conflict"
+        ):
+            parser.parse_source(source, "api.h", defines=defines)
+
+
+def test_conflict_examples_in_comments_and_literals_are_text():
+    source = (
+        "/*\n<<<<<<< HEAD\n*/\n"
+        'const char *example = R"tag(\n<<<<<<< HEAD\n)tag";\n'
+        "int ok(void);"
+    )
+    assert CParser().parse_source(source, "api.h").functions[0].name == "ok"

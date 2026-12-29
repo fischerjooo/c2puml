@@ -504,6 +504,8 @@ assert "TYPEDEF_ROW ..> TYPEDEF_STATE" in diagram
 ### Limits
 
 The parser recovers recognizable declarations from incomplete input.
+In development builds, an opening Git conflict marker in active C code
+stops generation so the diagram cannot combine both alternatives.
 Use a compiler for C diagnostics. A successful parse cannot guarantee
 every declaration was recovered. The parser skips local variables and
 function calls. A function pointer describes a signature. It gives no
