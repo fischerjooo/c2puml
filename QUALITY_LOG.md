@@ -1556,6 +1556,19 @@ excluding picker interactions. Explicit vendor selection also restored.
 32 browser, 17 Studio unit and 874 installed Python tests passed.
 Duplicate basenames still require file filters before root selection.
 
+### 104 · Duplicate input recovery
+
+Bosch BME280 plus a second board's `common.h` exposed identical paths
+relative to separate source folders. A diagram root cannot disambiguate
+parser inputs. The diagnostic now explains when to use a common parent
+and an explicit exclusion. Studio opens the config instead of a random
+header, including with the released wheel. No implicit filtering.
+The corrected CLI and API reproduced the selected header. All 137
+baseline diagrams matched and 875 installed tests passed. Seven paired
+single-worker checks under concurrent browser load preserved model and
+diagram hashes. Median zlib / nanopb wall times were 184 / 92 → 180 / 113 ms
+and median peak RSS stayed within 0.1 MiB. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

@@ -224,6 +224,16 @@ def run(files, config, root, template, profile, transformations):
 
 def failure(error, request):
     message = str(error).replace("/project/", "")
+    if isinstance(error, c2puml.DuplicateFilenameError):
+        # The released wheel assumes filters can always distinguish the paths.
+        old_hint = " Use file_filters to select one relative path."
+        if message.endswith(old_hint):
+            message = message.removesuffix(old_hint) + (
+                " Select one source folder or use a common parent with "
+                "file_filters.exclude. Diagram roots apply after parsing."
+            )
+        diagnostics.add(message, request.get("config") or "", 1, "error")
+        return {"error": message}
     # A parser excerpt can mention another workspace file.
     header = message.partition("\n")[0]
     path = max(
