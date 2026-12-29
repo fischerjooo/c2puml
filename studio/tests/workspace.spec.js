@@ -218,8 +218,17 @@ test("folder input and ZIP round trip preserve nested paths and independent loca
   await expect(page.locator("#raw pre")).toContainText("sample()");
   await expect(tree(page, "firmware/empty")).toBeVisible();
   await expect(tree(page, "firmware/layout.puml.j2")).toBeVisible();
+  const sensor = await tree(page, "firmware/sensor.h").elementHandle();
   await tree(page, "firmware/include/motor.h").click();
   await expect(editor(page)).toContainText("void start(void);");
+  expect(await sensor.evaluate((node) => node.isConnected)).toBe(true);
+  await sensor.click();
+  await tree(page, "firmware/include").click();
+  await page.locator('#tabs [title="firmware/include/motor.h"]').click();
+  await expect(page.locator("#tree .selected .file")).toHaveAttribute(
+    "title",
+    "firmware/include/motor.h",
+  );
   await tree(page, "firmware/include").click({ button: "right" });
   await menu(page, "Delete");
   await submit(page, null, "Delete");

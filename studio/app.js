@@ -216,7 +216,7 @@ function refresh(restoring = false) {
   root.title = p.root || "Follow the config or default roots";
   refreshProfiles();
   syncExampleLink();
-  openFile(p.active, false);
+  openFile(p.active, { refreshing: true });
   if (!restoring) persist();
 }
 function mount(next) {
@@ -329,7 +329,7 @@ async function restoreProject(project) {
   });
   pane("output");
 }
-function openFile(path, focus = true) {
+function openFile(path, { refreshing = false } = {}) {
   p.active = path;
   if (path && !p.tabs.includes(path)) p.tabs.push(path);
   for (let dir = path; dir.includes("/");) {
@@ -350,9 +350,16 @@ function openFile(path, focus = true) {
   );
   // The configuration form also offers keys that standalone rules cannot use.
   if (path === p.transformations) $("#formToggle").hidden = true;
-  renderTree();
+  // A tab or diagnostic can point into a previously collapsed folder.
+  const file =
+    !refreshing && path && $(`#tree .file[title="${CSS.escape(path)}"]`);
+  if (!file) renderTree();
+  else {
+    $("#tree .selected")?.classList.remove("selected");
+    file.parentElement.classList.add("selected");
+  }
   renderTabs();
-  if (focus) {
+  if (!refreshing) {
     pane("editor");
     persist();
   }
