@@ -83,11 +83,9 @@ _SPLICES = re.compile(
         "ascii"
     )
 )
-# Skip ordinary code without trying every comment and literal rule per byte.
-_BLOCKS = re.compile(
-    rb"""(?=[/"'){}])(?:""" + _OPAQUE + rb"|(?P<body>\)" + _TRIVIA + rb"\{)|[{}])",
-    re.S,
-)
+# Start each alternative with a literal so the regex engine can skip
+# ordinary bytes. Keep the two braces separate for the same reason.
+_BLOCKS = re.compile(_OPAQUE + rb"|\)(?P<body>" + _TRIVIA + rb"\{)|\{|\}", re.S)
 
 
 def _compact(source: bytes) -> tuple[bytes, list[tuple[int, int]]]:

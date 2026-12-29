@@ -1734,6 +1734,17 @@ fell from about 72 to 60 MiB. Smaller controls varied (zlib 79→90 and
 83→84 ms). Seven model hashes, 47 collision controls, 65 API/CLI/Chromium
 diagrams and 137 examples stayed identical. 891 installed tests passed.
 
+### 120 · Simplify function-body scanning
+
+Literal starts let the regex engine skip ordinary code. Median compaction
+CPU time fell across seven profiles (14 pairs, EPYC 9V45, Python 3.12.16),
+including expanded SQLite 47→28 ms and Lua 10→8 ms. Whole builds varied
+(12 then 24 alternating pairs, one CPU). SQLite medians 426→423 and
+654→617 ms, peak RSS near 60 MiB. Zlib 93→106 and 106→115 ms. No general
+speed claim. Matched spans and token kinds on 30,000 randomized strings,
+all seven models, 65 API/CLI/Chromium diagrams and 137 examples.
+891 installed tests passed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
