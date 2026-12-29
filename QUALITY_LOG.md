@@ -1528,6 +1528,20 @@ from the prior Studio build. They still differ from native 2026.3.0 on
 sqlite3_value_double. Recheck the versioned wheel before release.
 31 browser, 17 Studio unit and 874 installed Python tests passed.
 
+### 102 · Fit a new preview loaded behind PlantUML
+
+After pinch and pan, opening SQLite's oversized result as text and selecting
+another header carried 396% zoom onto a 100-function diagram. Its height
+reached 6,661 px on a 375×812 touch viewport. Request fit before checking
+visibility so the existing resize observer completes it on reveal. Switching
+views of the same image retains manual zoom.
+
+Chromium matched manual fit on phone and 1440×900 desktop. SQLite exports
+matched native candidate bytes and prior browser bytes for 2026.3.0.
+Both runtimes preserved edits, selected diagram and downloads after ZIP
+reopen. The regression failed before the fix (2,004 px in 537 px).
+31 browser, 17 Studio unit and 874 installed Python tests passed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
