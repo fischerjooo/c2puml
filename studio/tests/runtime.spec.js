@@ -141,6 +141,7 @@ int run(void) { return 1; }
     files: { ...source, [config]: "source_folders: [.]\nrender: ]" },
     config,
   });
+  expect(yaml).not.toHaveProperty("model");
   expect(yaml.diagnostics[0]).toMatchObject({
     severity: "error",
     path: config,
@@ -234,16 +235,22 @@ test("preserves UTF-8 positions and isolates virtual projects", async ({
     });
     expect(result.error).toContain("Outside the project");
   }
+  const projectName = 'Température 🌡️ "A" {\\}';
   const output = await generate(page, {
     files: {
       "core.h":
         "/* température 🌡️ */ typedef struct { _Atomic(int) level; void (*callback)(int); } Gauge;",
       "yaml.py": "raise RuntimeError('imported a project file')",
-      "config.json": '{"source_folders":["."],"jobs":4}',
+      "config.json": JSON.stringify({
+        source_folders: ["."],
+        jobs: 4,
+        project_name: projectName,
+      }),
     },
     config: "config.json",
   });
   expect(output.error).toBeUndefined();
+  expect(output.model.project_name).toBe(projectName);
   expect(Object.keys(output.model.files)).toEqual(["core.h"]);
   expect(output.diagrams["core.puml"]).toContain("_Atomic(int) level");
   expect(output.diagrams["core.puml"]).toContain("(*callback)");
