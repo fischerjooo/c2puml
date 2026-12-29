@@ -244,6 +244,8 @@ a configuration from `to_dict()` keeps settings only.
 | `jobs` | `"auto"`, `1` or `4` | Automatically choose up to four workers, force serial parsing or set a limit. |
 
 `sources`, `output`, `template` and `transformations` keyword paths use the working directory.
+For fresh builds, an existing path such as `src/api.h` under a source folder
+must select that file. Use a bare name such as `api.h` to match by basename.
 Worker processes apply to [large on-disk inputs](configuration.md#large-projects).
 Automatic mode stays serial in interactive sessions, nested workers and
 multithreaded hosts. In-memory inputs stay in the calling process.

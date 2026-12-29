@@ -58,7 +58,7 @@ def _latest_model(output: Path, raw: str, transformed: str) -> ProjectModel:
     return model
 
 
-def _root_pattern(root: str | Path, config: Config) -> str:
+def _root_pattern(root: str | Path, config: Config) -> tuple[str, Path | None]:
     """Map a path within an input directory to the model's logical path."""
     if not isinstance(root, (str, Path)):
         raise ConfigError(f"Invalid render.roots entry {root!r}")
@@ -86,11 +86,11 @@ def _root_pattern(root: str | Path, config: Config) -> str:
             ):
                 continue
             if config.includes_file(relative.as_posix()):
-                return escape(relative.as_posix())
+                return escape(relative.as_posix()), absolute
         # Keep the original literal selector for excluded paths and saved models.
         if first is not None:
-            return escape(first.as_posix())
-    return pattern
+            return escape(first.as_posix()), absolute
+    return pattern, None
 
 
 @dataclass
@@ -132,6 +132,7 @@ class Project:
     inputs: set[Path] = field(default_factory=set)
     _explicit_roots: bool = field(default=False, repr=False)
     _explicit_sources: bool = field(default=False, repr=False)
+    _root_paths: dict[Path, str] = field(default_factory=dict, init=False, repr=False)
     _generator: Generator | None = field(
         default=None, init=False, repr=False, compare=False
     )
@@ -160,6 +161,7 @@ class Project:
         A transformations file adds stages after the selected profile's rules.
         """
         inputs: set[Path] = set()
+        root_paths: dict[Path, str] = {}
         data: dict
         directory = base = Path.cwd()
         if path is None:
@@ -195,9 +197,13 @@ class Project:
             if roots is not None:
                 if isinstance(roots, (str, Path)):
                     roots = [roots]
-                config.render["roots"] = list(
-                    dict.fromkeys(_root_pattern(p, config) for p in roots)
-                )
+                patterns = []
+                for root in roots:
+                    pattern, physical = _root_pattern(root, config)
+                    patterns.append(pattern)
+                    if physical is not None:
+                        root_paths[physical] = pattern
+                config.render["roots"] = list(dict.fromkeys(patterns))
             if defines is not None:
                 config.defines = {**(config.defines or {}), **defines}
             if defines is not None or roots is not None:
@@ -221,12 +227,14 @@ class Project:
             config.render["template"] = str(target)
             inputs.add(target)
         config._inputs = frozenset(inputs)
-        return cls(
+        project = cls(
             config,
             inputs,
             _explicit_roots=roots is not None,
             _explicit_sources=bool(sources),
         )
+        project._root_paths = root_paths
+        return project
 
     def render_sources(self, sources: Mapping[str, str]) -> Result:
         """Build from logical filenames and C text. Do not read source directories or write outputs."""
@@ -237,6 +245,19 @@ class Project:
     def _transform(self, model: ProjectModel, *, check: bool = False) -> None:
         strict = self._explicit_roots or (check and "roots" in self.config.render)
         Transformer().transform_model(model, self.config, strict_roots=strict)
+
+    def _verify_root_paths(self, model: ProjectModel) -> None:
+        """A logical basename must not substitute another file on a fresh build."""
+        selectors = set(self.config.render.get("roots", ()))
+        for path, pattern in self._root_paths.items():
+            if pattern not in selectors:
+                continue
+            file = model.files.get(path.name)
+            if file is None or Path(file.file_path) != path:
+                raise ValueError(
+                    f"No file matches the requested root {path}. "
+                    "Check source folders, file filters and renamed files."
+                )
 
     def _render(self, model: ProjectModel, inputs: set[Path]) -> Result:
         generator = Generator(self.config, previous=self._generator)
@@ -308,6 +329,8 @@ class Project:
 
         if stage in ("build", "check", "transform"):
             self._transform(model, check=stage == "check")
+            if stage != "transform" and self._root_paths:
+                self._verify_root_paths(model)
             if save_models:
                 if raw in files:
                     model.raw_sha256 = _raw_digest(files[raw])
