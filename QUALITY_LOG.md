@@ -1399,6 +1399,21 @@ Twelve alternating single-worker pairs on EPYC 9V45 retained model and
 diagram hashes. Median load and check took 87.0 → 86.0 ms on zlib and
 37.3 → 36.5 ms on nanopb, median peak RSS within 68 KiB. No speed claim.
 
+### 94 · Diagnose prototypes lost to incomplete records
+
+Removing the closing brace and semicolon at nanopb pb_decode.h line 57
+hid all 15 prototypes and made pb_decode private in both configured builds.
+GCC rejected the header. Check file-scope recovery nodes for prototypes
+parsed as fields of an unclosed struct or union. Report the opening line
+(29) and first affected function. Ambiguous partial fields still recover.
+
+866 installed tests passed. CLI, reused Project and Chromium rejected the
+broken header in both profiles and overview. Disk outputs survived and
+correction restored the original diagrams. All 137 examples matched.
+Twelve alternating single-worker pairs on EPYC 9V45 retained model and
+diagram hashes. Median load and check took 92.2 → 91.7 ms for zlib and
+37.7 → 37.5 ms for nanopb, median peak RSS within 120 KiB. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

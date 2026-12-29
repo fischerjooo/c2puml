@@ -23,7 +23,7 @@ from .parse_utils import (
     fix_pointer_spacing,
     normalize_dim_value,
 )
-from .parser_tokenizer import check_source_tokens
+from .parser_tokenizer import SourceError, check_source_tokens
 from .preprocessor import report_warning
 
 _RECORDS = {"struct_specifier", "union_specifier", "enum_specifier"}
@@ -81,6 +81,46 @@ class Declarator:
         return cls(_text(current), operators, node)
 
 
+def _check_unclosed_record(node: Node, filename: str) -> None:
+    """A lost closing brace can turn later prototypes into apparent fields."""
+    parts = [child for child in node.children if child.type != "comment"]
+    if parts and parts[0].type == "typedef":
+        parts = parts[1:]
+    if parts and parts[0].type in {"struct", "union"}:
+        kind = parts[0].type
+        if len(parts) > 1 and parts[1].type == "identifier":
+            parts = parts[2:]
+        else:
+            parts = parts[1:]
+    elif [child.type for child in parts[:3]] == [
+        "extern",
+        "string_literal",
+        "{",
+    ] and parts[-1].type in {"struct_specifier", "union_specifier"}:
+        # Recovery can borrow the linkage block's closing brace for the record.
+        body = parts[-1].child_by_field_name("body")
+        if not body or body.has_error:
+            return
+        kind = parts[-1].type.removesuffix("_specifier")
+        parts = [child for child in body.children[:-1] if child.type != "comment"]
+    else:
+        return
+    if not parts or parts[0].type != "{":
+        return
+    opening, *members = parts
+    if any(m.type != "field_declaration" or m.has_error for m in members):
+        return
+    for member in members:
+        for child in member.children_by_field_name("declarator"):
+            decl = Declarator.read(child)
+            if decl.function:
+                line = opening.start_point[0] + 1
+                raise SourceError(
+                    f"{filename}: line {line}: unclosed {kind}. "
+                    f"Check for a missing '}};' before {decl.name}()."
+                )
+
+
 class Declarations:
     """One translation unit. No typedefs or synthetic names escape its scope."""
 
@@ -113,6 +153,7 @@ class Declarations:
             elif node.type == "expression_statement" and node.named_child_count:
                 self.typed_statement(node)
             elif node.is_error:
+                _check_unclosed_record(node, self.model.file_path)
                 logging.getLogger(__name__).debug(
                     "%s:%d: skipping unrecognized C syntax",
                     self.model.file_path,
