@@ -1098,6 +1098,21 @@ the source profiles. Sixteen alternating temperature builds per wheel
 gave median 9.83 → 9.76 ms and median peak RSS 19,304 → 19,264 KiB.
 Unmodified control 9.33 → 9.27 ms, identical output. No speed claim.
 
+### 74 · Keep C tag references aligned across rename stages
+
+After the callback rename in pass 73, renaming the qualified Bosch
+calibration tag to Calib moved the class and arrow but left stale field
+and function types. Keep the tag keyword in references and update tag
+metadata for subsequent rules. Filtering Calib before/after that rename
+retained five/four device links respectively.
+
+825 installed tests passed. Fresh and saved outputs agreed. Check flagged
+all four stale DOUBLE diagrams and accepted regeneration. Chromium matched
+native output for 137 unchanged examples and 12 transformed BME280 diagrams
+across three GCC-checked profiles. Sixteen alternating temperature builds
+per wheel gave median 10.56 → 10.61 ms and median peak RSS 19,260 → 19,342
+KiB. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

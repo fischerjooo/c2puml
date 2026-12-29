@@ -455,3 +455,24 @@ def test_rename_cannot_overwrite_an_already_qualified_tag():
         ValueError, match="api.h: cannot overwrite existing 'struct Data'"
     ):
         Project(config).render_sources({"api.h": source})
+
+
+def test_composed_renames_keep_tag_references_and_callback_separate():
+    config = Config(
+        transformations={"rename": {"typedef": {"^Read$": "Data"}}},
+        transformations_02={"rename": {"structs": {"^struct Data$": "Calib"}}},
+        transformations_03={"rename": {"structs": {"^Calib$": "Sample"}}},
+    )
+    source = (
+        "struct Data { int value; }; typedef void (*Read)(struct Data *); "
+        "struct Device { Read read; struct Data data; };"
+    )
+    result = Project(config).render_sources({"main.c": source})
+    model = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    file = model.files["main.c"]
+    assert [f.type for f in file.structs["Device"].fields] == ["Data", "struct Sample"]
+    assert "struct Sample" in file.aliases["Data"].original_type
+    assert file.structs["Device"].uses == ["Data", "Sample"]
+    model.update_uses_fields()
+    assert model.to_bytes() == result.model.to_bytes()
+    assert Generator(config).render_project(model) == result.diagrams
