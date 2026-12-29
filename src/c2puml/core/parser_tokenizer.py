@@ -140,6 +140,9 @@ _TOKEN_CHECK = re.compile(
     r'\b(?:u8|[LuU])?R"(?P<delimiter>[^\s()\\]{0,16})\([\s\S]*?\)(?P=delimiter)"|'
     r"(?P<conflict>(?m:^<{7,}(?=\s|$)))|"
     rf"""{COMMENT}|{STRING}|{CHARACTER}|\b[0-9][\w.']*|(?P<opening>["'])"""
+    # Skip ordinary runs without retrying every alternative at each character.
+    # Stop at every possible token start, including raw string prefixes.
+    r"""|[^uULR</0-9"']{2,}"""
 )
 
 
