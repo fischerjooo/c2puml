@@ -1448,6 +1448,21 @@ median on Lua, 96.0 → 97.1 on zlib and 37.9 → 40.0 on nanopb. Median peak
 RSS stayed within 42 KiB. Control hashes matched. Other unsupported syntax
 can still recover differently across runtimes.
 
+### 97 · Recover annotated returns from named parameters
+
+Reuse the file's type-name scan for simple named parameters, including later
+prototypes. Exclude known function-like macros from this inference. Lua 5.4.7 overview now matches
+154/154 GCC public names (previously 148). The six missing prototypes also
+correct private visibility on their definitions. Explicit export settings
+remain appropriate for ambiguous types and compiler-specific annotations.
+
+872 installed tests passed. Native and Chromium agreed on 34 overview and
+two sets of three header diagrams. Explicit exports and 137 example diagrams
+were unchanged. CLI build, freshness check and saved replay agreed. Twelve
+paired single-worker medians on EPYC 9V45, load and check in ms, were Lua
+173.1 → 176.0, zlib 101.7 → 93.5 and nanopb 48.3 → 45.0. Median peak RSS
+changed by at most 58 KiB. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

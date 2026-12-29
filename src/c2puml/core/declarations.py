@@ -21,6 +21,7 @@ from .parse_utils import (
     clean_value_string,
     fix_array_bracket_spacing,
     fix_pointer_spacing,
+    macro_definition,
     normalize_dim_value,
 )
 from .parser_tokenizer import SourceError, check_source_tokens
@@ -148,6 +149,7 @@ class Declarations:
         self.record_names: dict[str, str] = {}
         self.signatures: dict[bytes, tuple[tuple[str, str], ...]] = {}
         self.names: set[str] = set()
+        self.parameter_types: set[str] = set()
         self.numbering: dict[tuple[str, str], int] = {}
         self.pending: list[tuple[Node, Struct | Union]] = []
 
@@ -238,6 +240,43 @@ class Declarations:
                 )
         return " ".join(result)
 
+    def _scan_names(self) -> None:
+        """Collect file-local name evidence once, including later prototypes."""
+        if self.unscanned_root is None:
+            return
+        stack = [self.unscanned_root]
+        self.unscanned_root = None
+        while stack:
+            node = stack.pop()
+            if node.type in {"type_identifier", "primitive_type"}:
+                self.names.add(_text(node))
+                continue
+            if node.type == "parameter_declaration" and not node.has_error:
+                spec = node.child_by_field_name("type")
+                name = node.child_by_field_name("declarator")
+                if (
+                    spec
+                    and spec.type in {"type_identifier", "primitive_type"}
+                    and name
+                    and name.type == "identifier"
+                ):
+                    self.parameter_types.add(_text(spec))
+            if node.type not in {"compound_statement", "initializer_list"}:
+                stack.extend(node.named_children)
+
+        # A function-like macro can also appear as a parameter type.
+        # That evidence alone cannot disambiguate API TYPE(name)(args).
+        for macro in self.model.macros:
+            _, match = macro_definition(macro)
+            if match and match["params"]:
+                self.parameter_types.discard(match["name"])
+
+    def _known_return_type(self, name: str) -> bool:
+        if name in _TYPE_KEYWORDS or name in self.typedefs:
+            return True
+        self._scan_names()
+        return name in self.parameter_types
+
     def anonymous_name(self, base: str, suffix: str = "") -> str:
         """Reserve explicit type names only when a collision is possible."""
         key = base, suffix
@@ -248,14 +287,7 @@ class Declarations:
             and key not in self.numbering
             and (len(self.numbering) >= 4 or base.encode() in self.source)
         ):
-            stack = [self.unscanned_root]
-            self.unscanned_root = None
-            while stack:
-                node = stack.pop()
-                if node.type in {"type_identifier", "primitive_type"}:
-                    self.names.add(_text(node))
-                elif node.type not in {"compound_statement", "initializer_list"}:
-                    stack.extend(node.named_children)
+            self._scan_names()
         # Resume at the next suffix instead of rescanning all previous siblings.
         index = self.numbering.get(key, 1)
         name = base + suffix if index == 1 else f"{base}_{index}{suffix}"
@@ -482,7 +514,7 @@ class Declarations:
         inner, outer = decl.operators
         arg = _single_parameter(inner)
         if (
-            (decl.name in _TYPE_KEYWORDS or decl.name in self.typedefs)
+            self._known_return_type(decl.name)
             and arg
             and not inner.has_error
             and arg.named_child_count == 1

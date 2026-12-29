@@ -259,3 +259,33 @@ def test_annotation_recovery_keeps_valid_declarations_and_configured_storage():
     file = CParser().parse_source(source, "api.h", defines={"API": "static"})
     assert [(g.name, g.type) for g in file.globals] == [("code", "STATUS")]
     assert file.functions[0].is_static
+
+
+def test_named_parameters_supply_return_type_evidence_in_either_order():
+    source = """
+        API Count (read)(void);
+        API int (check)(Count value, size_t length);
+        API size_t (length)(void);
+    """
+    file = CParser().parse_source(source, "api.h")
+    assert [(f.name, f.return_type) for f in file.functions] == [
+        ("read", "API Count"),
+        ("check", "API int"),
+        ("length", "API size_t"),
+    ]
+
+
+def test_annotation_evidence_excludes_macros_tags_and_parameter_names(caplog):
+    source = """
+        #define DECL(name) int actual
+        void test(DECL value, struct Tag t, int Count);
+        API DECL(fake)(int idx);
+        API Tag (bad)(void);
+        API Count (other)(void);
+        #undef DECL
+        typedef int DECL;
+        API DECL(real)(void);
+    """
+    file = CParser().parse_source(source, "api.h")
+    assert [f.name for f in file.functions] == ["test", "real"]
+    assert caplog.text.count("Skipped ambiguous function") == 1
