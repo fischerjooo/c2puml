@@ -51,14 +51,43 @@ async function transaction(mode, operation) {
   });
 }
 
-export async function saveProject(project) {
+// Check the picker record in the same transaction as both writes. A stale
+// tab must neither overwrite newer edits nor recreate a deleted project.
+async function commit(id, version, write) {
+  let matched = false;
+  await transaction("readwrite", (projects, summaries) => {
+    const current = summaries.get(id);
+    current.onsuccess = () => {
+      if (current.result?.updatedAt !== version.updatedAt) return;
+      matched = true;
+      write(projects, summaries);
+    };
+  });
+  if (!matched)
+    throw new Error("Project changed or was deleted in another tab.");
+}
+
+export async function saveProject(project, version = project) {
   const snapshot = structuredClone(validateProject(project));
   const { id, name } = snapshot;
   if (!id || !name) throw new Error("A project needs an ID and a name.");
-  const updatedAt = Date.now();
-  return transaction("readwrite", (projects, summaries) => {
+  let updatedAt;
+  await commit(id, version, (projects, summaries) => {
+    updatedAt = Math.max(Date.now(), (version.updatedAt ?? 0) + 1);
     projects.put({ ...snapshot, updatedAt });
     summaries.put({ id, name, updatedAt });
+  });
+  version.updatedAt = updatedAt;
+}
+
+// Reopening affects the picker order without changing the saved file version.
+export function markOpened(id) {
+  return transaction("readwrite", (_, summaries) => {
+    const current = summaries.get(id);
+    current.onsuccess = () => {
+      if (current.result)
+        summaries.put({ ...current.result, openedAt: Date.now() });
+    };
   });
 }
 
@@ -66,7 +95,9 @@ export async function listProjects() {
   const projects = await transaction("readonly", (_, summaries) =>
     summaries.getAll(),
   );
-  return projects.sort((a, b) => b.updatedAt - a.updatedAt);
+  return projects.sort(
+    (a, b) => (b.openedAt ?? b.updatedAt) - (a.openedAt ?? a.updatedAt),
+  );
 }
 
 export async function loadProject(id) {
@@ -74,8 +105,8 @@ export async function loadProject(id) {
   return project && validateProject(project);
 }
 
-export function deleteProject(id) {
-  return transaction("readwrite", (projects, summaries) => {
+export function deleteProject(id, updatedAt) {
+  return commit(id, { updatedAt }, (projects, summaries) => {
     projects.delete(id);
     summaries.delete(id);
   });
