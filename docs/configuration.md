@@ -230,9 +230,10 @@ or recursive expansion are unsupported.
 
 ### Inspect macro-generated functions
 
-A wrapper such as `TASK(Idle, argument) { ... }` can hide the function name.
-If a definition is skipped, preprocess the source with your compiler and
-the same flags as your build. This example uses GCC and Bash.
+A wrapper such as `static TASK(Idle, argument) { ... }` can hide the function
+name. c2puml warns once per file when it recognizes a skipped definition.
+Other forms can go undetected. To expand wrappers, use your build flags
+with the compiler. This example uses GCC and Bash.
 
 ```bash
 set -o pipefail
