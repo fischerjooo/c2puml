@@ -1091,11 +1091,12 @@ qualification after type changes and rebind dependencies only when a tag
 was qualified. All five links survive across three profiles, fresh and
 saved renders. The candidate flags previous diagrams as stale.
 
-823 installed tests passed. Native and candidate Chromium matched across
+An occupied qualified tag now fails before overwrite (review regression).
+824 installed tests passed. Native and candidate Chromium matched across
 137 unchanged examples and 12 transformed BME280 diagrams. GCC checked
 the source profiles. Sixteen alternating temperature builds per wheel
-gave median 9.74 → 9.64 ms and median peak RSS 19,288 → 19,262 KiB.
-Unmodified control 8.91 → 9.00 ms, identical output. No speed claim.
+gave median 9.83 → 9.76 ms and median peak RSS 19,304 → 19,264 KiB.
+Unmodified control 9.33 → 9.27 ms, identical output. No speed claim.
 
 ### Consolidated release draft
 

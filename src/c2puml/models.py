@@ -233,9 +233,12 @@ class FileModel:
     def _qualify_tag(self, kind: str, name: str) -> None:
         """Keep the ordinary identifier free for a distinct typedef."""
         records = getattr(self, kind + "s")
+        qualified = f"{kind} {name}"
+        if qualified in records:
+            raise ValueError(f"{self.name}: cannot overwrite existing {qualified!r}")
         record = records.pop(name)
         record.tag_name = name
-        record.name = f"{kind} {name}"
+        record.name = qualified
         records[record.name] = record
         children = self.anonymous_relationships
         if name in children:

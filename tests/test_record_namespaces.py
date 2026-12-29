@@ -443,3 +443,15 @@ def test_renamed_callback_keeps_both_tag_and_typedef_dependencies():
     assert model.files["api.h"].aliases["Data"].uses == ["struct Data"]
     assert result.single().count("<<uses>>") == 3
     assert Generator(config).render_project(model) == result.diagrams
+
+
+def test_rename_cannot_overwrite_an_already_qualified_tag():
+    config = Config(transformations={"rename": {"structs": {"Extra": "Data"}}})
+    source = (
+        "struct Data { int raw; }; typedef void (*Data)(struct Data *); "
+        "struct Extra { float extra; };"
+    )
+    with pytest.raises(
+        ValueError, match="api.h: cannot overwrite existing 'struct Data'"
+    ):
+        Project(config).render_sources({"api.h": source})
