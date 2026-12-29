@@ -175,16 +175,20 @@ def _normalize(data):
     ):
         if old in data:
             data.setdefault(new, data.pop(old))
+    # An unselected profile may share these sections through YAML anchors.
+    # Apply legacy defaults locally, keeping explicit nested values.
     if "group_by_visibility" in data:
-        _mapping(data.setdefault("render", {}), "render").setdefault(
-            "group_by_visibility", data.pop("group_by_visibility")
-        )
+        data["render"] = {
+            "group_by_visibility": data.pop("group_by_visibility"),
+            **_mapping(data.get("render", {}), "render"),
+        }
     if "filters" in data:
         filters = _mapping(data.pop("filters"), "filters", {"remove_files"})
         if "remove_files" in filters:
-            _mapping(data.setdefault("file_filters", {}), "file_filters").setdefault(
-                "exclude", filters["remove_files"]
-            )
+            data["file_filters"] = {
+                "exclude": filters["remove_files"],
+                **_mapping(data.get("file_filters", {}), "file_filters"),
+            }
     return data
 
 
