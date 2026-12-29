@@ -3,9 +3,11 @@
 import json
 import logging
 import os
+import posixpath
 import re
 import shutil
 import sys
+from collections import Counter
 from pathlib import Path
 
 import tree_sitter
@@ -68,6 +70,7 @@ class Diagnostics(logging.Handler):
     def reset(self):
         self.truncated = False
         self.items = []
+        self.shadowed = set()
         self.source = None
 
     def audit(self, event, args):
@@ -81,23 +84,22 @@ class Diagnostics(logging.Handler):
                 self.source = workspace_path(path).relative_to(WORKSPACE).as_posix()
 
     def check_includes(self, model, files, defines):
-        # The model already handles defines and transforms. Look up lines only
-        # for active, unresolved includes written with double quotes.
+        # Only replay active quoted includes with missing or conflicting targets.
+        names = Counter(p.rsplit("/", 1)[-1] for p in files)
         for file in model.files.values():
             if self.truncated:
                 break
-            missing = {
-                name
-                for name in file.includes
-                if name.replace("\\", "/").rsplit("/", 1)[-1] not in model.files
-            }
-            if not missing:
+            pending = {}
+            for name in file.includes:
+                key = name.replace("\\", "/").rsplit("/", 1)[-1]
+                if key not in model.files or names[key] > 1:
+                    pending[name] = key
+            if not pending:
                 continue
             path = Path(file.file_path).relative_to(WORKSPACE).as_posix()
-            # Replay only files with unresolved names. A raw text search can
-            # select a disabled branch or miss a macro-expanded header.
             source = files.get(path, "")
-            if '"' not in source and not defines:
+            # Even an empty explicit profile can stringify a local header name.
+            if '"' not in source and defines is None:
                 continue
             source = source.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
             tokens = PreprocessorManager().process_file(source_regions(source), defines)
@@ -105,17 +107,41 @@ class Diagnostics(logging.Handler):
                 if token.type is not TokenType.INCLUDE:
                     continue
                 match = _INCLUDE.match(token.value.replace("\n", ""))
-                if match and match[1] in missing:
-                    self.add(f"Unresolved include: {match[1]}", path, token.line)
-                    missing.remove(match[1])
-                    if not missing or self.truncated:
-                        break
+                if not match or match[1] not in pending:
+                    continue
+                name = match[1]
+                key = pending.pop(name)
+                if key in model.files:
+                    if key == file.name:
+                        continue
+                    if (path, token.line) in self.shadowed:
+                        continue
+                    spelling = name.replace("\\", "/")
+                    local = posixpath.normpath(posixpath.join(posixpath.dirname(path), spelling))
+                    selected = Path(model.files[key].file_path).relative_to(WORKSPACE).as_posix()
+                    if local not in files or local == selected:
+                        continue
+                    message = (
+                        f"Model uses {selected} by basename. Local header {local} "
+                        "is outside the selection. Check source folders and filters."
+                    )
+                elif names[key]:
+                    message = f"{name} not in model. Check source folders and filters."
+                else:
+                    message = f"{name} not found in project. Import it if your compiler does not supply it."
+                self.add(message, path, token.line)
+                if not pending or self.truncated:
+                    break
 
     def emit(self, record):
         if not self.truncated:
             path, line = getattr(record, "c2puml_location", ("", 1))
             message = record.getMessage().removeprefix(f"{path}:{line}: ")
-            self.add(message, path.removeprefix("/project/"), line)
+            path = path.removeprefix("/project/")
+            if getattr(record, "c2puml_shadowed", False):
+                self.shadowed.add((path, line))
+                message = message.replace(" /project/", " ", 2)
+            self.add(message, path, line)
 
     def add(self, message, path="", line=1, severity="warning", column=None):
         # Stop only after observing an extra warning. Errors always survive.
@@ -208,13 +234,23 @@ def run(files, config, root, template, profile, transformations):
     diagnostics.check_includes(result.model, files, project.config.defines)
     return dict(
         diagrams=result.diagrams,
-        model=json.loads(result.model.to_bytes()),
+        model_json=result.model.to_bytes().decode("utf-8"),
         roots=auto_roots,
     )
 
 
 def failure(error, request):
     message = str(error).replace("/project/", "")
+    if isinstance(error, c2puml.DuplicateFilenameError):
+        # The released wheel assumes filters can always distinguish the paths.
+        old_hint = " Use file_filters to select one relative path."
+        if message.endswith(old_hint):
+            message = message.removesuffix(old_hint) + (
+                " Select one source folder or use a common parent with "
+                "file_filters.exclude. Diagram roots apply after parsing."
+            )
+        diagnostics.add(message, request.get("config") or "", 1, "error")
+        return {"error": message}
     # A parser excerpt can mention another workspace file.
     header = message.partition("\n")[0]
     path = max(
@@ -267,7 +303,8 @@ def generate(data):
         diagnostics.active = False
         os.chdir(original)
         shutil.rmtree(WORKSPACE)
-    return json.dumps(
+    model_json = result.pop("model_json", None)
+    response = json.dumps(
         {
             **result,
             "diagnostics": diagnostics.items,
@@ -275,3 +312,8 @@ def generate(data):
             "version": c2puml.__version__,
         }
     )
+    if model_json is None:
+        return response
+    # Only ProjectModel.to_bytes() supplies this complete JSON value. Append it
+    # to the nonempty response object without rebuilding the model in Python.
+    return response[:-1] + ',"model":' + model_json + "}"

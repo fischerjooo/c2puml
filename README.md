@@ -167,6 +167,17 @@ for parallel parsing and file selection.
 - [Explore a multi-module AUTOSAR project](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar) in Studio. Switch to [type relationships](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar&profile=types) or [shared dependencies](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar&profile=dependencies).
 - [Browse generated diagrams](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html) and download the PlantUML source.
 
+## Real-project benchmarks
+
+[Latest results and diagrams](https://fischerjooo.github.io/c2puml/benchmarks/)
+compare selected C declarations and dependencies with GCC and report end-to-end
+speed and memory. Explore the [Lua API](https://fischerjooo.github.io/c2puml/benchmarks/lua.svg),
+[SQLite statements](https://fischerjooo.github.io/c2puml/benchmarks/sqlite.svg),
+[Bosch BME280 types](https://fischerjooo.github.io/c2puml/benchmarks/bosch.svg) and
+[nanopb includes](https://fischerjooo.github.io/c2puml/benchmarks/nanopb.svg).
+[Reproduce the checks](https://github.com/fischerjooo/c2puml/blob/main/docs/benchmarks.md)
+or [inspect main CI](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml).
+
 ## Scope and compatibility
 
 The [C parser](https://fischerjooo.github.io/c2puml/specification.html#c-parser)

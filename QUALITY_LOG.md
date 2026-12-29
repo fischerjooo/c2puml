@@ -929,13 +929,956 @@ and five littlefs cases passed. Two sets of eight paired no-malloc builds,
 median ms 24.9→27.6 and 28.3→21.9, peak RSS 20804–20812 KiB. Same bytes.
 Temporary fixture only. Repeat these checks on the versioned wheel.
 
-### 2026.4.0 candidate release notes
+### 56 · Empty export annotations
 
-c2puml 2026.4.0 improves C type links, function visibility and include selection. Explicit builds recognize more local declaration macros and include forms. Shared macro definitions still need to be supplied per build.
+With explicit definitions, inih r58 now shows all four header returns as
+`int` instead of `INI_API`, matching GCC with `-DINI_API=`. Empty object
+macros and whole aliases disappear. Mixed lists containing empty aliases
+remain opaque. Header macros still need explicit settings across files.
+With version flags, cJSON v1.7.19 exposed 78 header APIs. The 79th GCC
+symbol is declared only in the source. Both temporary projects passed
+installed CLI check/build, API and Chromium worker comparison.
+Setting `CJSON_CDECL` empty restored five callback fields. Empty replacements
+keep adjacent tokens separate, including `+API+`.
+804 installed tests, 137 unchanged diagrams and 115 prior browser variants.
+Eight paired single-worker runs against 39f1f94, median ms / peak RSS KiB
+(median) for inih 2.96/18992 → 2.91/19014 and littlefs no-malloc
+20.11/20796 → 19.54/20814. No speed claim. Recheck the versioned wheel.
 
-- Rebuild saved models from C after upgrading. Keep separate output directories for different build profiles. Use `check --up-to-date` to compare diagrams with current sources.
-- Pass existing directories to `-s` and select headers with `--root '*.h'`. Use a full build after changing defines. Omit `-s` for offline snapshot replay.
-- Check diagnostics for invalid filters, duplicate YAML keys, unfinished literals and skipped includes. Output replacement requires writable directories and protects input files.
+### 57 · Header-defined build checks
+
+GCC accepts cJSON v1.7.19 and imports the header version 1.7.19. Missing
+or wrong profile values now report the source error once at line 121.
+A conditional error after an active include reminds users to check defines.
+This does not infer the cause or share state between files. Correct flags
+and an empty calling convention restored output in CLI, API and Chromium.
+Failed builds preserved the prior diagram. 808 installed tests and 137
+unchanged baseline diagrams. Against 6293f45, 32 alternating single-worker
+cJSON build pairs gave median 14.36 → 13.95 ms and median peak RSS
+19636 → 19666 KiB, identical output. Shorter samples reversed direction.
+
+### 58 · Identity return wrappers
+
+Explicit builds unwrap simple line-leading return types under an active
+same-file `#define API(T) T`. All 78 cJSON v1.7.19 header returns matched
+GCC. Source definitions retain the spelling from the unseen provider.
+The overview, visibility-attribute profile and inih r58 control stayed
+unchanged. Installed CLI/API and Chromium agreed, 810 tests passed and
+137 baseline diagrams matched. Against 50bbba7, 16 paired single-worker
+runs gave median ms / peak RSS KiB (median) for cJSON 14.02/19672 →
+14.26/19666 and inih 2.90/19012 → 3.15/19010. No speed claim.
+
+### 59 · Split-line identity returns
+
+All 48 libyaml 0.2.5 header APIs place the function name below the
+wrapper. Looking ahead across whitespace now gives GCC's return types
+without moving the name. The overview and Windows attribute profile
+stayed identical to 139a489. CLI, API and Chromium matched, 811 installed
+tests passed and 137 baseline diagrams were unchanged. In 16 alternating
+single-worker pairs the median libyaml build took 18.54 → 18.06 ms,
+median peak RSS 19992 → 19864 KiB. No speed claim. Comments between the
+wrapper and name still leave the wrapper opaque.
+
+### 60 · Embedded driver profiles
+
+Bosch BME280 v3.5.1 retained both includes, all five device type links
+and 11 exported functions. Explicit profiles now resolve fixed-width
+integer macros in both callbacks and the status field. GCC agreed on
+int8_t, int16_t and uint32_t. Select compensation flags explicitly since
+headers do not supply flags to source files. Installed CLI/API and Chromium
+matched across three profiles. 814 tests passed, 137 diagrams unchanged.
+Skipping call replacements and distinguishing Doxygen from splices removed
+an initial ~1 ms penalty. Two sets of 32 alternating 64-bit profile pairs
+against 3bdb2dc gave median ms 7.92 → 7.79 and 8.23 → 8.16, median peak RSS
+19244–19262 KiB. No speed claim.
+
+### 61 · Multi-file driver profiles
+
+Bosch BME280 v3.5.1 and its three measurement examples need separate
+profiles with explicit compensation and interface settings. Sharing macro
+state would conflate builds. Whole integer replacements now resolve
+`signed char` and `int` in the device, callbacks and four bus prototypes.
+GCC syntax and preprocessing checks covered four translation units per
+profile, including an int32_t control. No hardware or linking test.
+CLI, API and Chromium matched on all 12 diagrams. Studio reports quoted
+stdio.h as absent from the workspace even when GCC finds it on the host.
+817 tests, 137 unchanged baseline diagrams. Against 49c2189, 32 alternating
+single-worker pairs gave median 13.11 → 13.03 ms and median peak RSS
+19242 → 19230 KiB on the double profile. No speed claim.
+
+### 62 · Studio quoted includes
+
+Bosch examples quote stdio.h. GCC finds it on the host, while Studio can
+only check project files. Warnings now distinguish an absent project name
+from a matching name outside the model. No header whitelist or suppression.
+Importing local headers and correcting source folders cleared the warnings.
+375×812 touch and 1440×900 Chromium passed import, profile selection,
+navigation to the active line, editing and PlantUML export. Seven worker
+tests passed. Both 2026.3.0 and the 6aa8fcb candidate matched their own
+native outputs on 137 baseline and 12 Bosch diagrams. Compiler search paths
+remain unknown to the browser.
+
+### 63 · Explicit empty profiles in Studio
+
+With no literal quotes, Studio skipped include replay for `defines: {}`.
+Only overview mode can take that shortcut. The candidate now reports
+the missing stringified board.h at GCC line 7, ignores the inactive line 5
+and clears the warning after import. The 2026.3.0 wheel does not resolve
+this macro, so no warning is inferred. Both wheels matched native API/CLI
+for absent, empty and populated profiles with and without the header.
+Desktop and touch import, editing, profile selection and export passed,
+as did 149 baseline and driver diagram comparisons per wheel.
+
+### 64 · Stale diagram selection
+
+After invalid YAML, choosing another old AUTOSAR diagram changed the
+status to Generated and erased the error. Disable selection until a valid
+run restores current output. Verified failure and undo on 375×812 touch
+and 1440×900 Chromium. Six profile and gesture tests passed. Released and
+candidate workers each matched 149 native diagrams. Multi-file import,
+profile switch, edits, zoom, pan, SVG and PlantUML export worked. Reopening
+the ZIP restored file and profile but selected the first diagram. Reselecting
+the exported diagram gave identical bytes. Check selection persistence next.
+
+### 65 · Studio ZIP diagram selection
+
+Reopening a two-root ZIP reset zeta.puml to alpha.puml. The optional diagram name in the existing ZIP comment now selects only a regenerated output. On desktop and 375 px touch Chromium, the extended profile, active header and PlantUML bytes survived reopening. Missing, removed and malformed selections fell back to the first output. Invalid YAML disabled selection until recovery. Nine browser tests passed and both released and candidate workers matched their native outputs across 149 diagrams each.
+
+### 66 · Local workspace recovery
+
+Two tabs reported successful saves while the last snapshot erased the first edit. Saves and deletes now check the existing timestamp inside the write transaction. Reopening updates only picker recency. In desktop and 375 px touch Chromium the first edit survived reopening and the stale tab exported its own edit as ZIP. Conflicts require manual reconciliation. Reset and duplicate survived reload. Corrupt, duplicate-path, unsafe and binary-only archives left the current project intact, malformed comments were ignored, and both workers matched their native wheels on 149 diagrams each.
+
+### 67 · Exports during profile changes
+
+With 163 C headers and five rapid profile switches, an open Export menu downloaded nine bytes (`undefined`) under the previous filename. Studio now closes that menu when replacing the result or selection, leaving unrelated menus alone. The regression failed before and passed after. Desktop and 375 px touch Chromium verified cancellation, previous PlantUML, restart, current SVG and PlantUML, YAML recovery and saved profile/diagram restoration. Both browser workers matched their native wheels on 149 diagrams each.
+
+### 68 · Large Model view
+
+Studio now skips unchanged text while updating status. Local headless Chromium on shared EPYC 9V45, old/new then new/old, 403 headers (400 × 20 prototypes plus three roots), 77,652-byte ZIP, 3,112,957-character JSON, Live off. Across six batches of nine space insertions per build, median Playwright input through forced layout fell from 763–1,160 to 2.6–6.9 ms. Redundant text replacements fell from 27 to zero per run. Three profile switches took 3.00–4.01 s each before and 2.54–2.82 s after. Post-GC page JS heap was 11.2 vs 8.3 MiB, excluding workers. Local startup (3.0–4.23 s) and import including project creation (2.36–3.68 s) varied. Copy matched JSON export, an over-limit ZIP preserved the model and reopening retained profile and diagram.
+
+### 69 · File selection with Live enabled
+
+Studio now updates the selected row and rebuilds the tree on project refresh or when opening a hidden file. On the same 403-header ZIP and shared EPYC host as pass 68, local Chromium ran old/new then new/old, three batches of seven switches per run. Median synchronous click through forced layout fell from 24–29.5 to 3.1–4.4 ms (paint excluded). Tree child mutations fell from 8,526 to zero per run. Live edits through generation including debounce stayed at 1.29–1.31 s. Local startup took 2.43–2.96 s, import with project creation 2.30–2.34 s, final post-GC page heap 8.50–8.55 MiB excluding workers. Export and reload retained the edits.
+
+### 70 · Studio worker model memory
+
+Reuse the complete JSON from ProjectModel.to_bytes() inside the worker reply. In local Chromium, identical warmed workers on the same host ran Motor, BME280 and 402 sources (400 headers × 20 prototypes plus main.c and api.h). Pyodide WebAssembly capacity stayed at 30 MiB on controls and fell from 43.25 to 36 MiB on 402 sources in both orders. Doubling the generated headers reached 51.94 vs 43.25 MiB. This excludes browser and JS memory. Response hashes matched after removing timing and sorting top-level keys. Two runs of 12 warm requests per build on 402 sources gave median round trips of 746→766 and 864→716 ms. Time outside generation including messaging varied from 14 to 19 ms and page heap after GC stayed at 4.06 MiB. No general latency claim.
+
+### 71 · Explicit roots in fresh builds
+
+A filtered a/api.h silently rendered b/nested/api.h and passed check. Fresh builds and checks now verify source provenance after transformations, before writes. Bare names, in-memory inputs and saved-model replay keep logical selection. Regressions cover filters, disappearance between runs and filename swaps. Installed wheel: 820 tests passed. Candidate Chromium rejected the substitution and matched all 137 examples plus 12 Bosch BME280 v3.5.1 diagrams checked against GCC and CLI.
+
+BME280 temperature root, Linux Python 3.12, jobs=1, 16 alternating fresh-process pairs per batch: median run time 9.41→9.83 and 10.87→13.04 ms, median peak RSS 19,230–19,294 KiB. Hash unchanged. Timing was noisy: 60 in-process pairs with the provenance check disabled/enabled gave 13.18/12.61 ms. The check alone averaged 3.25 µs for one root.
+
+### 72 · Current-directory roots
+
+Published 2026.3.0 and 7f554f9 accepted filtered `./api.h` and rendered a
+renamed function from `nested/api.h`. Defer removing the prefix until
+logical fallback. Fresh API builds and CLI check/stdout now reject both
+slash styles. Bare names and offline snapshots retain logical selection.
+Python Path objects already discard `./`, so use a string or absolute path.
+
+822 installed tests passed. Candidate Chromium matched native output for
+137 examples and 12 GCC-checked Bosch BME280 profile diagrams. Sixteen
+alternating fresh-process temperature builds per wheel had identical output,
+median 9.31 → 9.24 ms and peak RSS 19,262 → 19,264 KiB (median). No speed claim.
+
+### 73 · Preserve tag and callback links after renaming
+
+Renaming Bosch BME280’s read callback to the calibration tag spelling
+lost two of five device dependencies on 2026.3.0 and 4c456b5. Reuse tag
+qualification after type changes and rebind dependencies only when a tag
+was qualified. All five links survive across three profiles, fresh and
+saved renders. The candidate flags previous diagrams as stale.
+
+An occupied qualified tag now fails before overwrite (review regression).
+824 installed tests passed. Native and candidate Chromium matched across
+137 unchanged examples and 12 transformed BME280 diagrams. GCC checked
+the source profiles. Sixteen alternating temperature builds per wheel
+gave median 9.83 → 9.76 ms and median peak RSS 19,304 → 19,264 KiB.
+Unmodified control 9.33 → 9.27 ms, identical output. No speed claim.
+
+### 74 · Keep C tag references aligned across rename stages
+
+After the callback rename in pass 73, renaming the qualified Bosch
+calibration tag to Calib moved the class and arrow but left stale field
+and function types. Keep the tag keyword in references and update tag
+metadata for subsequent rules. Filtering Calib before/after that rename
+retained five/four device links respectively.
+
+825 installed tests passed. Fresh and saved outputs agreed. Check flagged
+all four stale DOUBLE diagrams and accepted regeneration. Chromium matched
+native output for 137 unchanged examples and 12 transformed BME280 diagrams
+across three GCC-checked profiles. Sixteen alternating temperature builds
+per wheel gave median 10.56 → 10.61 ms and median peak RSS 19,260 → 19,342
+KiB. No speed claim.
+
+### 75 · Reject recovered arguments masquerading as globals
+
+FreeRTOS-Kernel V11.1.0 (GCC POSIX port, seven kernel sources, timers and
+mutexes off/on) exposed a false pvParameters global in timers.c. Ignore
+the arguments between recovery fragments of an opaque invocation.
+Keep valid grouped objects and function pointers. 826 installed tests passed.
+
+With explicit definitions on sources alone and separately with GCC -E -P,
+the models contained all 81/104 exported function names from nm. Fresh,
+saved, CLI check and candidate Chromium agreed on 28 diagrams. The 137
+examples stayed identical. Raw input still misses macro-generated private
+tasks. Header guards depend on include context and preprocessing flattens
+the graph. Sixteen alternating full-profile builds per wheel on EPYC 9V45
+gave median 34.36 → 34.05 ms and median peak RSS 20,428 → 20,434 KiB.
+No speed claim.
+
+### 76 · Report skipped function wrappers
+
+FreeRTOS V11.1.0 raw profiles recovered 102/103 and 137/139 GCC object
+function names. Missing private task definitions were silent. Warn once
+per file at the first wrapper with no recovered declarator, using the
+existing worker result channel. CLI and Chromium located tasks.c:5748 and
+timers.c:748 in the full profile. GCC -E -P recovered every compiled name
+plus header helpers. Separately, overview header sets matched GCC -MM for
+all seven roots in both profiles (71 root/header pairs each).
+
+827 installed tests passed. Fresh, saved and candidate browser outputs
+matched for 28 kernel diagrams. The 137 examples were unchanged. Two
+16-pair full-profile runs gave 35.08 → 37.11 and 37.88 → 37.99 ms median
+with median peak RSS within 6 KiB. No stable speed difference established.
+
+### 77 · Preserve typedefs after standalone macros
+
+In nanopb 0.4.9.1 a standalone assertion consumed the following typedef
+as a global. Exclude typedef from possible declarator names after a type
+macro. Restored pb_byte_t and 11 uses plus 3 declaration links across three diagrams per
+profile. Consecutive unsupported assertions can still produce a false int
+global. Expanded input loses header-based visibility (36 exports per profile).
+
+828 installed tests passed. Source and GCC -E -P matched the 78/82 compiled
+function names with default versus malloc and 32-bit fields. Source header
+sets matched GCC -MM. Fresh and saved renders agreed. Chromium matched all
+12 diagrams and 137 unchanged examples. CI check flagged all three stale
+large-profile diagrams. Sixteen alternating large-profile builds per wheel
+gave median 18.64 → 18.67 ms and median peak RSS 19,526 → 19,522 KiB.
+
+### 78 · Keep synthetic type tokens out of global names
+
+Consecutive assertions in nanopb 0.4.9.1 produced a fictitious int global.
+Use the existing spelling map to reject substituted identifiers during
+recovery. Both profiles retained the bytes field, all 14 incoming byte-type
+links and 78/82 compiled function names. A lone unsupported invocation can
+still affect a following type. Use expanded input to check such declarations.
+
+829 installed tests passed. CI check detected all six stale source diagrams.
+Fresh, saved and Chromium renders agreed on 12 source/expanded diagrams,
+with 137 examples unchanged. Sixteen alternating large-profile builds per
+wheel gave median 19.90 → 19.74 ms and median peak RSS 19,532 → 19,496 KiB.
+
+### 79 · Avoid walking integer tables token by token
+
+No new lone-macro failure reproduced on nanopb or FreeRTOS. Profiling
+zlib v1.3.1 showed costly traversal of generated initializer lists. Read
+plain integer tables directly before normalizing separators. Expressions,
+comments, strings and syntax errors retain the grammar path.
+
+830 installed tests passed. Both wheels produced identical models and
+60 diagrams (15 roots, two profiles, raw and expanded). GCC matched
+152/154 functions and 60/59 root-header pairs with explicit build macros.
+Chromium matched native output and all 137 examples stayed unchanged.
+Two 12-pair alternating runs on EPYC 9V45, single-worker Project.run,
+gave default medians 85.1 → 76.7 and 81.4 → 73.3 ms. Compact medians
+83.9 → 77.7 and 84.3 → 74.9 ms. Median peak RSS stayed near 22,000 KiB.
+Three warm Chromium worker runs gave 354 → 200 ms median on default raw
+input (sequential batches). No general speed claim for other workloads.
+
+### 80 · Defer indexing explicit C names
+
+The first anonymous record triggered a full syntax tree walk. Check whether
+the generated base occurs in the source first. Index on a possible collision
+or after four distinct bases to bound repeated scans. All 15 collision and
+scaling controls through 1,250 nested records retained identical output.
+
+831 installed tests passed. Both wheels matched all model and diagram bytes
+for 88 zlib and FreeRTOS outputs. Candidate Chromium matched those diagrams
+and 137 examples. Twelve alternating pairs on EPYC 9V45, single-worker
+Project.run, gave compiler-expanded zlib and FreeRTOS medians of 192.7 →
+169.1 and 86.5 → 76.9 ms. Median peak RSS fell about 0.25 MiB in both.
+Warm Chromium worker medians (three runs, then reverse order) were 1157 →
+856 and 1248 → 873 ms for expanded zlib, 532 → 446 and 556 → 423 ms for
+expanded FreeRTOS. No consistent raw-source gain. Include context and
+macro expansion remain separate concerns when choosing the input.
+
+### 81 · Scan raw block comments in runs
+
+Profiling put source region scanning among the largest raw parsing costs.
+Skip to the first possible closing star before testing spliced delimiters.
+All 279,936 seven-character comment bodies over six delimiter and whitespace
+characters matched prior spans. The installed wheel passed 831 tests.
+Native CLI, API, snapshot replay and freshness checks agreed on zlib 1.3.1,
+FreeRTOS V11.1.0 and nanopb. Chromium matched their 100 diagrams and 137
+examples byte for byte.
+
+Twenty alternating fresh-process pairs on EPYC 9V45, single-worker
+Project.run, gave raw medians of 68.5 → 65.3 ms (zlib default), 31.3 →
+29.3 (FreeRTOS full) and 16.9 → 16.6 (nanopb large). Model hashes matched.
+Median peak RSS changed by at most 22 KiB. Five warm Chromium worker runs
+gave 218 → 204, 125 → 128 and 63 → 64 ms (nanopb small). Browser results
+varied. Numeric macro scanning remains a separate profiling target.
+
+### 82 · Simplify macro matching in plain source regions
+
+One active zlib CRC region had 4,098 numeric words in 4,108 matches.
+Without slash, quote or backslash, match complete word runs with the
+existing replacement callback. Skipping numbers outright would change
+low-level handling of malformed defines. All 100,000 differential cases
+matched. The installed wheel passed 832 tests. Both Chromium wheels
+matched 237 native diagrams, including zlib, FreeRTOS and nanopb.
+
+On EPYC 9V45, alternating only the matcher over zlib 1.3.1 crc32.h,
+four 20-pair batches across default and compact profiles improved in
+79/80 pairs. Median preprocessing fell from 6.57–6.82 to 5.42–5.67 ms.
+Peak traced allocation stayed near 1.17 MB. Fresh-process model hashes
+matched across all four project profiles, median peak RSS within 42 KiB.
+Compact warmed builds improved in 34/40 pairs. Default whole builds and
+browser timings varied. No general speed claim.
+
+### 83 · Reject malformed Python overrides
+
+Project.load accepted variables=["ab"] as a=b, silently changing a zlib
+diagram title. False could suppress overrides or leak TypeError. Require
+mappings before merging defines and variables. Empty and read-only mappings
+still work. Rejected calls preserved all prior CLI outputs.
+
+839 installed tests passed. CLI freshness checks and snapshot replay agreed.
+Chromium matched 237 native diagrams. Twelve alternating fresh-process pairs
+on EPYC 9V45 with valid template variables and defines gave identical model
+and diagram hashes. Median load plus read-only check was 92.0 → 86.7 ms
+(zlib default) and 36.3 → 35.9 ms (nanopb large), peak RSS medians within
+44 KiB. Timings are controls only.
+
+### 84 · Isolate layout variables from build definitions
+
+With a shared YAML anchor, --var PB_ENABLE_MALLOC=1 changed nanopb's
+small build from 37 to 41 pb_decode.c functions. Project.load now isolates
+layout edits and copies nested caller variables. The API and CLI retained
+the 37 compiled symbols with an explicit root. Snapshot replay and CLI
+freshness agreed. Direct edits to project variables still affect later runs.
+
+841 installed tests passed. Chromium matched 237 baseline diagrams plus
+the equivalent nanopb layout configured in YAML. Twelve alternating pairs
+on EPYC 9V45 retained identical control model and diagram hashes. Median
+load plus read-only check was 90.7 → 88.2 ms for zlib and 35.3 → 36.0 ms
+for nanopb. Median peak RSS differed by at most 26 KiB. No speed claim.
+
+### 85 · Keep legacy profile settings local
+
+An unselected profile sharing YAML anchors dropped pb_encode.c and disabled
+visibility grouping in every inherited nanopb view. Apply legacy defaults
+in new section mappings, preserving explicit nested settings. Default,
+decode-only and full views now match 78, 48 and 82 compiled functions.
+Fresh, reused, saved and CLI freshness results agreed. Explicit roots,
+variables, defines and external rename rules matched across API and CLI.
+
+843 installed tests passed. Chromium matched 237 controls and eight profile
+diagrams. Twelve alternating pairs on EPYC 9V45 retained identical control
+hashes. Median load plus read-only check was 103.1 → 100.9 ms for zlib and
+47.8 → 43.5 ms for nanopb. Median peak RSS differed by at most 52 KiB.
+Shared host load varied. No speed claim.
+
+### 86 · Preserve explicit working-directory root identity
+
+With a second pb_decode.c outside the configured sources, both nanopb
+profiles passed check --up-to-date against the wrong file. Keep existing
+./ and .\ paths for the fresh-build identity check. Both now reject the
+collision before writing. Basename selection, selected source paths and
+offline replay still work. Verified inherited YAML from a separate CI cwd.
+
+845 installed tests passed. Chromium matched 245 native diagrams on valid
+inputs. Twelve alternating pairs on EPYC 9V45 retained control model and
+diagram hashes. Median load plus read-only check was 87.9 → 88.4 ms for
+zlib and 36.7 → 36.0 ms for nanopb, peak RSS medians within 34 KiB.
+Portable file_specific keys still need forward slashes.
+
+### 87 · Match file_specific paths across platforms
+
+In two inherited nanopb profiles, backslash keys left five include links
+instead of zero and one. Normalize only key separators before layer merges
+and when resolving edited settings. Reject duplicate path spellings within
+a mapping. Exact paths still precede basenames. Regexes remain unchanged.
+
+847 installed tests passed. Both separator styles gave identical model
+bytes, diagrams, CLI freshness and saved replay. Chromium matched 247
+native diagrams. Twelve alternating pairs on EPYC 9V45 kept control hashes
+unchanged. Median load plus read-only check was 84.0 → 83.3 ms for zlib
+and 36.8 → 36.9 ms for nanopb, peak RSS medians within 42 KiB. No speed
+claim. Paths remain source-relative without a leading ./ prefix.
+
+### 88 · Distinguish top-level paths from basename rules
+
+Leading ./ or .\ left five links in two nanopb views instead of zero
+and one. Both BME280 profiles retained four links at depth zero. Apply
+the same exact key to settings and roots. Nested relative spellings merge
+across layers, while ./main.c stays specific to the top level. Bare names,
+regexes, CLI root identity and parent components keep their semantics.
+
+849 installed tests passed. Saved replay and CLI freshness agreed.
+Chromium matched 251 native diagrams. Under variable shared load, twelve
+alternating pairs with active overrides retained control hashes. Median
+load and check on EPYC 9V45 took 106.7 → 106.4 ms for zlib and 51.5 →
+47.4 ms for nanopb. Peak RSS medians differed by at most 2 KiB. No speed
+claim.
+
+### 89 · Reject include renames that merge distinct headers
+
+Renaming pb_common.h to pb.h in nanopb silently reduced five include links
+to three and passed freshness checks in both profiles. Use the existing
+collision check with the renderer’s header identity. Alternate paths to one
+header and explicit removal still work. Both CLI and API rejected the bad
+rule before writing. Corrected rules restored five links and saved replay.
+
+850 installed tests passed. Chromium matched 251 controls, rejected both
+collisions and matched four successful builds around them. Twelve alternating
+pairs with include renames on EPYC 9V45 retained model and diagram hashes.
+Median load and check was 93.8 → 92.1 ms for zlib and 40.8 → 40.9 ms for
+nanopb, peak RSS medians within 34 KiB. No speed claim. Cross-category
+type renames can still create ambiguous names.
+
+### 90 · Reject conflicting typedef names
+
+Renaming zlib’s compress_func to config produced two config classes and
+lost the callback link. Check surviving typedefs across aliases and records
+in each changed file before rewriting references. Separate tags remain valid.
+Both nanopb profiles previously passed a conflicting rename in CI check.
+The installed API and CLI now reject it before writes, preserving prior
+outputs. Corrected rules matched saved replay and Chromium in both profiles.
+
+855 installed tests passed. All 137 example diagrams matched. Twelve
+alternating single-worker pairs on EPYC 9V45 with valid typedef renames
+retained model and diagram hashes. Median load and check took 86.9 → 87.3 ms
+for zlib and 37.6 → 38.2 ms for nanopb, median peak RSS within 124 KiB.
+No speed claim. This check does not infer collisions across files.
+
+### 91 · Check typedef destinations across visible headers
+
+In zlib 1.3.1, alloc_func → uInt across zlib.h and zconf.h silently passed
+freshness checks with 42 of 44 usage links in both profiles. The include
+graph now checks surviving destinations with different original names.
+Independent files and repeated declarations retain their scope. Visibility
+depends on modeled includes, so unseen compiler dependencies remain a limit.
+
+857 installed tests passed. CLI and API preserved prior outputs on rejection.
+Chromium matched both rejections and valid recovery. All 137 examples matched.
+With valid renames, 24 alternating pairs retained model and diagram hashes.
+Median wall/CPU ms on EPYC 9V45 were 129/108 → 115/104 for zlib and
+51/50 → 53/51 for nanopb, peak RSS medians within 12 KiB. An initial
+12-pair run was slower on both projects. No reliable speed conclusion.
+
+### 92 · Reject NUL characters in decoded C input
+
+With zlib’s inffast.h saved as unmarked UTF-16LE, inflate_fast disappeared
+from both profiles while build and freshness check passed. Report the file
+and physical line before preprocessing. This catches decoded NULs without
+guessing encodings. Escaped C literals and marked UTF-16/32 still work.
+
+859 installed tests passed. API and CLI preserved previous outputs. The
+Chromium worker matched both errors and recovery. All 137 examples matched.
+Twelve alternating single-worker pairs on EPYC 9V45 retained model and
+diagram hashes. Median load and check took 94.1 → 95.0 ms for zlib and
+39.2 → 41.6 ms for nanopb, median peak RSS within 120 KiB. Isolated NUL
+searches took about 11 and 1 µs per corpus. No end-to-end speed claim.
+
+### 93 · Stop generation on unresolved merge markers
+
+In a split source/include BME280 fixture, both profiles accepted a Git
+conflict at bme280.h line 85. Freshness checks passed with two APIs and
+HEAD as a return type. GCC rejected the header. The existing token check
+now reports the opening marker in selected code, excluding comments and
+literals. This does not diagnose general incomplete declarations.
+
+861 installed tests passed. CLI and reused Project preserved existing files.
+Chromium matched both rejections and recovery. All 137 examples matched.
+Twelve alternating single-worker pairs on EPYC 9V45 retained model and
+diagram hashes. Median load and check took 87.0 → 86.0 ms on zlib and
+37.3 → 36.5 ms on nanopb, median peak RSS within 68 KiB. No speed claim.
+
+### 94 · Diagnose prototypes lost to incomplete records
+
+Removing the closing brace and semicolon at nanopb pb_decode.h line 57
+hid all 15 prototypes and made pb_decode private in both configured builds.
+GCC rejected the header. Check file-scope recovery nodes for prototypes
+parsed as fields of an unclosed struct or union. Report the opening line
+(29) and first affected function. Ambiguous partial fields still recover.
+
+866 installed tests passed. CLI, reused Project and Chromium rejected the
+broken header in both profiles and overview. Disk outputs survived and
+correction restored the original diagrams. All 137 examples matched.
+Twelve alternating single-worker pairs on EPYC 9V45 retained model and
+diagram hashes. Median load and check took 92.2 → 91.7 ms for zlib and
+37.7 → 37.5 ms for nanopb, median peak RSS within 120 KiB. No speed claim.
+
+### 95 · Recover parenthesized API names behind annotations
+
+On Lua 5.4.7 (62 files), 26 of 154 public header function names matched
+GCC preprocessing. The grammar read 128 as functions returning functions.
+Recognizing built-in and local return types restored 122 names. Ambiguous
+signatures now warn once per file. Explicit export definitions on the
+three API headers gave all 154 names and byte-identical Chromium output.
+The full unconfigured tree still differs across runtimes on 32/34 diagrams,
+as before. Header line differences stayed identical. One source visibility
+difference surfaced for a misparsed lua_Unsigned return in lapi.c.
+
+868 installed tests and 137 unchanged examples. CLI check and saved replay
+matched. Twelve alternating EPYC 9V45 single-worker pairs took 149 → 161 ms
+median on Lua, 88 → 91 on zlib and 37.6 → 37.2 on nanopb. Control hashes
+matched. Twenty more Lua pairs took 158.4 → 158.9 ms with median peak RSS
+24918 → 24972 KiB. No consistent speed change.
+
+### 96 · Align annotated return types across runtimes
+
+On Lua 5.4.7, switching the same parser from UTF-8 to UTF-16 split
+lua_newthread into a false global and a call. Retry affected file-scope
+declarations with the opaque prefix represented by one type token, retaining
+the original spelling and offsets. GCC confirmed lua_State * and lua_Unsigned
+returns. Replaying all 62 files byte-for-byte, including lua.hpp omitted
+from the earlier browser fixture, reduced differing diagrams from 32/34 to
+zero. All three header views matched too. Overview recovers 148 of 154
+public names. Explicit export definitions retain all 154 in the API view.
+
+870 installed tests passed. CLI check, saved replay and 137 examples matched.
+Twelve alternating EPYC 9V45 single-worker pairs took 157.7 → 163.6 ms
+median on Lua, 96.0 → 97.1 on zlib and 37.9 → 40.0 on nanopb. Median peak
+RSS stayed within 42 KiB. Control hashes matched. Other unsupported syntax
+can still recover differently across runtimes.
+
+### 97 · Recover annotated returns from named parameters
+
+Reuse the file's type-name scan for simple named parameters, including later
+prototypes. Exclude known function-like macros from this inference. Lua 5.4.7 overview now matches
+154/154 GCC public names (previously 148). The six missing prototypes also
+correct private visibility on their definitions. Explicit export settings
+remain appropriate for ambiguous types and compiler-specific annotations.
+
+872 installed tests passed. Native and Chromium agreed on 34 overview and
+two sets of three header diagrams. Explicit exports and 137 example diagrams
+were unchanged. CLI build, freshness check and saved replay agreed. Twelve
+paired single-worker medians on EPYC 9V45, load and check in ms, were Lua
+173.1 → 176.0, zlib 101.7 → 93.5 and nanopb 48.3 → 45.0. Median peak RSS
+changed by at most 58 KiB. No speed claim.
+
+### 98 · Preserve annotated signatures inside linkage blocks
+
+Share the file-scope walk between recovery and extraction, including extern
+"C" blocks. Keep signed and unsigned return spellings. SQLite 3.46.1 overview
+missed eight GCC functions and dropped return tokens on 269 others. All 291
+now match GCC names and preprocessed return types after removing the export
+prefix. Overview includes eight optional APIs. Explicit empty defines still
+give exactly 291 and identical bytes. Macro-generated names can still need
+compiler preprocessing, especially when a macro shares a typedef name.
+
+873 installed tests passed. CLI, saved replay, freshness checks and Chromium
+agreed on both SQLite views. All 137 examples stayed identical. Lua retained
+154 public names and restored three internal unsigned int spellings. Twelve
+paired single-worker load/check medians on EPYC 9V45 in ms were SQLite
+64.9 → 69.8, Lua 151.6 → 152.5 and zlib 100.8 → 99.8. SQLite recovery cost
+2,384 KiB extra median peak RSS. Controls changed by at most 6 KiB.
+
+### 99 · Reduce annotated header recovery memory
+
+Release the original tree before reparsing and pass the completed buffer
+directly to Tree-sitter. Two sets of 12 alternating single-worker load/check
+pairs on EPYC 9V45 reduced SQLite 3.46.1 median peak RSS from 26,266 to
+24,470 KiB and 26,260 to 24,472 KiB. Median times were 80.9 → 80.8 and
+82.4 → 80.9 ms. Lua, zlib and nanopb RSS varied by at most 48 KiB.
+No speed claim. All four model and diagram hashes matched their baselines.
+
+873 installed tests passed. SQLite retained 291 GCC functions with matching
+return types, 44 usage links and eight optional overview APIs. CLI build,
+freshness and replay passed. Chromium matched native SQLite and Lua views
+and 137 examples. Tree-sitter 0.23.2 also matched the SQLite overview.
+
+### 100 · Keep opaque declarations separate from the next prototype
+
+Lua 5.4.7 ltm.h:71 produced a global named LUAI_FUNC. GCC confirms it belongs
+to the next prototype. Preserve the boundary for standalone uppercase wrappers ending
+in a statement and warn once per file. Use compiler preprocessing to recover
+wrapped declarations. Without them two Lua table definitions now appear
+private. CLI and candidate Chromium agreed on the isolated line 71 warning.
+
+874 installed tests passed. Native and Chromium matched 137 examples, Lua
+(154 public names) and SQLite (291 configured functions). Two sets of 12 paired
+single-worker load/check medians on EPYC 9V45 in ms were Lua 187 → 199
+and 201 → 198, SQLite 110 → 148 and 101 → 112. SQLite slowed under
+variable load despite no uppercase calls in its active grammar input.
+Zlib and nanopb medians moved under 3 ms. Median peak RSS changed by
+at most 124 KiB. Recheck SQLite timings on a dedicated runner.
+
+Milestone gap: the SQLite PlantUML download matched native on desktop and
+mobile, but the oversized preview reported a misleading config location.
+Retest the final versioned wheel and refresh release notes before publishing.
+
+### 101 · Separate preview failures from source diagnostics
+
+SQLite 3.46.1 exceeded the renderer's 8192-pixel limit. Studio blamed
+c2puml.yaml:1 even when the renderer failed to load. Preview errors now
+open the current PlantUML. Limit messages suggest narrowing the view or
+exporting. Actual YAML errors still navigate to their source.
+
+Chromium at 375×812 touch and 1440×900 recovered from blocked renderer
+loads. Candidate SQLite downloads matched native configured and overview
+output (75,241 and 79,929 bytes). Bundled 2026.3.0 exports were unchanged
+from the prior Studio build. They still differ from native 2026.3.0 on
+sqlite3_value_double. Recheck the versioned wheel before release.
+31 browser, 17 Studio unit and 874 installed Python tests passed.
+
+### 102 · Fit a new preview loaded behind PlantUML
+
+After pinch and pan, opening SQLite's oversized result as text and selecting
+another header carried 396% zoom onto a 100-function diagram. Its height
+reached 6,661 px on a 375×812 touch viewport. Request fit before checking
+visibility so the existing resize observer completes it on reveal. Switching
+views of the same image retains manual zoom.
+
+Chromium matched manual fit on phone and 1440×900 desktop. SQLite exports
+matched native candidate bytes and prior browser bytes for 2026.3.0.
+Both runtimes preserved edits, selected diagram and downloads after ZIP
+reopen. The regression failed before the fix (2,004 px in 537 px).
+31 browser, 17 Studio unit and 874 installed Python tests passed.
+
+### 103 · Prefer the project config over nested dependencies
+
+Import order selected a vendor SQLite view instead of app.puml in a
+106-file firmware ZIP. Prefer the shallowest conventional config. Equal
+depth keeps import order. Existing selections and ZIP metadata still win.
+
+Chromium with released and candidate wheels opened the application on
+375×812 touch and 1440×900 desktop. Folder and ZIP imports, flag edits,
+native CLI byte comparisons and ZIP reopen passed. The form edit took
+0.83–0.96 s to appear in text. Through reopen, 23 taps or 18 clicks,
+excluding picker interactions. Explicit vendor selection also restored.
+32 browser, 17 Studio unit and 874 installed Python tests passed.
+Duplicate basenames still require file filters before root selection.
+
+### 104 · Duplicate input recovery
+
+Bosch BME280 plus a second board's `common.h` exposed identical paths
+relative to separate source folders. A diagram root cannot disambiguate
+parser inputs. The diagnostic now explains when to use a common parent
+and an explicit exclusion. Studio opens the config instead of a random
+header, including with the released wheel. No implicit filtering.
+The corrected CLI and API reproduced the selected header. All 137
+baseline diagrams matched and 875 installed tests passed. Seven paired
+single-worker checks under concurrent browser load preserved model and
+diagram hashes. Median zlib / nanopb wall times were 184 / 92 → 180 / 113 ms
+and median peak RSS stayed within 0.1 MiB. No speed claim.
+
+### 105 · Flag conflicting local includes in Studio
+
+GCC -MM on a modified BME280 example selected ../include/common.h at
+humidity.c:12. Excluding it brought in OtherBoard from other/common.h
+without notice. Studio now warns at that active quoted include and names
+both paths. Correcting the filter clears the warning. Model keys, saved
+edges and output names still require unique basenames. Native consumers
+must verify their filters. Compiler search paths remain outside this check.
+
+875 installed tests and 137 candidate browser diagrams matched expectations.
+Seven warm Chromium worker runs per filter on the same input gave median
+conflicting / corrected times of 44 / 45 → 40 / 46 ms. Both outputs stayed
+byte-identical to native. No speed claim.
+
+### 106 · Native filtered-header diagnostics
+
+The modified BME280 humidity example previously produced OtherBoard with
+empty CLI stderr despite GCC -MM selecting ../include/common.h. The parser
+now reports both paths at line 12 using active quoted include positions and
+filtered inputs. Correcting the filter clears the warning. Studio deduplicates
+the native report. No extra file reads, model schema changes or implicit filters.
+Unscanned directories and compiler search paths remain outside native checks.
+
+877 installed tests passed. Chromium matched 137 baseline diagrams and both
+firmware outputs. Twelve alternating single-worker checks under browser load
+on EPYC 9V45 preserved model and diagram hashes. Median wall times in ms
+were zlib 143 → 144 and nanopb 71 → 68. Median peak RSS rose by at most
+110 KiB. No speed claim.
+
+### 107 · Reproducible upstream qualification
+
+The previous upstream runs were manual. Workflows 02 and 10 now exercise
+the installed wheel against pinned Lua, SQLite (public header), zlib and
+nanopb inputs. See [scope and reproduction](docs/benchmarks.md). FreeRTOS
+and Bosch are still separate audits. No upstream source trees are shipped.
+
+Offline replay on EPYC 9V45 matched GCC for 154 Lua public names, 291 SQLite
+return signatures, 230 definitions and 68 root-to-header memberships.
+Median native load through render times in that order of projects were
+168, 52, 77 and 21 ms. CLI and candidate Chromium matched all 53 outputs.
+877 installed tests passed. A corrupt cache failed verification.
+Three focused views rendered as SVG and PNG. The SQLite view escapes
+double pointers that PlantUML can interpret as bold in default signatures.
+
+### 108 · Embedded compiler profiles
+
+FreeRTOS-Kernel V11.1.0 POSIX with timers and mutexes recovered 137/139
+GCC definitions. Both private macro tasks remain scored as misses (F1
+0.9928). A simulated third miss, vTaskStartScheduler, failed qualification.
+Bosch BME280 v3.5.1 double precision matched 39 definitions and 11 transitive
+header memberships. Its focused device view rendered both expected type links.
+
+Offline installed-wheel replay passed 877 tests and matched CLI and Chromium
+on 64 diagrams. Two five-sample batches on EPYC 9V45 gave kernel medians of
+33 and 80 ms and Bosch medians of 9 and 15 ms under varying concurrent load.
+Peak RSS stayed below 21 MiB for both. No speed claim.
+
+### 109 · Literal double pointers
+
+PlantUML hid both double pointers in SQLite’s sqlite3_prepare_v2 as bold markup.
+Escape repeated pairs in default declarations after shortening. The gallery now
+uses default signatures and checks rendered SVG text. PNG confirmed both pairs.
+878 installed tests passed, 137 example diagrams unchanged. Offline native
+and Chromium agreed on 64 diagrams. Only two Lua views and one SQLite view
+changed, exclusively by adding escapes.
+
+### 110 · Verify compiler-expanded task signatures
+
+The seven raw FreeRTOS units lack the port macro body (137/139). Separately
+gate both private task signatures via GCC preprocessing and installed CLI
+stdin (2/2). A renamed output failed the comparison. Raw median 54.8 ms
+(38.1–58.8), 20.9 MiB peak on EPYC 9V45, Python 3.12.16. All 64 raw
+diagrams unchanged across six projects and matched Chromium. 878 tests passed.
+
+### 111 · Skip ordinary C between directive markers
+
+Literal regex prefixes and first-character dispatch reduced median region
+scanning over 15 alternating pairs (EPYC 9V45, Python 3.12.16). Lua 20.9→18.9,
+zlib 12.5→11.2 and FreeRTOS 13.8→9.8 ms. Full builds were noisy over 30
+same-core pairs. Lua 148.4 (134–303)→148.9 (134–375) ms, FreeRTOS 89.6
+(47–167)→81.0 (58–164) ms. No general speed or RSS claim. Matched 20,000
+differential inputs, six project models and 64 native/CLI/Chromium diagrams.
+878 installed tests passed.
+
+### 112 · Keep opaque tags within a translation unit
+
+An unrelated C file supplied the only State definition and produced a false
+User → Private edge. Require a shared translation unit for unique tag bindings,
+retaining later completions and bounding repeated graph walks. GCC C11, CLI
+freshness, JSON and Chromium verified both cases. 880 installed tests passed.
+137 examples and 64 upstream diagrams unchanged. Parsing dominated profiling.
+14 alternating same-core pairs (EPYC 9V45, Python 3.12.16) gave Lua medians
+147 (132–200)→143 (133–198) ms and zlib 83 (69–160)→84 (72–106) ms.
+No reliable end-to-end speed gain.
+
+### 113 · Preserve valid late completions despite disconnected tags
+
+A second, unrelated State definition erased the original dependency. Model
+and renderer now share a fallback for completions in the same translation
+unit. Six GCC C11 cases checked bare and typedef-backed tags, later sibling
+headers and conflicting consumers through CLI/API and Chromium. 882 installed
+tests passed, 64 upstream and 137 example diagrams unchanged. Declaration
+extraction dominated Lua. Across 14 same-core pairs (EPYC 9V45, Python 3.12.16),
+Lua took 168 (148–393)→168 (136–242) ms, zlib 72 (68–131)→74 (67–81) ms.
+No reliable speed change.
+
+### 114 · Resolve conflicting tag completions per diagram
+
+Earlier and later consumers of a shared opaque tag now retain their own
+links. The combined view omits the disputed edge. Verified eight GCC C11
+cases with renames, JSON, installed CLI/API and Chromium, plus stale snapshot
+replay. 884 tests passed, 137 examples and 64 upstream diagrams unchanged.
+100/400/800 consumer renders took 5/20/42 ms median. Lua full builds across
+14 alternating pairs took 135→136 ms (EPYC 9V45, Python 3.12.16).
+
+### 115 · Qualify the expanded SQLite implementation
+
+Reuse the verified SQLite 3.46.1 archive. GCC 14.2 produced 90,357 lines.
+Matched 2,534 function definitions by name and linkage and six selected
+pointer relationships. Negative controls caught altered linkage and edges.
+Offline wheel median 613 ms (566–661), 78.1 MiB peak on EPYC 9V45, Python
+3.12.16, excluding preprocessing. Chromium matched all 65 diagrams. The
+original 64 stayed identical. 884 tests passed. Raw macro coverage remains
+separate from this compiler-expanded check.
+
+### 116 · Preserve return types after opaque prefixes
+
+Recovered 19 lost Lua return types across five diagrams. Raw helpers already
+rendered private, but their header supplies static storage. GCC checks now
+separate 154 public names, 339 external definitions plus 19 raw non-static
+extras, and 339/339 after expansion. 885 installed tests passed. 65 diagrams
+matched Chromium and 137 examples stayed identical. Lua median 147→145 ms
+over 14 alternating pairs (EPYC 9V45, Python 3.12.16), no speed claim.
+
+### 117 · ASCII conditions in explicit profiles
+
+Lua 5.4.7 lctype.h:21 failed on `'A' == 65`. The five-file slice now
+selects llimits.h like GCC, with identical API, CLI and Chromium output.
+Full Lua still needs preprocessing for function-like calls. Raw and expanded
+scores stayed separate. 890 installed tests passed, 65 upstream and 137
+example diagrams unchanged. Repeat medians in ms over 14 alternating pairs
+(EPYC 9V45, Python 3.12.16) were Lua 185→174 and zlib 96→92. Shared-host
+variance and mixed first-run results preclude a speed claim.
+
+### 118 · Skip ordinary runs during source checks
+
+Expanded SQLite load through diagrams (EPYC 9V45, Python 3.12.16, one CPU,
+two warmups, 12 alternating pairs per order) fell from 802→722 and
+763→705 ms median. Faster in 20/24 pairs, overlapping ranges, peak RSS
+71.6→72.0 MiB. Smaller controls varied, including zlib 100→100 and
+76→83 ms. Diagnostic matches and offsets agreed on all seven inputs and
+20,000 randomized strings. 890 installed tests passed. 65 upstream diagrams
+matched API, CLI and Chromium and 137 examples stayed byte-identical.
+
+### 119 · Avoid indexing type names for ordinary identifier hits
+
+SQLite's generated sqlite3_trace record name also appears in function names.
+Skip confirmed ordinary identifiers, with a 64-probe budget before falling
+back to the full index. Expanded SQLite load through diagrams (EPYC 9V45,
+Python 3.12.16, single CPU, two warmups, 12 alternating pairs per order)
+fell from 478→413 and 557→477 ms median, faster in 23/24 pairs. Peak RSS
+fell from about 72 to 60 MiB. Smaller controls varied (zlib 79→90 and
+83→84 ms). Seven model hashes, 47 collision controls, 65 API/CLI/Chromium
+diagrams and 137 examples stayed identical. 891 installed tests passed.
+
+### 120 · Simplify function-body scanning
+
+Literal starts let the regex engine skip ordinary code. Median compaction
+CPU time fell across seven profiles (14 pairs, EPYC 9V45, Python 3.12.16),
+including expanded SQLite 47→28 ms and Lua 10→8 ms. Whole builds varied
+(12 then 24 alternating pairs, one CPU). SQLite medians 426→423 and
+654→617 ms, peak RSS near 60 MiB. Zlib 93→106 and 106→115 ms. No general
+speed claim. Matched spans and token kinds on 30,000 randomized strings,
+all seven models, 65 API/CLI/Chromium diagrams and 137 examples.
+891 installed tests passed.
+
+### 121 · Protect linked snapshots during staged writes
+
+Rechecked #425 with fresh processes per sample, one warmup, alternating
+order, one EPYC 9V45 CPU and Python 3.12.16. Zlib wall medians over 32
+pairs were 73.56→72.51 ms (ranges 64–94 and 66–116), CPU 73.56→72.50 ms,
+peak RSS medians within 8 KiB. The slowdown did not reproduce. Eight pairs
+per other profile preserved model and diagram hashes. No general speed claim.
+
+Both transform and generate replaced the input when model.json linked to
+the destination. Register resolved saved inputs with batch preflight.
+Installed CLI rejected both collisions without changing bytes and succeeded
+with separate targets. 893 installed tests passed.
+
+### 122 · Function declarations through included typedefs
+
+GCC C11 and nm confirmed an exported driver function declared via a
+function typedef in a separate header. It previously appeared as a global
+and its definition rendered private. Resolve bare declarations from one
+reachable provider, keeping pointer objects and declaration order intact.
+No saved schema change. Include reachability does not model textual order
+or types supplied solely by sibling consumers. Installed CLI outputs
+matched with one and two workers. 894 installed tests passed.
+
+### 123 · Follow bare function aliases across headers
+
+GCC C11 and nm confirmed a public function through two aliases across
+three headers. Each step now requires one provider reachable from the
+declaring header. Cycles and pointer aliases stop resolution. Include-order
+limits from pass 122 remain. One and two CLI workers agreed, 895 installed
+tests passed and 138 example renders plus 65 upstream diagrams were unchanged.
+
+### 124 · Resolve handlers supplied by earlier sibling headers
+
+GCC C11 and nm confirmed a public driver function previously shown private
+when a board header included types.h before api.h. Without a reachable
+provider, require a unique co-visible typedef directly included earlier by
+every immediate parent. Missing order or disagreement stops inference.
+This cannot reconstruct conditional guard state. Serial and two-worker CLI
+outputs matched. 896 installed tests passed, 138 example renders and 65
+upstream diagrams unchanged.
+
+### 125 · Copy only mutable handler records
+
+GCC C11 -aux-info confirmed 1,024 generated extern declarations sharing
+a three-parameter function typedef in another header. Copy each function
+and parameter separately, sharing immutable strings. On EPYC 9V45, Python
+3.12, one pinned CPU, installed Project.load through run (jobs=1), two
+warmups then 24 alternating pairs, median fell from 27.09 to 17.07 ms.
+Repeat medians were 26.35 (22.88–39.27) and 16.18 (14.51–21.36) ms.
+Both processes peaked at 31,104 KiB. Serial and parallel CLI matched.
+896 installed tests passed. Seven upstream model and diagram hashes and
+138 example renders matched. No general speed or memory gain claimed.
+
+### 126 · Resolve repeated function types once per file
+
+Added three typedef aliases to the generated driver workload from 125.
+GCC C11 -aux-info and both wheels agreed on all 1,024 declarations.
+Per-file reuse cut visibility calls from 4,096 to four without sharing
+mutable parameters. Same setup as 125, two runs of 24 alternating pairs.
+Median ms fell from 19.69 to 19.13 and 18.90 to 15.95 (40/48 faster,
+overall ranges 16.70–56.93 and 14.61–30.61). Both peaked at 31,104 KiB.
+No upstream speed claim. Seven model and diagram hashes, serial and
+two-worker CLI and 138 examples matched. 896 installed tests passed.
+
+### 127 · Avoid copying expanded source for literal hashes
+
+SQLite 3.46.1 expanded C contains 25 hashes but no directives. Skip
+region assembly when no hash can begin a directive. Possible comment
+endings, splices and digraphs retain the scanner. No missed directives
+against source_regions on 30,000 randomized inputs (seed 127).
+
+Installed load through run, one EPYC 9V45 CPU, Python 3.12, jobs=1,
+two warmups then 16/16/24 alternating pairs. SQLite peak KiB fell
+61,712→59,180, 61,708→59,120 and 61,896→59,320. Median ms varied
+434→407, 454→462 and 484→487 (last ranges 392–560 and 383–571).
+Zlib 71→80 over six pairs then 88→84 over 24. No speed claim.
+900 installed tests passed. Seven model and diagram hashes and 138
+example renders matched.
+
+### 128 · Resolve stringified include aliases at the point of use
+
+GCC C11 -MM and -E selected boards/a.h then boards/b.h through aliases
+to STR(BOARD) across a redefinition. The old CLI skipped both. Reuse the
+existing two-stage stringifier after whole-alias resolution in explicit
+profiles. An undefined wrapper still warns. Installed check, CLI and API
+agreed on the three-file project. 901 installed tests passed. Seven model
+and diagram hashes and 138 examples matched. Six alternating pairs per
+profile (same setup as 127) gave Lua 135→137 ms and zlib 72→71 ms
+medians. No speed claim.
+
+### 129 · Follow aliases to either stringification wrapper
+
+A board selector aliased the outer wrapper and later switched to a
+wrapper with an aliased inner function. GCC C11 -MM and -E found two
+headers. The old CLI skipped both. Stop object-alias lookup at a function
+name and check both wrapper signatures. Cycles and single-stage calls
+still warn. Installed check, CLI and API matched GCC order and both links.
+902 tests passed, seven model and diagram hashes and 138 example renders
+matched. Six alternating pairs per profile as in 127 gave expanded SQLite
+377→377 ms and Lua 144→148 ms medians. No speed claim.
+
+### 130 · Display repeated header signatures once
+
+GCC C11 and nm confirmed two functions in a driver with a prototype
+and inline definition plus repeated extern and ordinary declarations.
+The installed default CLI now shows two header lines instead of four.
+The source definition, all model records and custom formatting remain.
+Unnamed padding is intentionally omitted, so diagrams cannot prove layout.
+903 installed tests passed. Seven model and diagram hashes and 138 examples
+matched. Six pairs as in 127 gave Lua 136→130 ms and zlib 69→73 ms
+medians. No speed claim.
+
+### 2026.4.0 migration notes
+
+- **Regenerate saved models from C** after upgrading or downgrading.
+  Rebuild after source or flag changes. Snapshot generation checks paired
+  model integrity and honors project name overrides, but cannot detect
+  source changes. Omit `-s` for offline replay.
+- **Check selectors and stage options.** Explicit source directories must
+  exist. Use `--root '*.h'` for header-only projects. Check filters, roots,
+  template and model destinations with `c2puml check`. Apply defines and
+  jobs during parsing, rules during transformation and layouts during
+  generation, or run a full build.
+- **Review changed diagrams.** C type identity, callback and array links,
+  linkage and global declarations now reflect more of the selected source.
+  Explicit builds handle more local declaration macros and include forms.
+  Macros remain file-local. Supply shared defines or preprocess externally.
+- **Expect earlier diagnostics** for duplicate YAML keys, invalid patterns,
+  unfinished comments and literals, and unsafe output paths. Inspect warnings
+  for skipped includes even with parallel parsing. Piped input uses file
+  decoding rules and redirected diagrams use UTF-8.
+- **Use writable output directories** for staged replacement. Omit the
+  transform destination for in-place updates. Batch recovery attempts
+  rollback and retains backups if recovery fails.
 
 ### Publication checklist
 

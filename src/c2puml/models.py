@@ -227,15 +227,22 @@ class FileModel:
     include_order: list[str] = field(default_factory=list)
 
     def __post_init__(self):
+        # Transient parser evidence, outside the saved model fields.
+        self._possible_handlers: dict[int, tuple[int, str]] = {}
+        self._function_types: dict[str, Function | str] = {}
+        self._quoted_includes: dict[str, int] | None = None
         if not self.name:
             self.name = PureWindowsPath(self.file_path).name
 
     def _qualify_tag(self, kind: str, name: str) -> None:
         """Keep the ordinary identifier free for a distinct typedef."""
         records = getattr(self, kind + "s")
+        qualified = f"{kind} {name}"
+        if qualified in records:
+            raise ValueError(f"{self.name}: cannot overwrite existing {qualified!r}")
         record = records.pop(name)
         record.tag_name = name
-        record.name = f"{kind} {name}"
+        record.name = qualified
         records[record.name] = record
         children = self.anonymous_relationships
         if name in children:

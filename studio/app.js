@@ -20,6 +20,7 @@ import {
   importFiles,
   exportZip,
   saveProject,
+  markOpened,
   loadProject,
   listProjects,
   deleteProject,
@@ -44,6 +45,7 @@ import {
 init();
 let p,
   saveTimer,
+  version,
   serial = 0,
   unsaved = false;
 const closed = new Set();
@@ -94,7 +96,7 @@ async function flush() {
   clearTimeout(saveTimer);
   const seq = ++serial;
   try {
-    await saveProject(p);
+    await saveProject(p, version);
     if (seq === serial) {
       unsaved = false;
       saved("Saved locally");
@@ -147,6 +149,7 @@ const out = output(
   },
   pane,
   saveZip,
+  persist,
 );
 function profileNames(project, config = project.config) {
   if (!config) return [];
@@ -192,7 +195,7 @@ function syncExampleLink() {
     history.replaceState(null, "", url);
   }
 }
-function refresh() {
+function refresh(restoring = false) {
   $("#name").textContent = p.name;
   document.title = p.name + " · c2puml Studio";
   const names = keys();
@@ -213,15 +216,25 @@ function refresh() {
   root.title = p.root || "Follow the config or default roots";
   refreshProfiles();
   syncExampleLink();
-  openFile(p.active, false);
-  persist();
+  openFile(p.active, { refreshing: true });
+  if (!restoring) persist();
 }
 function mount(next) {
   out.reset();
   editor.clear();
   closed.clear();
   p = validateProject({ ...defaults(), ...next });
-  refresh();
+  // A reset keeps the same project and any in-flight save.
+  if (version?.id !== p.id) version = { id: p.id, updatedAt: p.updatedAt };
+  const restoring = p.updatedAt !== undefined;
+  if (restoring) {
+    clearTimeout(saveTimer);
+    serial++;
+    unsaved = false;
+    saved("Saved locally");
+    markOpened(p.id).catch(() => notice("Could not update recent projects."));
+  }
+  refresh(restoring);
   pane("editor");
   out.setView("diagram");
   out.changed(true);
@@ -316,7 +329,7 @@ async function restoreProject(project) {
   });
   pane("output");
 }
-function openFile(path, focus = true) {
+function openFile(path, { refreshing = false } = {}) {
   p.active = path;
   if (path && !p.tabs.includes(path)) p.tabs.push(path);
   for (let dir = path; dir.includes("/");) {
@@ -337,9 +350,16 @@ function openFile(path, focus = true) {
   );
   // The configuration form also offers keys that standalone rules cannot use.
   if (path === p.transformations) $("#formToggle").hidden = true;
-  renderTree();
+  // A tab or diagnostic can point into a previously collapsed folder.
+  const file =
+    !refreshing && path && $(`#tree .file[title="${CSS.escape(path)}"]`);
+  if (!file) renderTree();
+  else {
+    $("#tree .selected")?.classList.remove("selected");
+    file.parentElement.classList.add("selected");
+  }
   renderTabs();
-  if (focus) {
+  if (!refreshing) {
     pane("editor");
     persist();
   }
@@ -664,7 +684,7 @@ async function projects() {
               null,
               "Delete",
               async () => {
-                await deleteProject(id);
+                await deleteProject(id, updatedAt);
                 projects();
               },
             ),
@@ -705,7 +725,12 @@ function projectMenu(e) {
           "Create",
           (name) => {
             if (!name) throw Error("Name required");
-            return switchProject({ ...p, id: crypto.randomUUID(), name });
+            return switchProject({
+              ...p,
+              id: crypto.randomUUID(),
+              updatedAt: undefined,
+              name,
+            });
           },
         ),
     ],
@@ -765,7 +790,10 @@ async function receive(input, fresh = false) {
       const next = mergeFiles(fresh ? defaults() : p, incoming, overwrite);
       if (!next.config)
         next.config =
-          names.find((v) => /(^|\/)c2puml\.(ya?ml|json)$/i.test(v)) ||
+          // ZIP and folder order can put a dependency before the project.
+          names
+            .filter((v) => /(^|\/)c2puml\.(ya?ml|json)$/i.test(v))
+            .sort((a, b) => a.split("/").length - b.split("/").length)[0] ||
           names.find(
             (v) =>
               isConfig(v) &&

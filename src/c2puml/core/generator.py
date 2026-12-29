@@ -82,6 +82,13 @@ def _declaration(type_name: str, name: str) -> tuple[str, str]:
     return type_name, f"{type_name} {name}".strip()
 
 
+def _literal_pointers(declaration: str) -> str:
+    """PlantUML treats a pair of double pointers on one line as Creole bold."""
+    if declaration.count("**") >= 2:
+        return declaration.replace("**", "~**")
+    return declaration
+
+
 def _signature(return_type: str, name: str, params: list[str], limit: int) -> str:
     arguments = ", ".join(params)
     full = _declaration(return_type, f"{name}({arguments})")[1]
@@ -278,7 +285,7 @@ class Generator:
             for item in node.data.fields:
                 type_name = clean_type_string(item.type)
                 type_name, declaration = _declaration(type_name, item.name)
-                default = "+ " + declaration
+                default = "+ " + _literal_pointers(declaration)
                 if item.bit_width is not None:
                     default += f" : {item.bit_width}"
                 fields.append(
@@ -305,7 +312,9 @@ class Generator:
                 )
             node.sections["values"] = values
         else:
-            default = "alias of " + clean_type_string(node.data.original_type)
+            default = "alias of " + _literal_pointers(
+                clean_type_string(node.data.original_type)
+            )
             node.sections["alias"] = [
                 self.templates.render(
                     "format.alias", context, default, node=node, item=node.data
@@ -382,6 +391,15 @@ class Generator:
                         members.append("\n")
                     members.append(line)
                     previous = visibility
+            # A prototype and inline definition can print the same signature.
+            # Shortened or custom formats can also hide distinct signatures.
+            if (
+                header
+                and section == "functions"
+                and not self.max_function_signature_chars
+                and not {"function", "parameter"}.intersection(self.options.format)
+            ):
+                members = list(dict.fromkeys(members))
             if members:
                 node.sections[section] = members
 
@@ -398,6 +416,7 @@ class Generator:
         else:
             type_name, name = normalize_type_and_name_for_arrays(item.type, item.name)
             type_name, declaration = _declaration(type_name, name)
+            declaration = _literal_pointers(declaration)
             hook, details = "format.global", {"type_name": type_name}
         return self.templates.render(
             hook,
@@ -435,6 +454,8 @@ class Generator:
         if limit > 0:
             limit = max(1, limit - len(self.options.indent) - len(prefix))
         default = prefix + _signature(return_type, item.name, params, limit)
+        if "parameter" not in self.options.format:
+            default = _literal_pointers(default)
         if "function" not in self.options.format:
             return default
         return self.templates.render(

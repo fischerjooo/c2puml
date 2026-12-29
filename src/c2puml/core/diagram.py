@@ -7,11 +7,18 @@ from collections import Counter, defaultdict
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from functools import cached_property
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
-from ..models import FileModel, ProjectModel
-from ..references import IncludeGraph, forward_kind, ordered_headers, record_tags
+from ..models import Alias, FileModel, ProjectModel
+from ..references import (
+    IncludeGraph,
+    TypeIndex,
+    basename,
+    forward_kind,
+    record_tags,
+)
 from .parse_utils import LITERAL
 from .rendering import (
     ARROWS,
@@ -98,10 +105,6 @@ def is_header(file: DiagramFile) -> bool:
     return file.name.lower().endswith((".h", ".hpp", ".hxx"))
 
 
-def basename(path: str) -> str:
-    return path.strip('<>"').replace("\\", "/").rpartition("/")[2]
-
-
 def is_static_object(spelling: str) -> bool:
     return "static" in spelling.partition("[")[0].split()
 
@@ -111,6 +114,7 @@ class ProjectIndex:
 
     def __init__(self, project: ProjectModel, *, templated=False):
         self.name = project.project_name
+        self._project = project
         self.files: dict[str, DiagramFile] = {}
         self._stems: dict[str, str] = {}
         self.headers: set[str] = set()
@@ -151,6 +155,34 @@ class ProjectIndex:
                         objects.discard(symbol)
             self.functions.update(functions)
             self.globals.update(objects)
+
+    @cached_property
+    def contested(self):
+        """Recover consumer-dependent tag references once per shared declaration."""
+        types = TypeIndex(self._project.files)
+        if not any(len(paths) > 1 for paths in types.tags.values()):
+            return {}
+        result = {}
+        for file in self._project.files.values():
+            if file.name not in self.headers:
+                continue
+            for item in chain(
+                file.structs.values(), file.unions.values(), file.aliases.values()
+            ):
+                spellings = (
+                    [item.original_type]
+                    if isinstance(item, Alias)
+                    else {member.type for member in item.fields}
+                )
+                conflicts: list[dict[str, str]] = []
+                stable = types.dependencies(file.name, spellings, conflicts=conflicts)
+                if conflicts:
+                    # Older snapshots can contain a name from just one consumer.
+                    stale = {
+                        name for group in conflicts for name in group.values()
+                    } - stable
+                    result[id(item)] = (set(item.uses) - stale, conflicts)
+        return result
 
     @cached_property
     def _include_graph(self) -> IncludeGraph:
@@ -255,7 +287,7 @@ class Diagram:
         if options.kinds != list(KINDS):
             self.nodes.sort(key=lambda node: options.kinds.index(node.kind))
         if options.relationships:
-            self._edges()
+            self._edges(index)
 
     def hide_empty_nodes(self):
         """A blank node hook also removes its edges from the layout context."""
@@ -404,10 +436,6 @@ class Diagram:
             graph.setdefault(source, set()).add(target)
         return IncludeGraph(graph)
 
-    @cached_property
-    def _order(self):
-        return ordered_headers(self.files)
-
     def _type_id(self, filename: str, name: str) -> str | None:
         candidates = self._types.get(name)
         if not candidates:
@@ -418,9 +446,7 @@ class Diagram:
             return next(iter(candidates.values()))
         # A project diagram may contain independent definitions with the same
         # spelling. Only walk selected includes for ambiguous names.
-        matches = self._graph.visible(filename, candidates)
-        if not matches:
-            matches = self._graph.earlier(filename, candidates, self._order)
+        matches = self._graph.type_sources(filename, candidates)
         # Keep an opaque alias for consumers that cannot see a completion.
         # Where both are visible, only the completed type is a candidate.
         targets = {
@@ -430,7 +456,19 @@ class Diagram:
         }
         return targets.pop() if len(targets) == 1 else None
 
-    def _edges(self):
+    def _uses(self, node: Node, index: ProjectIndex) -> Collection[str]:
+        binding = index.contested.get(id(node.data))
+        if not binding:
+            return getattr(node.data, "uses", ())
+        stable, conflicts = binding
+        uses = stable.copy()
+        for candidates in conflicts:
+            matches = self._graph.type_sources(node.filename, candidates)
+            if len(matches) == 1:
+                uses.add(candidates[matches.pop()])
+        return uses
+
+    def _edges(self, index: ProjectIndex):
         groups = defaultdict(list)
         seen = set()
 
@@ -469,7 +507,7 @@ class Diagram:
             if "uses" in self.options.relationships and not node.name.startswith(
                 "__anonymous_"
             ):
-                for used in sorted(getattr(node.data, "uses", ())):
+                for used in sorted(self._uses(node, index)):
                     target = self._type_id(node.filename, used)
                     if target not in anonymous:
                         add("uses", node.id, target)

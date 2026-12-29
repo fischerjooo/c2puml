@@ -223,7 +223,7 @@ test("IndexedDB saves snapshots and lists projects without leaking file content"
   assert.deepEqual((await loadProject("p")).editor.tabs, ["src/pump.c"]);
   await assert.rejects(saveProject({ ...project, files: { "../bad": "" } }));
   assert.deepEqual((await loadProject("p")).files, project.files);
-  await deleteProject("p");
+  await deleteProject("p", first.updatedAt);
   assert.equal(await loadProject("p"), undefined);
   assert.deepEqual(
     (await listProjects()).map((p) => p.id),
@@ -236,6 +236,7 @@ test("ZIP restores generation selections but never the local workspace ID", asyn
     config: "c2puml.yaml",
     transformations: "rules/api.json",
     profile: "api",
+    diagram: "pump-api.puml",
     root: "src/pump.c",
     active: "src/pump.c",
     template: "",
@@ -252,4 +253,26 @@ test("ZIP restores generation selections but never the local workspace ID", asyn
   const imported = await importFiles([new File([zip], "restored.zip")]);
   assert.deepEqual(imported.studio, options);
   assert.equal(imported.id, undefined);
+});
+
+test("a stale tab cannot overwrite or resurrect a project", async () => {
+  const initial = { ...project, id: "shared" };
+  await saveProject(initial);
+  const first = await loadProject(initial.id);
+  const stale = await loadProject(initial.id);
+  first.files["api.h"] = "void First(void);";
+  await saveProject(first);
+  stale.files["api.c"] = "void Second(void) {}";
+  await assert.rejects(saveProject(stale), /another tab/);
+  assert.deepEqual((await loadProject(initial.id)).files, first.files);
+  const zip = await exportZip(stale);
+  const copy = await importFiles([new File([zip], "recovery.zip")]);
+  assert.deepEqual(copy.files, stale.files);
+  await assert.rejects(
+    deleteProject(initial.id, stale.updatedAt),
+    /another tab/,
+  );
+  await deleteProject(initial.id, first.updatedAt);
+  await assert.rejects(saveProject(first), /another tab/);
+  assert.equal(await loadProject(initial.id), undefined);
 });

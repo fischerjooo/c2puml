@@ -234,3 +234,125 @@ def test_header_hint_respects_configured_roots(tree):
             {"api.h": "void run(void);"}
         )
     assert "--root '*.h'" not in str(exc.value)
+
+
+@pytest.mark.parametrize("root", [Path("src/motor.h"), "./motor.h", r".\motor.h"])
+def test_filtered_disk_root_cannot_fall_back_to_same_basename(
+    tree, capsys, monkeypatch, root
+):
+    Path("src/motor.h").write_text("void Excluded(void);")
+    tree.write_text("source_folders: [src]\nfile_filters: {include: ['^api/']}\n")
+    if isinstance(root, str):
+        monkeypatch.chdir("src")
+    project = Project.load(tree, roots=root)
+    with pytest.raises(ValueError, match="motor.h"):
+        project.run(write=True)
+    for stage in (["check", "--json"], ["--stdout"]):
+        assert main([*stage, "-c", str(tree), "--root", str(root)]) == 1
+        result = capsys.readouterr()
+        if "--json" in stage:
+            assert json.loads(result.out)["ok"] is False
+        else:
+            assert not result.out and "motor.h" in result.err
+    assert not (tree.parent / "output").exists()
+    logical = Project.load(tree, roots="motor.h")
+    assert "Motor_start()" in logical.run().single()
+    assert "Motor_start()" in project.render_sources(SOURCES).single()
+
+
+def test_existing_root_identity_survives_repeated_builds(tree):
+    path = Path("src/controller.h")
+    path.write_text("void Intended(void);")
+    project = Project.load(tree, roots=path)
+    assert "Intended()" in project.run(write=True).single()
+    path.unlink()
+    Path("src/api/controller.h").write_text("void Different(void);")
+    with pytest.raises(ValueError, match="controller.h"):
+        project.run(write=True)
+    assert "Intended()" in project.run("generate").single()
+
+
+def test_file_rename_cannot_redirect_a_physical_root(tree):
+    tree.write_text(
+        "source_folders: [src]\n"
+        "transformations: {rename: {files: {'^motor.c$': other.c, '^other.c$': motor.c}}}\n"
+    )
+    with pytest.raises(ValueError, match="requested root"):
+        Project.load(tree, roots="src/motor.c").run()
+    assert "private_impl()" in Project.load(tree, roots="motor.c").run().single()
+
+
+@pytest.mark.parametrize("root", ["./motor.h", r".\motor.h"])
+def test_existing_cwd_root_outside_sources_cannot_select_a_namesake(tree, root, capsys):
+    Path("motor.h").write_text("void Intended(void);")
+    logical = Project.load(tree, profile="public", roots="motor.h")
+    expected = logical.run(write=True).single()
+    assert "Motor_API_start()" in expected
+    project = Project.load(tree, profile="public", roots=root)
+    with pytest.raises(ValueError, match="requested root"):
+        project.run(write=True)
+    args = ["check", "-c", str(tree), "--profile", "public", "--up-to-date", "--json"]
+    assert main([*args, "--root", "motor.h"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+    assert main([*args, "--root", root]) == 1
+    assert "requested root" in json.loads(capsys.readouterr().out)["error"]
+    assert project.run("generate").single() == expected
+    assert project.render_sources(SOURCES).single() == expected
+
+
+def test_file_specific_paths_merge_before_profile_selection(tree):
+    Path("base.yaml").write_text(
+        "source_folders: [src]\n"
+        "file_specific:\n"
+        "  motor.h: {include_depth: 0}\n"
+        "  api/motor.h: {include_depth: 2, include_filter: ['^types\\.h$']}\n"
+    )
+    tree.write_text(
+        "extends: base.yaml\nprofiles:\n"
+        "  public:\n    file_specific:\n"
+        "      'api\\motor.h': {include_filter: []}\n"
+    )
+    args = ["-c", str(tree), "--profile", "public", "--root", "motor.h"]
+    assert main(args) == 0
+    assert main(["check", *args, "--up-to-date"]) == 0
+    project = Project.load(tree, profile="public", roots="motor.h")
+    text = project.run("generate").single()
+    assert "HEADER_TYPES --> HEADER_COMMON" in text
+    assert text == project.render_sources(SOURCES).single()
+    assert "HEADER_COMMON" not in Project.load(tree, roots="motor.h").run().single()
+
+
+def test_file_specific_edits_keep_literal_keys_and_reject_collisions():
+    project = Project.load()
+    files = {"lib/a+b[1].c": '#include "types.h"', "types.h": "int x;"}
+    project.config.file_specific = {
+        "a+b[1].c": {"include_depth": 1},
+        r"lib\a+b[1].c": {"include_depth": 0},
+    }
+    assert "HEADER_TYPES" not in project.render_sources(files).single()
+    project.config.file_specific["lib/a+b[1].c"] = {"include_depth": 1}
+    with pytest.raises(ConfigError, match="file_specific.*Duplicate key"):
+        project.render_sources(files)
+
+
+@pytest.mark.parametrize("prefix", ["./", ".\\"])
+def test_file_specific_top_level_path_is_not_a_basename(prefix):
+    project = Project.load()
+    project.config.file_specific = {
+        "app.c": {"include_depth": 1},
+        prefix + "app.c": {"include_depth": 0},
+    }
+
+    def render(name):
+        return project.render_sources(
+            {name: '#include "types.h"', "types.h": "int x;"}
+        ).single()
+
+    assert "HEADER_TYPES" not in render("app.c")
+    assert "HEADER_TYPES" not in render("./app.c")
+    assert "HEADER_TYPES" in render("lib/app.c")
+    project.config.file_specific[prefix + "lib/app.c"] = {"include_depth": 0}
+    assert "HEADER_TYPES" not in render("lib/app.c")
+    project.config.file_specific["lib/app.c"] = {}
+    with pytest.raises(ConfigError, match="file_specific.*Duplicate key"):
+        render("lib/app.c")

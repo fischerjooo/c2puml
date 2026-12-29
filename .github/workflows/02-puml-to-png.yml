@@ -25,7 +25,8 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install c2puml, local renderers and C dependencies
         run: |
-          python -m pip install . 'markdown-it-py>=3,<5' 'Pygments>=2.16,<3'
+          python -m pip wheel --no-deps . -w dist
+          python -m pip install dist/c2puml-*.whl 'markdown-it-py>=3,<5' 'Pygments>=2.16,<3'
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends graphviz gcc libssl-dev
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -43,6 +44,12 @@ jobs:
             echo "$PLANTUML_SHA256  $download" | sha256sum --check
             mv -T "$download" "$jar"
           fi
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/c2puml
+          key: upstream-${{ hashFiles('scripts/qualify.py') }}
+      - name: Qualify installed wheel against upstream C projects
+        run: python scripts/qualify.py --browser "$RUNNER_TEMP/corpus.json" --report "$RUNNER_TEMP/results.json"
       - name: Check parsed C declarators against GCC
         run: python scripts/check_declarators.py
       - name: Compile and run the AUTOSAR crypto example
@@ -79,6 +86,24 @@ jobs:
           npx playwright install --with-deps chromium --only-shell
           npm test
           cp -R dist ../site/playground
+      - name: Compare candidate Chromium output and render benchmark views
+        run: |
+          export C2PUML_CORPUS="$RUNNER_TEMP/corpus.json"
+          export C2PUML_REPORT="$RUNNER_TEMP/results.json"
+          C2PUML_WHEEL=$(realpath dist/c2puml-*.whl)
+          export C2PUML_WHEEL
+          (cd studio && npx playwright test upstream.spec.js)
+          mkdir -p site/benchmarks
+          cp "$C2PUML_REPORT" site/benchmarks/
+          PLANTUML_SECURITY_PROFILE=SECURE python scripts/upstream_views.py "$C2PUML_CORPUS" site/benchmarks "$RUNNER_TEMP/plantuml.jar"
+      - name: Archive upstream metrics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upstream-qualification-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/results.json
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diagrams

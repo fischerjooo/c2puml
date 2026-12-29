@@ -10,20 +10,21 @@ import {
 import { isSource, basename } from "./editor.js";
 import { validateProject, exportZip } from "./workspace/index.js";
 
-export function output(project, jump, pane, saveZip) {
+export function output(project, jump, pane, saveZip, persist) {
   let revision = 0,
     renderId = 0,
     timer,
+    closeExport,
     busy = false,
     result,
-    name = "",
     view = "diagram",
     current = false;
-  let code = "",
+  let displayed,
     problems = [],
     imageFor = "",
     live = true;
-  const state = $("#status"),
+  const raw = $("#raw pre"),
+    state = $("#status"),
     list = $("#diagramList"),
     waiting = $("#waiting span");
   function status(text, style = "") {
@@ -58,14 +59,12 @@ export function output(project, jump, pane, saveZip) {
         "More warnings omitted. Fix the listed issues and run again.";
       panel.append(hint);
     }
-    for (const { message, path, line, column, severity } of items) {
+    for (const { message, path, line, column, severity, action } of items) {
       const location = [path, line || 1, column].filter(Boolean).join(":");
       const b = button(
         (path ? location + "  " : "") + message,
         severity === "error" ? "CircleX" : "TriangleAlert",
-        () => {
-          if (path) jump(path, line, column);
-        },
+        action || (path ? () => jump(path, line, column) : null),
         severity,
       );
       if (severity === "error") panel.prepend(b);
@@ -78,11 +77,14 @@ export function output(project, jump, pane, saveZip) {
     else notice("No diagnostics for this run.");
   };
   function display() {
+    const name = list.value;
     const show = view === "diagram",
       image = show && hasImage();
     $("#surface").hidden = !image;
     $("#waiting").hidden = (!!result && !show) || image;
     $("#raw").hidden = show || !result;
+    // Rendering an old selection would replace the current run’s diagnostics.
+    list.disabled = !current;
     list.hidden =
       !result || list.options.length < 2 || !["diagram", "puml"].includes(view);
     $("#stale").hidden = !(
@@ -91,12 +93,22 @@ export function output(project, jump, pane, saveZip) {
     );
     for (const b of $$("#views button"))
       b.classList.toggle("active", b.dataset.view === view);
-    if (!result || show) return;
-    if (view === "model") code = JSON.stringify(result.model, null, 2);
-    if (view === "puml") code = result.diagrams[name];
-    if (view === "usage")
-      code = result.recipe.cli + "\n\n# Python API\n" + result.recipe.python;
-    $("#raw pre").textContent = code;
+    // Status changes and edits can redisplay the same multi-megabyte model.
+    // Worker results are immutable, so only format a changed source.
+    let source;
+    if (result && !show) {
+      if (view === "model") source = result.model;
+      if (view === "puml") source = result.diagrams[name];
+      if (view === "usage") source = result.recipe;
+    }
+    if (source === displayed) return;
+    if (source === undefined) raw.textContent = "";
+    else if (view === "model")
+      raw.textContent = JSON.stringify(source, null, 2);
+    else if (view === "usage")
+      raw.textContent = source.cli + "\n\n# Python API\n" + source.python;
+    else raw.textContent = source;
+    displayed = source;
   }
   function setView(next) {
     view = next;
@@ -106,11 +118,11 @@ export function output(project, jump, pane, saveZip) {
     b.onclick = () => setView(b.dataset.view);
   $("#copy").onclick = async () => {
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(raw.textContent);
       notice("Copied to clipboard");
     } catch {
       const range = document.createRange();
-      range.selectNodeContents($("#raw pre"));
+      range.selectNodeContents(raw);
       getSelection().removeAllRanges();
       getSelection().addRange(range);
       notice("Output selected. Use Copy.");
@@ -128,6 +140,9 @@ export function output(project, jump, pane, saveZip) {
     display();
   }
   async function render() {
+    // Export labels and filenames belong to the previous result or selection.
+    closeExport?.();
+    const name = list.value;
     const id = ++renderId;
     imageFor = "";
     display();
@@ -152,14 +167,14 @@ export function output(project, jump, pane, saveZip) {
       if (id !== renderId) return;
       status("Preview unavailable", "error");
       waiting.textContent =
-        "Preview unavailable. See PlantUML for the generated text.";
+        "Preview unavailable. You can still download PlantUML.";
       diagnostics(
         [
           ...result.diagnostics,
           {
             severity: "error",
-            path: project().template || project().config,
-            message: e.message,
+            message: e.message + " → Open PlantUML",
+            action: () => setView("puml"),
           },
         ],
         true,
@@ -168,8 +183,14 @@ export function output(project, jump, pane, saveZip) {
     }
     display();
   }
+  function rememberDiagram() {
+    const p = project();
+    if (p.diagram === list.value) return;
+    p.diagram = list.value;
+    persist();
+  }
   list.onchange = () => {
-    name = list.value;
+    rememberDiagram();
     render();
   };
   function invalidate() {
@@ -211,9 +232,9 @@ export function output(project, jump, pane, saveZip) {
       result = next;
       result.recipe = recipe(p, next);
       current = true;
-      const names = Object.keys(next.diagrams);
-      if (!names.includes(name)) name = names[0];
-      options(list, names, name);
+      // options falls back to the first generated name for stale ZIP selections.
+      options(list, Object.keys(next.diagrams), p.diagram || "");
+      rememberDiagram();
       const count = Object.keys(files).filter(isSource).length;
       $("#metrics").textContent =
         `${count} source ${count === 1 ? "file" : "files"} · ${next.ms} ms`;
@@ -229,10 +250,11 @@ export function output(project, jump, pane, saveZip) {
     display();
   }
   function reset() {
+    closeExport?.();
     invalidate();
     stop();
     result = null;
-    name = "";
+    list.replaceChildren();
     imageFor = "";
     resetPreview();
     diagnostics([]);
@@ -270,10 +292,11 @@ export function output(project, jump, pane, saveZip) {
     }
   };
   function exportMenu(anchor) {
+    const name = list.value;
     const disabled = !hasImage() || !imageFor || imageFor !== name;
     const stem = basename(name).replace(/\.puml$/i, "");
     const label = result && !current ? " (previous)" : "";
-    menu(anchor, [
+    closeExport = menu(anchor, [
       [
         "SVG diagram" + label,
         "FileImage",

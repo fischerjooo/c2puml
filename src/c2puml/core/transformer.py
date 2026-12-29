@@ -8,11 +8,19 @@ from collections import ChainMap, deque
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
-from ..config import Config, load_config_from_path
+from ..config import Config, _exact_file_key, _file_settings, load_config_from_path
 from ..literals import sub_unquoted
 from ..models import FileModel, IncludeRelation, ProjectModel
 from ..outputs import protect_inputs
-from ..references import TYPE_REFERENCE, TypeIndex, include_paths, is_bare_tag
+from ..references import (
+    TYPE_REFERENCE,
+    TypeIndex,
+    basename,
+    include_paths,
+    is_bare_tag,
+    is_record_typedef,
+    qualify_shared_tags,
+)
 from .c_grammar import declarator_parts
 from .rendering import RenderOptions, macro_definition, relative_path, select_roots
 
@@ -62,11 +70,16 @@ class _Rule:
     def apply_unique(self, name, origins, filename):
         new_name = self.apply(name)
         if new_name is not None:
-            previous = origins.setdefault(new_name, name)
-            if previous != name:
+            # Alternate include spellings already identify one model file.
+            include = self.category == "includes"
+            target = basename(new_name) if include else new_name
+            previous = origins.setdefault(target, name)
+            if previous != name and not (
+                include and basename(previous) == basename(name)
+            ):
                 raise ValueError(
                     f"{filename}: rename.{self.category} would merge "
-                    f"{previous!r} and {name!r} into {new_name!r}"
+                    f"{previous!r} and {name!r} into {target!r}"
                 )
         return new_name
 
@@ -111,11 +124,11 @@ def _rewrite_types(
         kind, name = match.groups()
         if kind:
             qualified = changes.get(f"{kind} {name}")
-            if qualified and qualified.startswith(f"{kind} "):
-                return qualified
             # Renaming a typedef cannot rename an unrelated C tag.
-            if (kind, name) in renamed_tags and changes.get(name):
-                return f"{kind} {changes[name]}"
+            if not qualified and (kind, name) in renamed_tags:
+                qualified = changes.get(name)
+            if qualified:
+                return f"{kind} " + qualified.removeprefix(f"{kind} ")
             return match[0]
         if types.is_value(file.name, name):
             return name
@@ -208,6 +221,7 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
     unchanged = set()
     removed_aliases = set()
     renamed_tags: set[tuple[str, str]] = set()
+    destinations: dict[str, dict[str, str]] = {}
     for key, file in files.items():
         for category, attr in _TYPES.items():
             elements = getattr(file, attr)
@@ -223,21 +237,32 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
                 else:
                     updates[name] = new_name
                     local.setdefault(key, {})[name] = new_name
+                    if new_name and (
+                        category == "typedef"
+                        or is_record_typedef(category.removesuffix("s"), name, element)
+                    ):
+                        destinations.setdefault(new_name, {})[file.name] = name
                     if category == "typedef" and new_name is None:
                         removed_aliases.add(name)
                     if category != "typedef" and new_name:
                         kind = category.removesuffix("s")
-                        if is_bare_tag(element):
+                        prefix = f"{kind} "
+                        bare = is_bare_tag(element)
+                        if bare:
                             renamed_tags.add((kind, name))
-                        elif (
-                            name == f"{kind} {element.tag_name}"
-                            and new_name.startswith(f"{kind} ")
-                        ):
-                            element.tag_name = new_name.removeprefix(f"{kind} ")
+                        if bare or name == prefix + element.tag_name:
+                            element.tag_name = (
+                                new_name[len(prefix) :]
+                                if new_name.startswith(prefix)
+                                else ""
+                            )
                 if new_name is not None:
                     element.name = new_name
                     result[new_name] = element
             setattr(file, attr, dict(sorted(result.items())))
+
+    if destinations:
+        types.check_typedef_renames(destinations)
 
     # A name may have independent definitions in different translation units.
     # Avoid changing unrelated references when a definition retained its name.
@@ -319,6 +344,10 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
     # Bind against this stage's input before filtering values or include edges.
     if categories.intersection(_TYPES):
         _update_types(model.files, targets, rules)
+        # A rename can make distinct C namespaces share a spelling. Rebind
+        # from declarations before the next stage reads those dependencies.
+        if qualify_shared_tags(model.files):
+            model.update_uses_fields()
     for key in sorted(targets):
         file = model.files[key]
         for attr in ("functions", "globals", "macros"):
@@ -326,7 +355,11 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
                 values = _filter_list(getattr(file, attr), rules[attr], file.name)
                 setattr(file, attr, values)
         if "includes" in rules:
-            renamed = {item: rules["includes"].apply(item) for item in file.includes}
+            origins: dict[str, str] = {}
+            renamed = {
+                item: rules["includes"].apply_unique(item, origins, file.name)
+                for item in sorted(file.includes)
+            }
             file.includes = {name for name in renamed.values() if name is not None}
             file.include_order = list(
                 dict.fromkeys(
@@ -344,6 +377,7 @@ def resolve_includes(
 ) -> None:
     """Build a bounded breadth-first graph per selected root, including empty graphs."""
     roots = RenderOptions.load(config.render).roots
+    overrides = _file_settings(config.file_specific)
     files = {}
     for file in model.files.values():
         if file.name in files:
@@ -357,9 +391,10 @@ def resolve_includes(
     adjacency = {}
     for root in select_roots(files.values(), roots, strict=strict_roots):
         root.include_relations_resolved = True
-        settings = config.file_specific.get(
-            relative_path(root), config.file_specific.get(root.name, {})
-        )
+        settings = {}
+        if overrides:
+            path = _exact_file_key(relative_path(root))
+            settings = overrides.get(path, overrides.get(root.name, {}))
         limit = settings.get("include_depth", config.include_depth)
         if not limit or not root.includes:
             continue

@@ -77,3 +77,17 @@ def test_shortened_callback_return_preserves_name_and_full_hook_parameters() -> 
         file, ProjectModel("Motor", ".", {file.name: file})
     )
     assert "- void (*lookup(int a, ...)) ( int ) | int a, const char * name" in text
+
+
+def test_pointer_escapes_preserve_types_and_custom_markup() -> None:
+    model = _model()
+    function = model.files["motor.c"].functions[0]
+    function.parameters = [Field("a", "int **"), Field("b", "char ***")]
+    raw = model.to_bytes()
+    output = Generator().render_project(model)["motor.puml"]
+    assert "run(int ~** a, char ~*** b)" in output
+    assert model.to_bytes() == raw
+    custom = Config(render={"format": {"parameter": "**{{ item.name }}**"}})
+    assert "run(**a**, **b**)" in Generator(custom).render_project(model)["motor.puml"]
+    function.parameters.pop()
+    assert "run(int ** a)" in Generator().render_project(model)["motor.puml"]

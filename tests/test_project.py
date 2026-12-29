@@ -4,10 +4,19 @@ import json
 import os
 from importlib.metadata import version
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
-from c2puml import Config, FileModel, ModelVerifier, Project, ProjectModel, __version__
+from c2puml import (
+    Config,
+    ConfigError,
+    FileModel,
+    ModelVerifier,
+    Project,
+    ProjectModel,
+    __version__,
+)
 from c2puml.main import main
 from c2puml.outputs import safe_relative_path, validate_destinations, write_outputs
 
@@ -43,6 +52,54 @@ def folder(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(tmp_path)
     return path
+
+
+@pytest.mark.parametrize("key", ["defines", "variables"])
+@pytest.mark.parametrize("value", [False, [], ["ab"]])
+def test_mapping_overrides_reject_non_mappings(folder, key, value):
+    with pytest.raises(ConfigError, match=rf"^{key} must be a mapping$"):
+        Project.load(folder, **{key: value})
+    assert not Path("out").exists()
+
+
+def test_read_only_mapping_overrides(folder):
+    project = Project.load(
+        folder,
+        defines=MappingProxyType({"TRACE": True}),
+        variables=MappingProxyType({"label": "diagnostics"}),
+    )
+    diagram = project.run("check").single()
+    assert "trace(" in diagram and "title diagnostics" in diagram
+    assert Project.load(defines={}, variables={}).config.defines == {}
+
+
+def test_template_variables_cannot_change_anchored_defines(folder, capsys):
+    folder.write_text(
+        "source_folders: [../source]\n"
+        "defines: &flags {VERSION: 5, TRACE: 0}\n"
+        "render: {variables: *flags, header: 'title {{ variables.TRACE }}'}\n"
+    )
+    assert main(["-c", str(folder), "--var", "TRACE=1", "--stdout"]) == 0
+    preview = capsys.readouterr().out
+    assert "title 1" in preview and "run()" in preview and "trace()" not in preview
+
+    project = Project.load(folder)
+    project.config.render["variables"]["TRACE"] = 1
+    assert project.run("check").single() == preview
+    project.config.defines["TRACE"] = 1
+    assert "trace()" in project.run().single()
+
+
+def test_nested_variable_overrides_belong_to_each_project(folder):
+    data = {"label": {"name": "first"}}
+    first = Project.load(folder, variables=data)
+    first.config.render["header"] = "title {{ variables.label.name }}"
+    assert "title first" in first.run().single()
+    data["label"]["name"] = "second"
+    assert "title first" in first.run().single()
+    first.config.render["variables"]["label"]["name"] = "local"
+    assert "title local" in first.run().single()
+    assert data["label"]["name"] == "second"
 
 
 def test_reusable_python_project_and_stages(folder):

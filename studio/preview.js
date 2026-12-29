@@ -13,8 +13,9 @@ function draw() {
   $("#percent").textContent = Math.round(zoom * 100) + "%";
 }
 function fit() {
-  if (!img.naturalWidth || !surface.clientWidth) return;
+  // A new image may load in the text view. Let ResizeObserver fit it on reveal.
   fitted = true;
+  if (!img.naturalWidth || !surface.clientWidth) return;
   x = 0;
   y = 0;
   zoom = Math.min(

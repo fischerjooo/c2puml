@@ -191,3 +191,19 @@ def test_text_only_stdout_still_receives_diagrams(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO(HEADER))
     assert main(["--stdin", "sensor.h"]) == 0
     assert stdout.getvalue() == convert(HEADER, filename="sensor.h")
+
+
+def test_nul_in_decoded_source_reports_physical_line():
+    source = "// café\r\nint read\0ing(void);"
+    with pytest.raises(ValueError, match="sensor.h: line 2: NUL.*UTF-8"):
+        Project.load(roots="sensor.h").render_sources({"sensor.h": source})
+    assert "read()" in convert(r"char read(void) { return '\0'; }")
+
+
+def test_stdin_rejects_unmarked_utf16_without_partial_output(monkeypatch, capsys):
+    data = HEADER.encode("utf-16-le")
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(data)))
+    assert main(["--stdin", "sensor.h"]) == 1
+    captured = capsys.readouterr()
+    assert "sensor.h: line 1: NUL" in captured.err
+    assert not captured.out

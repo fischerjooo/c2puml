@@ -243,6 +243,8 @@ a configuration from `to_dict()` keeps settings only.
 | `jobs` | `"auto"`, `1` or `4` | Automatically choose up to four workers, force serial parsing or set a limit. |
 
 `sources`, `output`, `template` and `transformations` keyword paths use the working directory.
+For fresh builds, an existing path such as `./api.h` or `src/api.h` under a source folder
+must select that file. Use a bare name such as `api.h` to match by basename.
 Worker processes apply to [large on-disk inputs](configuration.md#large-projects).
 Automatic mode stays serial in interactive sessions, nested workers and
 multithreaded hosts. In-memory inputs stay in the calling process.
@@ -456,8 +458,10 @@ Reparse older inputs to recover any declaration missing from saved JSON.
 
 When several files define the same tag, a local definition wins. Otherwise
 the parser follows the includes in the model. It omits ambiguous links
-when multiple definitions are reachable. Combined diagrams use the selected
-include graph to distinguish repeated type names.
+when multiple definitions are reachable. If consumers complete a shared header's
+opaque tag differently, the model leaves that link unresolved. Individual
+diagrams can show the completion selected by their includes. A combined
+view omits the edge when both definitions are present.
 
 For a callback such as `typedef void (*Action)(struct Action *);`, define
 or forward-declare `struct Action` first. With the definition in scope,
@@ -501,6 +505,8 @@ assert "TYPEDEF_ROW ..> TYPEDEF_STATE" in diagram
 ### Limits
 
 The parser recovers recognizable declarations from incomplete input.
+A Git conflict opener at the start of an active logical line
+stops generation so the diagram cannot combine both alternatives.
 Use a compiler for C diagnostics. A successful parse cannot guarantee
 every declaration was recovered. The parser skips local variables and
 function calls. A function pointer describes a signature. It gives no

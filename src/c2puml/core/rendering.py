@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, Union
 
 from ..models import FileModel
+from .parse_utils import macro_definition as macro_definition
 
 if TYPE_CHECKING:
     from jinja2 import BaseLoader, Environment, Template
@@ -29,20 +30,6 @@ FORMATS = (
     "relationship",
     "section",
 )
-
-_COMMENT = r"/\*(?:[^*]|\*(?!/))*\*/"
-_DEFINE = re.compile(
-    rf"\s*#\s*define(?:\s|{_COMMENT})+(?P<name>[A-Za-z_]\w*)"
-    rf"(?P<params>\((?:[^/)]|{_COMMENT})*\))?"
-)
-
-
-def macro_definition(text: str) -> tuple[str, re.Match[str] | None]:
-    """Match the logical directive, including names split across physical lines."""
-    # The scanner preserves physical line breaks after removing backslashes.
-    # They must not become separate PlantUML commands or split a C identifier.
-    line = "".join(text.splitlines())
-    return line, _DEFINE.match(line)
 
 
 class TemplateFile:

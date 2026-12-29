@@ -167,24 +167,53 @@ def _read_file(path):
         raise ConfigError(f"Invalid YAML: {exc}") from exc
 
 
+def _exact_file_key(path: str) -> str:
+    """Keep a top-level path distinct from a basename fallback."""
+    if path.startswith("./"):
+        path = re.sub(r"^(?:\./)+", "", path)
+    return path if "/" in path else "./" + path
+
+
+def _file_settings(settings):
+    """Match source-relative separators without treating names as patterns."""
+    entries = _mapping(settings, "file_specific")
+    if not any("\\" in name or name.startswith("./") for name in entries):
+        return entries
+
+    def key(name):
+        path = name.replace("\\", "/")
+        return _exact_file_key(path) if "/" in path else path
+
+    try:
+        return unique_mapping((key(name), value) for name, value in entries.items())
+    except ValueError as exc:
+        raise ConfigError(f"file_specific: {exc}") from exc
+
+
 def _normalize(data):
-    """Translate legacy keys before merging so layer precedence is preserved."""
+    """Normalize keys before merging so layer precedence is preserved."""
+    if "file_specific" in data:
+        data["file_specific"] = _file_settings(data["file_specific"])
     for old, new in (
         ("project_roots", "source_folders"),
         ("include_depth_limit", "include_depth"),
     ):
         if old in data:
             data.setdefault(new, data.pop(old))
+    # An unselected profile may share these sections through YAML anchors.
+    # Apply legacy defaults locally, keeping explicit nested values.
     if "group_by_visibility" in data:
-        _mapping(data.setdefault("render", {}), "render").setdefault(
-            "group_by_visibility", data.pop("group_by_visibility")
-        )
+        data["render"] = {
+            "group_by_visibility": data.pop("group_by_visibility"),
+            **_mapping(data.get("render", {}), "render"),
+        }
     if "filters" in data:
         filters = _mapping(data.pop("filters"), "filters", {"remove_files"})
         if "remove_files" in filters:
-            _mapping(data.setdefault("file_filters", {}), "file_filters").setdefault(
-                "exclude", filters["remove_files"]
-            )
+            data["file_filters"] = {
+                "exclude": filters["remove_files"],
+                **_mapping(data.get("file_filters", {}), "file_filters"),
+            }
     return data
 
 

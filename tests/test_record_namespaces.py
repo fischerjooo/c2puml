@@ -426,3 +426,134 @@ def test_later_sibling_cannot_supply_an_earlier_declaration():
     order = {"main.c": {"z.h": 0, "a.h": 1}}
     assert graph.earlier("nested.h", {"z.h"}, order) == {"z.h"}
     assert graph.earlier("z.h", {"nested.h"}, order) == set()
+
+
+def test_renamed_callback_keeps_both_tag_and_typedef_dependencies():
+    sources = {
+        "main.c": '#include "api.h"\nstruct Device { Read read; struct Data data; };',
+        "api.h": '#include "data.h"\ntypedef void (*Read)(struct Data *);',
+        "data.h": "struct Data { int value; };",
+    }
+    config = Config(
+        include_depth=2, transformations={"rename": {"typedef": {"Read": "Data"}}}
+    )
+    result = Project(config).render_sources(sources)
+    model = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    assert model.files["main.c"].structs["Device"].uses == ["Data", "struct Data"]
+    assert model.files["api.h"].aliases["Data"].uses == ["struct Data"]
+    assert result.single().count("<<uses>>") == 3
+    assert Generator(config).render_project(model) == result.diagrams
+
+
+def test_rename_cannot_overwrite_an_already_qualified_tag():
+    config = Config(transformations={"rename": {"structs": {"Extra": "Data"}}})
+    source = (
+        "struct Data { int raw; }; typedef void (*Data)(struct Data *); "
+        "struct Extra { float extra; };"
+    )
+    with pytest.raises(
+        ValueError, match="api.h: cannot overwrite existing 'struct Data'"
+    ):
+        Project(config).render_sources({"api.h": source})
+
+
+def test_composed_renames_keep_tag_references_and_callback_separate():
+    config = Config(
+        transformations={"rename": {"typedef": {"^Read$": "Data"}}},
+        transformations_02={"rename": {"structs": {"^struct Data$": "Calib"}}},
+        transformations_03={"rename": {"structs": {"^Calib$": "Sample"}}},
+    )
+    source = (
+        "struct Data { int value; }; typedef void (*Read)(struct Data *); "
+        "struct Device { Read read; struct Data data; };"
+    )
+    result = Project(config).render_sources({"main.c": source})
+    model = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    file = model.files["main.c"]
+    assert [f.type for f in file.structs["Device"].fields] == ["Data", "struct Sample"]
+    assert "struct Sample" in file.aliases["Data"].original_type
+    assert file.structs["Device"].uses == ["Data", "Sample"]
+    model.update_uses_fields()
+    assert model.to_bytes() == result.model.to_bytes()
+    assert Generator(config).render_project(model) == result.diagrams
+
+
+def test_opaque_tag_needs_a_shared_translation_unit_for_completion():
+    project = Project(Config(include_depth=1, render={"scope": "project"}))
+    sources = {
+        "user.h": "struct State; struct User { struct State *opaque; };",
+        "a.c": '#include "user.h"',
+        "b.c": "typedef struct State { int internal; } Private;",
+    }
+    edge = "TYPEDEF_USER ..> TYPEDEF_PRIVATE"
+    separate = project.render_sources(sources)
+    assert separate.model.files["user.h"].structs["User"].uses == []
+    assert edge not in separate.single()
+
+    sources["b.c"] = '#include "user.h"\n' + sources["b.c"]
+    shared = project.render_sources(sources)
+    assert shared.model.files["user.h"].structs["User"].uses == ["Private"]
+    assert edge in shared.single()
+
+
+@pytest.mark.parametrize("name", ["State", "Private"])
+def test_disconnected_tag_does_not_hide_a_later_completion(name):
+    project = Project(Config(include_depth=1, render={"scope": "project"}))
+    definition = "struct State { int id; }"
+    if name == "Private":
+        definition = f"typedef {definition} Private"
+    sources = {
+        "api.h": "struct State; struct Owner { struct State *p; };",
+        "a.c": '#include "api.h"\n' + definition + ";",
+        "b.c": "struct State { double other; };",
+    }
+    result = project.render_sources(sources)
+    assert result.model.files["api.h"].structs["Owner"].uses == [name]
+    assert f"TYPEDEF_OWNER ..> TYPEDEF_{name.upper()} : <<uses>>" in result.single()
+    restored = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    assert Generator(project.config).render_project(restored) == result.diagrams
+
+    sources["b.c"] = '#include "api.h"\n' + sources["b.c"]
+    ambiguous = project.render_sources(sources)
+    assert ambiguous.model.files["api.h"].structs["Owner"].uses == []
+    assert "TYPEDEF_OWNER ..>" not in ambiguous.single()
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_mixed_completion_order_binds_each_consumer_without_a_global_guess(named):
+    sources = {
+        "api.h": "struct State; struct Owner { struct State *p; };",
+        "early.h": "typedef struct State {int id;} Left;"
+        if named
+        else "struct State {int id;};",
+        "a.c": '#include "early.h"\n#include "api.h"',
+        "b.c": '#include "api.h"\n'
+        + (
+            "typedef struct State {int raw;} Right;"
+            if named
+            else "struct State {int raw;};"
+        ),
+    }
+    config = Config(include_depth=1)
+    result = Project(config).render_sources(sources)
+    assert result.model.files["api.h"].structs["Owner"].uses == []
+    for root, target in zip(
+        ("a", "b"), ("LEFT", "RIGHT") if named else ("STATE", "STATE")
+    ):
+        assert (
+            f"TYPEDEF_OWNER ..> TYPEDEF_{target} : <<uses>>"
+            in result.diagrams[root + ".puml"]
+        )
+
+    # A legacy snapshot selected only the earlier sibling.
+    restored = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    owner = restored.files["api.h"].structs["Owner"]
+    owner.uses = ["Left" if named else "State"]
+    before = restored.to_bytes()
+    assert Generator(config).render_project(restored) == result.diagrams
+    combined = Config(include_depth=1, render={"scope": "project"})
+    assert "TYPEDEF_OWNER ..>" not in Project(combined).render_sources(sources).single()
+    assert "TYPEDEF_OWNER ..>" not in next(
+        iter(Generator(combined).render_project(restored).values())
+    )
+    assert restored.to_bytes() == before

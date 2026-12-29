@@ -8,11 +8,13 @@ import pytest
 
 from c2puml import (
     Alias,
+    Config,
     Enum,
     Field,
     FileModel,
     Function,
     Generator,
+    Project,
     ProjectModel,
     Struct,
     Transformer,
@@ -444,3 +446,86 @@ def test_swapping_header_names_redirects_includes_once():
     assert project.files["a.h"] is b
     assert project.files["b.h"] is a
     assert edges(root) == {("root.c", "b.h", 1)}
+
+
+def test_include_rename_cannot_silently_drop_another_header():
+    names = ["public/api.h", "private.h", "./private.h"]
+    root = FileModel("main.c", includes=set(names), include_order=names.copy())
+    project = model(root, FileModel("api.h"), FileModel("private.h"))
+    stage = {"rename": {"includes": {r"private\.h$": "api.h"}}}
+    with pytest.raises(
+        ValueError, match=r"main.c: rename.includes.*private.h.*public/api.h"
+    ):
+        transform(project, transformations=stage)
+    assert root.includes == set(names) and root.include_order == names
+
+    stage["remove"] = {"includes": ["^public/"]}
+    stage["rename"]["includes"] = {r"^(?:\./)?private\.h$": "api.h"}
+    transform(project, transformations=stage)
+    assert root.includes == {"api.h"} and root.include_order == ["api.h"]
+    assert edges(root) == {("main.c", "api.h", 1)}
+
+
+@pytest.mark.parametrize(
+    "record", ["struct { int x; }", "union Tag { int x; }", "enum Packet { OK }"]
+)
+def test_rename_rejects_shared_typedef_name(record):
+    source = {"api.h": f"typedef int Word; typedef {record} Packet;"}
+    config = Config(transformations={"rename": {"typedef": {"Word": "Packet"}}})
+    with pytest.raises(
+        ValueError, match="api.h: rename would merge typedefs into 'Packet'"
+    ):
+        Project(config).render_sources(source)
+
+
+def test_rename_checks_surviving_typedefs_and_preserves_separate_tags():
+    source = {
+        "api.c": "typedef int Word; struct Packet { Word id; }; typedef struct { struct Packet p; Word x; } Frame;"
+    }
+    config = Config(transformations={"rename": {"typedef": {"Word": "Packet"}}})
+    assert Project(config).render_sources(source).single().count("<<uses>>") == 3
+
+
+def test_record_rename_can_reuse_a_removed_alias():
+    source = {"api.c": "typedef int Word; typedef struct { int id; } Packet;"}
+    rules = {"rename": {"structs": {"Packet": "Word"}}}
+    with pytest.raises(ValueError, match="merge typedefs into 'Word'"):
+        Project(Config(transformations=rules)).render_sources(source)
+    rules["remove"] = {"typedef": ["Word"]}
+    result = Project(Config(transformations=rules)).render_sources(source)
+    assert list(result.model.files["api.c"].structs) == ["Word"]
+
+
+def test_scoped_rename_rejects_only_co_visible_typedefs():
+    sources = {
+        "word.h": "typedef int Word;",
+        "packet.h": "typedef struct { int id; } Packet;",
+        "a.c": '#include "word.h"\nWord x;',
+        "b.c": '#include "packet.h"\nPacket y;',
+    }
+    config = Config(
+        transformations={
+            "file_selection": ["word.h"],
+            "rename": {"typedef": {"Word": "Packet"}},
+        }
+    )
+    project = Project(config)
+    assert len(project.render_sources(sources).diagrams) == 2
+    sources["both.c"] = (
+        '#include "word.h"\n#include "packet.h"\ntypedef struct { Word x; Packet y; } Frame;'
+    )
+    with pytest.raises(
+        ValueError,
+        match="word.h and packet.h: rename would merge typedefs into 'Packet'",
+    ):
+        project.render_sources(sources)
+
+
+def test_repeated_declaration_keeps_one_spelling_after_rename():
+    sources = {
+        "a.h": "typedef int Word;",
+        "b.h": "typedef int Word;",
+        "main.c": '#include "a.h"\n#include "b.h"\nWord x;',
+    }
+    config = Config(transformations={"rename": {"typedef": {"Word": "Count"}}})
+    assert "Count x" in Project(config).render_sources(sources).single()

@@ -9,10 +9,11 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import Enum
 
-from ..literals import STRING
+from ..literals import CHARACTER, LITERAL
 from .parse_utils import SPLICE
 from .parser_tokenizer import (
     CODE_WORDS,
+    WRAPPED_RETURN,
     SourceError,
     Token,
     TokenType,
@@ -28,10 +29,16 @@ class ConditionalError(SourceError):
 
 
 _NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+_PLAIN_WORDS = re.compile(r"\w+")
 _EXPRESSION = re.compile(
     r"defined\b(?:\s*\(\s*([A-Za-z_]\w*)\s*\)|\s+([A-Za-z_]\w*))"
+    rf"|(?:u8|[LuU])?{CHARACTER}"
     r"|[A-Za-z_]\w*|[0-9]\w*|&&|\|\||==|!=|>=|<=|<<|>>|\+\+|--|\S"
 )
+_ESCAPES = {
+    "\\" + key: ord(value)
+    for key, value in zip("abfnrtv0'\"\\?", "\a\b\f\n\r\t\v\0'\"\\?")
+}
 _LITERAL = re.compile(
     r"(0[xX][a-fA-F0-9]+|0[bB][01]+|[0-9]+)"
     r"([uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?"
@@ -40,13 +47,20 @@ _LITERAL = re.compile(
 _STRINGIZER = re.compile(
     r"\(\s*([A-Za-z_]\w*)\s*\)\s*(?:#\s*\1|([A-Za-z_]\w*)\s*\(\s*\1\s*\))"
 )
+_IDENTITY = re.compile(r"\(\s*([A-Za-z_]\w*)\s*\)\s*\1")
 _INCLUDE_CALL = re.compile(r"([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*)\s*\)")
 _HEADER_PATH = re.compile(r"[A-Za-z0-9_./-]+")
 _MAX_MACRO_DEPTH = 64
 _SPECIFIER = (
-    r"(?:const|volatile|restrict|extern|static|inline|__inline|__inline__|_Noreturn)"
+    r"(?:const|volatile|restrict|extern|static|inline|__inline|__inline__|_Noreturn"
+    r"|u?int(?:8|16|32|64)_t)"
 )
 _SPECIFIERS = re.compile(rf"{_SPECIFIER}(?:\s+{_SPECIFIER}){{0,2}}")
+# Whole integer types only. Do not guess typedef names or combine partial types.
+_INTEGER_TYPE = re.compile(
+    r"(?:signed|unsigned|_Bool|(?:(?:signed|unsigned)\s+)?"
+    r"(?:char|int|(?:short|long(?:\s+long)?)(?:\s+int)?))"
+)
 # C preprocessing evaluates integer expressions as intmax_t or uintmax_t.
 _BITS = 64
 _MASK = (1 << _BITS) - 1
@@ -125,6 +139,16 @@ def _expand(expression, macros):
             word = match[0]
             if match[1] or match[2]:
                 yield _Integer(int((match[1] or match[2]) in macros))
+            elif word.endswith("'"):
+                # Assume ASCII execution characters. Reject target-dependent
+                # prefixes, multi-character constants and other numeric escapes.
+                value = word[1:-1]
+                if word.startswith("'") and len(value) == 1 and value.isascii():
+                    yield _Integer(ord(value))
+                elif word.startswith("'") and value in _ESCAPES:
+                    yield _Integer(_ESCAPES[value])
+                else:
+                    raise ConditionalError(f"unsupported character constant {word!r}")
             elif word == "defined":
                 raise ConditionalError("expected an identifier after defined")
             elif _NAME.fullmatch(word):
@@ -240,6 +264,7 @@ class _MacroTable:
         self._values: dict[str, str | None] = {}
         self._conditions: dict[str, bool] = {}
         self._candidates: set[str] = set()
+        self._identities: set[str] = set()
         self._stringizers: dict[str, str] = {}
         self._has_specifiers = False
         for name, value in defines.items():
@@ -250,11 +275,17 @@ class _MacroTable:
 
     def _define(self, name: str, value: str | None) -> None:
         self._values[name] = value
-        # Only identifier-led replacements can be specifiers or aliases.
-        # Numeric feature flags still participate in conditions.
-        if value and _NAME.match(value):
+        # Empty export annotations disappear in explicit builds.
+        # Calls like UINT8_C(1) cannot be a list of specifier names.
+        if value is not None and (
+            not value or (_NAME.match(value) and "(" not in value)
+        ):
             self._candidates.add(name)
-            if not self._has_specifiers and _SPECIFIERS.fullmatch(value):
+            if not self._has_specifiers and (
+                not value
+                or _SPECIFIERS.fullmatch(value)
+                or _INTEGER_TYPE.fullmatch(value)
+            ):
                 self._has_specifiers = True
         else:
             self._candidates.discard(name)
@@ -279,7 +310,8 @@ class _MacroTable:
             if value is None:
                 return None
             name = value.strip()
-            if name not in self._values:
+            # Function-like macros end an object-like alias chain.
+            if self._values.get(name) is None:
                 return name
         return None
 
@@ -289,7 +321,11 @@ class _MacroTable:
             return None
         value = self._values.get(name)
         if not value:
-            return None
+            return value
+        if _INTEGER_TYPE.fullmatch(value):
+            parts = value.split()
+            if not any(part in self._values for part in parts):
+                return " ".join(parts)
         words = value.split(None, 3)
         if not 1 <= len(words) <= 3:
             return None
@@ -297,8 +333,9 @@ class _MacroTable:
         for word in words:
             if word in self._values:
                 nested = self._specifiers(word, depth + 1)
-                if not nested:
-                    return None
+                if not nested or _INTEGER_TYPE.fullmatch(nested):
+                    # Empty annotations and integer types require a whole alias.
+                    return nested if len(words) == 1 else None
                 result.extend(nested.split())
             elif _SPECIFIERS.fullmatch(word):
                 result.append(word)
@@ -308,10 +345,22 @@ class _MacroTable:
                 return None
         if result.count("extern") + result.count("static") > 1:
             return None
+        # Only fixed-width names can appear in a composed specifier list.
+        if len(result) > 1 and sum(word.endswith("_t") for word in result) > 1:
+            return None
         return " ".join(result)
 
     def expand_specifiers(self, source: str) -> str:
-        """Expand only short specifier lists, leaving literals and comments intact."""
+        """Expand simple return wrappers and declaration specifiers."""
+        if self._identities:
+
+            def unwrap(match: re.Match[str]) -> str:
+                if match["wrapper"] not in self._identities:
+                    return match[0]
+                # Keep the function name at its original offset.
+                return match["result"].rjust(len(match[0]) - 1) + " "
+
+            source = WRAPPED_RETURN.sub(unwrap, source)
         if not self._has_specifiers:
             return source
 
@@ -319,7 +368,7 @@ class _MacroTable:
         # hide a name, and any alias in the table may expand to a specifier.
         if (
             len(self._candidates) <= 16
-            and "\\" not in source
+            and ("\\" not in source or not re.search(SPLICE, source))
             and not any(name in source for name in self._candidates)
         ):
             return source
@@ -336,19 +385,28 @@ class _MacroTable:
             if word not in self._values:
                 return raw
             if word not in resolved:
-                resolved[word] = self._specifiers(word) or word
+                replacement = self._specifiers(word)
+                # Keep adjacent tokens separate when an annotation disappears.
+                resolved[word] = word if replacement is None else replacement or " "
             if raw != word and resolved[word] != word:
                 return resolved[word] + "\n" * raw.count("\n")
             return raw if raw != word else resolved[word]
 
+        # Without comments, quotes or splices, CODE_WORDS reduces to word runs.
+        # Keep numeric runs intact, including suffixes that look like macros.
+        if not any(c in source for c in ("/", '"', "'", "\\")):
+            return _PLAIN_WORDS.sub(replace, source)
         return CODE_WORDS.sub(replace, source)
+
+    def _stringizer(self, name: str) -> str | None:
+        return self._stringizers.get(self._replacement(name) or name)
 
     def _stringized_header(self, operand: str) -> str | None:
         call = _INCLUDE_CALL.fullmatch(operand)
         if not call:
             return None
-        inner = self._stringizers.get(call[1])
-        if not inner or self._stringizers.get(inner) != "#":
+        inner = self._stringizer(call[1])
+        if not inner or self._stringizer(inner) != "#":
             return None
         # The outer call expands its argument before the inner # operator.
         # Reject partial substitutions, quoting and token manipulation.
@@ -366,7 +424,10 @@ class _MacroTable:
         command = _directive(token)
         if not command:
             return token
-        operand = self._replacement(command[1]) or self._stringized_header(command[1])
+        # A whole alias can itself name a two-stage stringification call.
+        operand = self._replacement(command[1])
+        if not operand or not operand.startswith(('"', "<")):
+            operand = self._stringized_header(operand or command[1])
         if not operand:
             return token
         expanded = "#include " + operand
@@ -387,6 +448,7 @@ class _MacroTable:
             raise ConditionalError("missing macro name")
         name = identifier[0]
         rest = body[identifier.end() :]
+        self._identities.discard(name)
         self._stringizers.pop(name, None)
         if directive == "undef":
             if rest.strip():
@@ -396,7 +458,9 @@ class _MacroTable:
         else:
             value = None if rest.startswith("(") else rest.strip()
             self._define(name, value)
-            if (
+            if value is None and _IDENTITY.fullmatch(rest):
+                self._identities.add(name)
+            elif (
                 value is None
                 and (match := _STRINGIZER.fullmatch(rest))
                 and match[1] != match[2]
@@ -551,7 +615,7 @@ class PreprocessorEvaluator:
 _INCLUDE = re.compile(
     r'#include\s*(?:/\*(?:[^*]|\*(?!/))*\*/\s*)*(?:"([^"]+)"|<([^>]+)>)'
 )
-_COMMENTS = re.compile(rf"({STRING})|/\*.*?\*/|//.*")
+_COMMENTS = re.compile(rf"({LITERAL})|/\*.*?\*/|//.*")
 _COMMAND = re.compile(r"#\s*(\w+)(.*)")
 
 
@@ -568,13 +632,21 @@ def _directive(token):
 # Folder parsing returns these small notices alongside each file. Direct
 # parsing has no collector and reports to the caller immediately.
 _MAX_INCLUDE_WARNINGS = 50
-IncludeWarning = tuple[str, int, str]
-include_warnings: ContextVar[list[IncludeWarning] | None] = ContextVar(
-    "include_warnings", default=None
+ParseWarning = tuple[str, int, str]
+parse_warnings: ContextVar[list[ParseWarning] | None] = ContextVar(
+    "parse_warnings", default=None
 )
 
 
-def log_include_warning(filename: str, line: int, message: str) -> None:
+def report_warning(filename: str, line: int, message: str) -> None:
+    notices = parse_warnings.get()
+    if notices is None:
+        log_parse_warning(filename, line, message)
+    else:
+        notices.append((filename, line, message))
+
+
+def log_parse_warning(filename: str, line: int, message: str) -> None:
     logging.getLogger(__name__).warning(
         "%s:%d: %s",
         filename,
@@ -596,10 +668,17 @@ class PreprocessorManager:
         defines: dict[str, str | int | bool] | None = None,
         *,
         include_order: list[str] | None = None,
+        quoted: dict[str, int] | None = None,
         filename: str = "<source>",
     ) -> tuple[str, set[str], list[str]]:
         """Select active text, includes and macros before parsing any declarations."""
         source = source.replace("\r\n", "\n").replace("\r", "\n")
+        if (nul := source.find("\0")) != -1:
+            line = source.count("\n", 0, nul) + 1
+            raise SourceError(
+                f"{filename}: line {line}: NUL character in C source. "
+                "Check the file encoding or save as UTF-8."
+            )
         check_block_comments(source, filename)
         if not has_directive_marker(source):
             source = normalize_splice_spaces(source)
@@ -622,6 +701,8 @@ class PreprocessorManager:
                 match = _INCLUDE.match(region.value.replace("\n", ""))
                 if match:
                     path = match[1] or match[2]
+                    if quoted is not None and match[1]:
+                        quoted.setdefault(path, region.line)
                     if include_order is not None and path not in includes:
                         include_order.append(path)
                     includes.add(path)
@@ -636,11 +717,7 @@ class PreprocessorManager:
                         if skipped <= _MAX_INCLUDE_WARNINGS
                         else "Further skipped includes in this file suppressed."
                     )
-                    notices = include_warnings.get()
-                    if notices is None:
-                        log_include_warning(filename, region.line, message)
-                    else:
-                        notices.append((filename, region.line, message))
+                    report_warning(filename, region.line, message)
             elif region.type is TokenType.DEFINE:
                 macros[region.value.strip()] = None
         parts.append("\n" * (source.count("\n") + 1 - line))
@@ -672,6 +749,15 @@ class PreprocessorManager:
             if not command:
                 continue
             directive, body = command
+            if active and directive == "error":
+                message = (
+                    f"line {token.line}: #error {body or 'active error directive'}"
+                )
+                if stack and any(
+                    t is not None and t.type is TokenType.INCLUDE for t in output
+                ):
+                    message += " (Check defines for this build. Includes do not import macros.)"
+                raise ConditionalError(message)
             try:
                 if directive in ("if", "ifdef", "ifndef"):
                     selected = active and macros.condition(directive, body)
@@ -702,8 +788,6 @@ class PreprocessorManager:
                     if directive == "define":
                         definitions[name] = len(output)
                         output.append(token)
-                elif active and directive == "error":
-                    raise ConditionalError(body or "active error directive")
             except (ConditionalError, RecursionError) as exc:
                 raise ConditionalError(
                     f"line {token.line}: {token.value}: {exc}"

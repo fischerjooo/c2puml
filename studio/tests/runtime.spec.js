@@ -68,31 +68,116 @@ test("reports editable diagnostics then recovers in the same worker", async ({
   expect(broken.diagnostics).toContainEqual(
     expect.objectContaining({ severity: "warning", path: "motor.h", line: 2 }),
   );
-  const unresolved = await generate(page, {
+  const includes = {
     config,
     files: {
-      [config]: "source_folders: [.]\ndefines: {USE_MOTOR: 1}",
-      "motor.c": `#include <stdio.h>
+      [config]: "source_folders: [src]\ndefines: {USE_MOTOR: 1}",
+      "include/driver.h": "void start(void);",
+      "src/motor.c": `#include <stdio.h>
 #if !USE_MOTOR
 #include "missing.h"
 #endif
 #include "missing.h"
 #include "missing.h"
+#include "stdio.h"
+#include "driver.h"
 `,
     },
-  });
+  };
+  const unresolved = await generate(page, includes);
   expect(unresolved.diagnostics).toEqual([
     {
       severity: "warning",
-      path: "motor.c",
+      path: "src/motor.c",
       line: 5,
-      message: "Unresolved include: missing.h",
+      message: "missing.h not found in project. Import it if your compiler does not supply it.",
+    },
+    {
+      severity: "warning",
+      path: "src/motor.c",
+      line: 7,
+      message: "stdio.h not found in project. Import it if your compiler does not supply it.",
+    },
+    {
+      severity: "warning",
+      path: "src/motor.c",
+      line: 8,
+      message: "driver.h not in model. Check source folders and filters.",
     },
   ]);
+  includes.files[config] = "source_folders: [src, include]\ndefines: {USE_MOTOR: 1}";
+  includes.files["src/missing.h"] = "void ready(void);";
+  includes.files["src/stdio.h"] = "void local_print(void);";
+  const resolved = await generate(page, includes);
+  expect(resolved.diagnostics).toEqual([]);
+  expect(resolved.diagrams["motor.puml"]).toContain("local_print");
+  // Only wheels supporting two-step stringification record this include.
+  const macro = await generate(page, {
+    config,
+    files: {
+      [config]: "source_folders: [.]\ndefines: {}",
+      "app.c": `#define RAW(x) #x
+#define STR(x) RAW(x)
+#define CONFIG board.h
+#if 0
+#include STR(CONFIG)
+#endif
+#include STR(CONFIG)
+int run(void) { return 1; }
+`,
+    },
+  });
+  const headers = macro.model.files["app.c"].includes;
+  expect(macro.diagnostics).toEqual(
+    headers.map((name) =>
+      expect.objectContaining({
+        path: "app.c",
+        line: 7,
+        message: expect.stringContaining(name),
+      }),
+    ),
+  );
+  const duplicate = await generate(page, {
+    config,
+    root: "app/api.h",
+    files: {
+      [config]: "source_folders: [app, vendor]",
+      "app/api.h": "void run(void);",
+      "vendor/api.h": "void init(void);",
+    },
+  });
+  expect(duplicate.diagnostics[0]).toMatchObject({
+    severity: "error",
+    path: config,
+    message: expect.stringMatching(/common parent.*roots apply after parsing/),
+  });
+  const board = {
+    config,
+    files: {
+      [config]: "source_folders: [.]\ndefines: {}\nfile_filters: {exclude: ['^board/']}",
+      "src/app.c": '#if OFF\n#include "../board/api.h"\n#endif\n#include "../board/api.h"\n',
+      "board/api.h": "void run(void);",
+      "vendor/api.h": "void init(void);",
+    },
+  };
+  const conflict = await generate(page, board);
+  expect(conflict.diagnostics).toEqual([
+    {
+      severity: "warning",
+      path: "src/app.c",
+      line: 4,
+      message: expect.stringMatching(/vendor.*board.*filters/),
+    },
+  ]);
+  board.files[config] = board.files[config].replace("^board/", "^vendor/");
+  expect((await generate(page, board)).diagnostics).toEqual([]);
+  board.files["src/app.c"] = "#include <../vendor/api.h>";
+  expect((await generate(page, board)).diagnostics).toEqual([]);
   const yaml = await generate(page, {
     files: { ...source, [config]: "source_folders: [.]\nrender: ]" },
     config,
   });
+  expect(yaml).not.toHaveProperty("model");
   expect(yaml.diagnostics[0]).toMatchObject({
     severity: "error",
     path: config,
@@ -186,16 +271,22 @@ test("preserves UTF-8 positions and isolates virtual projects", async ({
     });
     expect(result.error).toContain("Outside the project");
   }
+  const projectName = 'Température 🌡️ "A" {\\}';
   const output = await generate(page, {
     files: {
       "core.h":
         "/* température 🌡️ */ typedef struct { _Atomic(int) level; void (*callback)(int); } Gauge;",
       "yaml.py": "raise RuntimeError('imported a project file')",
-      "config.json": '{"source_folders":["."],"jobs":4}',
+      "config.json": JSON.stringify({
+        source_folders: ["."],
+        jobs: 4,
+        project_name: projectName,
+      }),
     },
     config: "config.json",
   });
   expect(output.error).toBeUndefined();
+  expect(output.model.project_name).toBe(projectName);
   expect(Object.keys(output.model.files)).toEqual(["core.h"]);
   expect(output.diagrams["core.puml"]).toContain("_Atomic(int) level");
   expect(output.diagrams["core.puml"]).toContain("(*callback)");

@@ -14,6 +14,10 @@ if TYPE_CHECKING:
     from .models import FileModel
 
 
+def basename(path: str) -> str:
+    return path.strip('<>"').replace("\\", "/").rpartition("/")[2]
+
+
 def include_paths(source: str, files: dict[str, FileModel]) -> dict[str, list[str]]:
     """Group alternate spellings of each include under its unique filename."""
     paths: dict[str, list[str]] = {}
@@ -33,7 +37,7 @@ def ordered_headers(files: Iterable[FileModel]) -> dict[str, dict[str, int]]:
             ranks = order[file.name] = {}
             for position, path in enumerate(file.include_order):
                 if path in file.includes:
-                    key = path.strip('<>"').replace("\\", "/").rsplit("/", 1)[-1]
+                    key = basename(path)
                     ranks.setdefault(key, position)
     return order
 
@@ -62,6 +66,7 @@ class IncludeGraph:
     def __init__(self, adjacency: Mapping[str, Collection[str]]) -> None:
         self._includes = adjacency
         self._consumers: dict[str, set[str]] = {}
+        self._peer_source: str | None = None
         self._last_source: str | None = None
         self._reachable: set[str] = set()
 
@@ -104,6 +109,26 @@ class IncludeGraph:
                         break
         return matches
 
+    def common_predecessor(
+        self,
+        source: str,
+        candidates: Collection[str],
+        order: Mapping[str, dict[str, int]],
+    ) -> set[str]:
+        """Require the same direct provider before this header in every parent."""
+        parents = self._reverse.get(source)
+        if not parents:
+            return set()
+        matches = self.peers(source).intersection(candidates)
+        if len(matches) != 1:
+            return set()
+        provider = next(iter(matches))
+        for parent in parents:
+            ranks = order.get(parent, {})
+            if provider not in ranks or ranks[provider] >= ranks.get(source, -1):
+                return set()
+        return matches
+
     def consumers(self, header: str, headers: Collection[str]) -> set[str]:
         """Find source consumers and standalone header roots, including through cycles."""
         return {
@@ -115,6 +140,18 @@ class IncludeGraph:
     def co_visible(self, source: str) -> set[str]:
         """Files sharing at least one translation unit with source."""
         return _closure(reachable_files(source, self._reverse), self._includes)
+
+    def peers(self, path: str) -> set[str]:
+        if path != self._peer_source:
+            self._peers = self.co_visible(path)
+            self._peer_source = path
+        return self._peers
+
+    def type_sources(self, source: str, candidates: Collection[str]) -> set[str]:
+        """A consumer can complete an opaque tag before or after the shared header."""
+        return self.visible(source, candidates) or self._matches(
+            self.peers(source), candidates
+        )
 
     def visible(self, source: str, candidates: Collection[str]) -> set[str]:
         """Keep exactly the candidate filenames reachable from this source."""
@@ -130,10 +167,14 @@ class IncludeGraph:
         if source != self._last_source:
             self._reachable = reachable_files(source, self._includes)
             self._last_source = source
+        return self._matches(self._reachable, candidates)
+
+    @staticmethod
+    def _matches(files: set[str], candidates: Collection[str]) -> set[str]:
         # A widely reused tag may have thousands of unrelated definitions.
-        if len(self._reachable) < len(candidates):
-            return {name for name in self._reachable if name in candidates}
-        return self._reachable.intersection(candidates)
+        if len(files) < len(candidates):
+            return {name for name in files if name in candidates}
+        return files.intersection(candidates)
 
 
 TYPE_REFERENCE = re.compile(r"\b(?:(struct|union|enum)\s+)?([A-Za-z_]\w*)\b")
@@ -161,6 +202,18 @@ def _records(file):
             yield kind, name, record
 
 
+def is_record_typedef(kind: str, name: str, record) -> bool:
+    return not is_bare_tag(record) and name != f"{kind} {record.tag_name}"
+
+
+def typedef_names(file: FileModel) -> Iterable[str]:
+    """Yield ordinary type names, including typedefs stored as records."""
+    yield from file.aliases
+    for kind, name, record in _records(file):
+        if is_record_typedef(kind, name, record):
+            yield name
+
+
 def record_tags(file) -> Iterable[tuple[str, str, str]]:
     """Yield the C tag and model name for each record in a file."""
     for kind, name, record in _records(file):
@@ -174,7 +227,7 @@ def forward_kind(name: str, spelling: str) -> str | None:
     return kind if tag == name and kind in ("struct", "union", "enum") else None
 
 
-def qualify_shared_tags(files: dict[str, FileModel]) -> None:
+def qualify_shared_tags(files: dict[str, FileModel]) -> bool:
     """Qualify bare tags that share a translation unit with a distinct typedef."""
     ordinary: dict[str, set[str]] = {}
     for file in files.values():
@@ -187,7 +240,8 @@ def qualify_shared_tags(files: dict[str, FileModel]) -> None:
             if forward_kind(name, alias.original_type) is None:
                 ordinary.setdefault(name, set()).add(file.name)
     if not ordinary:
-        return
+        return False
+    changed = False
     graph = None
     for file in files.values():
         conflicts = [
@@ -205,6 +259,8 @@ def qualify_shared_tags(files: dict[str, FileModel]) -> None:
         for kind, name in conflicts:
             if not visible.isdisjoint(ordinary[name]):
                 file._qualify_tag(kind, name)
+                changed = True
+    return changed
 
 
 class TypeIndex:
@@ -212,6 +268,7 @@ class TypeIndex:
 
     def __init__(self, files: dict[str, FileModel]) -> None:
         self.files = files
+        self._units: dict[str, set[str]] = {}
         self.names = {
             name
             for file in files.values()
@@ -232,6 +289,33 @@ class TypeIndex:
             ):
                 if name in self.names:
                     self._values.setdefault(name, set()).add(file.name)
+
+    def check_typedef_renames(self, destinations: dict[str, dict[str, str]]) -> None:
+        """Check surviving ordinary names after all moves and removals."""
+        owners: dict[str, set[str]] = {}
+        for file in self.files.values():
+            for name in typedef_names(file):
+                if name not in destinations:
+                    continue
+                paths = owners.setdefault(name, set())
+                if file.name in paths and file.name in destinations[name]:
+                    raise ValueError(
+                        f"{file.name}: rename would merge typedefs into {name!r}"
+                    )
+                paths.add(file.name)
+
+        for name, paths in owners.items():
+            if len(paths) < 2:
+                continue
+            origins = destinations[name]
+            if paths == origins.keys() and len(set(origins.values())) == 1:
+                continue
+            for path, original in origins.items():
+                for other in sorted(paths & self._graph.co_visible(path)):
+                    if origins.get(other, name) != original:
+                        raise ValueError(
+                            f"{path} and {other}: rename would merge typedefs into {name!r}"
+                        )
 
     def is_value(self, path: str, name: str) -> bool:
         """An ordinary value can share a tag name, but not a typedef."""
@@ -259,7 +343,7 @@ class TypeIndex:
 
     @cached_property
     def _graph(self) -> IncludeGraph:
-        """Only ambiguous tags need an include graph."""
+        """Resolve cross-file references within their include context."""
         files = {file.name: file for file in self.files.values()}
         return IncludeGraph(
             {
@@ -269,7 +353,22 @@ class TypeIndex:
             }
         )
 
-    def dependencies(self, path: str, spellings: Iterable[str]) -> set[str]:
+    def _shares_unit(self, path: str, target: str) -> bool:
+        # Co-visibility is symmetric. Reuse common definitions across files,
+        # then walk once per consuming file when the header budget is full.
+        if target not in self._units and len(self._units) < _CACHED_HEADERS:
+            self._units[target] = self._graph.co_visible(target)
+        if target in self._units:
+            return path in self._units[target]
+        return target in self._graph.peers(path)
+
+    def dependencies(
+        self,
+        path: str,
+        spellings: Iterable[str],
+        *,
+        conflicts: list[dict[str, str]] | None = None,
+    ) -> set[str]:
         found: set[str] = set()
         for spelling in spellings:
             if spelling.isidentifier():
@@ -291,11 +390,15 @@ class TypeIndex:
                 if path in candidates:
                     found.add(candidates[path])
                 elif len(candidates) == 1:
-                    found.update(candidates.values())
+                    # An opaque tag may be completed later by a consumer,
+                    # but never by a disconnected translation unit.
+                    target = next(iter(candidates))
+                    if self._shares_unit(path, target):
+                        found.add(candidates[target])
                 elif candidates:
-                    visible = self._graph.visible(path, candidates)
-                    if not visible:
-                        visible = self._graph.earlier(path, candidates, self._order)
+                    visible = self._graph.type_sources(path, candidates)
                     if len(visible) == 1:
                         found.add(candidates[visible.pop()])
+                    elif visible and conflicts is not None:
+                        conflicts.append({file: candidates[file] for file in visible})
         return found

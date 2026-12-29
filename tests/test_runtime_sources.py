@@ -193,3 +193,58 @@ def test_spliced_number_separator_during_annotation_recovery():
     CParser().parse_source(source)
     with pytest.raises(ValueError, match="line 5: unterminated string"):
         CParser().parse_source(source + 'char *s = "unfinished;')
+
+
+def test_unresolved_merge_cannot_combine_alternative_apis():
+    source = (
+        "#if ACTIVE\r\n<<<<<<< HEAD\r\nint read(void);\r\n=======\r\n"
+        "int read_new(void);\r\n>>>>>>> topic\r\n#endif\r\nint ok(void);"
+    )
+    parser = CParser()
+    assert parser.parse_source(source, "api.h", defines={}).functions[0].name == "ok"
+    for defines in (None, {"ACTIVE": 1}):
+        with pytest.raises(
+            ValueError, match="api.h: line 2: unresolved merge conflict"
+        ):
+            parser.parse_source(source, "api.h", defines=defines)
+
+
+def test_conflict_examples_in_comments_and_literals_are_text():
+    source = (
+        "/*\n<<<<<<< HEAD\n*/\n"
+        'const char *example = R"tag(\n<<<<<<< HEAD\n)tag";\n'
+        "int ok(void);"
+    )
+    assert CParser().parse_source(source, "api.h").functions[0].name == "ok"
+
+
+@pytest.mark.parametrize("kind", ["struct", "union", "typedef struct"])
+def test_unclosed_record_cannot_swallow_prototypes(kind):
+    source = (
+        f"#if BROKEN\n{kind} Stream\n{{\nint (*read)(void);\n"
+        "#endif\nint *open_stream(void);\nvoid close_stream(void);"
+    )
+    parser = CParser()
+    assert len(parser.parse_source(source, "api.h", defines={}).functions) == 2
+    with pytest.raises(
+        ValueError, match=r"api.h: line 3: unclosed .*before open_stream\(\)"
+    ):
+        parser.parse_source(source, "api.h", defines={"BROKEN": 1})
+
+
+def test_partial_callback_record_keeps_best_effort_recovery():
+    source = "struct Stream;\nint ready(void);\nstruct Stream { int (*read)(void);"
+    assert CParser().parse_source(source, "api.h").functions[0].name == "ready"
+
+
+def test_linkage_brace_cannot_hide_swallowed_prototypes_in_overview():
+    source = (
+        '#ifdef __cplusplus\nextern "C" {\n#endif\n'
+        "struct Stream { int (*read)(void);\n"
+        "void close_stream(void);\n#ifdef __cplusplus\n}\n#endif"
+    )
+    parser = CParser()
+    with pytest.raises(ValueError, match="line 4: unclosed struct"):
+        parser.parse_source(source, "api.h")
+    fixed = source.replace("void close_stream", "};\nvoid close_stream")
+    assert parser.parse_source(fixed, "api.h").functions[0].name == "close_stream"

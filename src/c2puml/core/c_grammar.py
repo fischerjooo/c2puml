@@ -1,7 +1,9 @@
 """Tree-sitter C grammar and the translation boundary for compiler extensions."""
 
+from __future__ import annotations
+
 import re
-from typing import NamedTuple
+from typing import Iterator, NamedTuple
 
 import tree_sitter_c
 from tree_sitter import Language, Node, Parser, Tree
@@ -11,7 +13,7 @@ from .parse_utils import CHARACTER, COMMENT, SPLICE, STRING
 _C = Language(tree_sitter_c.language())
 
 
-def parse(source: bytes) -> Tree:
+def parse(source: bytes | bytearray) -> Tree:
     """Share the immutable grammar, keep parse state local to a call."""
     return Parser(_C).parse(source)
 
@@ -81,11 +83,9 @@ _SPLICES = re.compile(
         "ascii"
     )
 )
-# Skip ordinary code without trying every comment and literal rule per byte.
-_BLOCKS = re.compile(
-    rb"""(?=[/"'){}])(?:""" + _OPAQUE + rb"|(?P<body>\)" + _TRIVIA + rb"\{)|[{}])",
-    re.S,
-)
+# Start each alternative with a literal so the regex engine can skip
+# ordinary bytes. Keep the two braces separate for the same reason.
+_BLOCKS = re.compile(_OPAQUE + rb"|\)(?P<body>" + _TRIVIA + rb"\{)|\{|\}", re.S)
 
 
 def _compact(source: bytes) -> tuple[bytes, list[tuple[int, int]]]:
@@ -147,13 +147,57 @@ def _splice(match: re.Match[bytes]) -> bytes:
     return text
 
 
+# Recovery costs depend on byte lengths. An opaque annotation can split
+# API Type *fn(...) into a global and a call in UTF-16 but not UTF-8.
+_ANNOTATED = re.compile(
+    rb"[A-Z_][A-Z_0-9]+[ \t]+(?:const[ \t]+)?"
+    rb"(?:(?:unsigned|signed)[ \t]+(?:char|int|short|long)|[A-Za-z_]\w*)"
+    rb"(?=(?:[ \t]+[A-Za-z_]\w*|[ \t]*\*[ \t]*(?:[A-Za-z_]\w*|\([A-Za-z_]\w*\)))[ \t]*\()"
+)
+
+
+def file_scope(scope: Node) -> Iterator[Node]:
+    """Visit declarations inside linkage blocks without entering function bodies."""
+    nodes = list(reversed(scope.named_children))
+    while nodes:
+        node = nodes.pop()
+        if node.type in {"linkage_specification", "declaration_list"}:
+            nodes.extend(reversed(node.named_children))
+        else:
+            yield node
+
+
+def _parse_unit(source: bytes) -> tuple[Node, SourceMap]:
+    data, spellings = prepare(source)
+    root = parse(data).root_node
+    if root.has_error:
+        output = None
+        for node in file_scope(root):
+            if not node.has_error or node.type not in {
+                "declaration",
+                "function_definition",
+            }:
+                continue
+            match = _ANNOTATED.match(source, node.start_byte)
+            if match and node.start_byte not in spellings:
+                if output is None:
+                    output = bytearray(data)
+                start, end = match.span()
+                spellings[start] = " ".join(match[0].decode().split())
+                output[start:end] = b"int".ljust(end - start)
+        if output is not None:
+            # Both nodes retain the first syntax tree. Release it before reparsing.
+            del root, node
+            root = parse(output).root_node
+    return root, SourceMap(source, spellings)
+
+
 def translation_unit(source: bytes) -> tuple[Node, SourceMap]:
     """Parse declarations, restoring the original input on any ambiguous block."""
     if b"\\" in source and _JOIN.search(source):
         source = _SPLICES.sub(_splice, source)
     compact, ranges = _compact(source)
-    data, spellings = prepare(compact)
-    root = parse(data).root_node
+    root, source_map = _parse_unit(compact)
     for start, end in ranges:
         block = root.descendant_for_byte_range(start, end)
         if not (
@@ -164,9 +208,8 @@ def translation_unit(source: bytes) -> tuple[Node, SourceMap]:
             and block.parent
             and block.parent.type == "function_definition"
         ):
-            data, spellings = prepare(source)
-            return parse(data).root_node, SourceMap(source, spellings)
-    return root, SourceMap(compact, spellings)
+            return _parse_unit(source)
+    return root, source_map
 
 
 # Supply a grammatical role and retain the original token spelling by offset.
@@ -195,7 +238,13 @@ _CANDIDATE = re.compile(rb"\b(?:" + _WORD + b"|" + _CALL + rb")")
 # A type macro before a declarator can contain commas or nested macro calls.
 # Comments and literals are opaque, including any parentheses inside them.
 _EXTENSION = re.compile(_OPAQUE + b"|" + _CANDIDATE.pattern + rb"|[()]", re.S)
-_FOLLOW = re.compile(_TRIVIA + rb"(?!(?:" + _ATTRIBUTE + rb")\b)(?=[a-zA-Z_*]|\(\s*\*)")
+# A typedef starts its own declaration. Treating a preceding standalone
+# macro as its type can turn both "typedef" and the alias into globals.
+_FOLLOW = re.compile(
+    _TRIVIA + rb"(?!(?:typedef|" + _ATTRIBUTE + rb")\b)(?=[a-zA-Z_*]|\(\s*\*)"
+)
+_STATEMENT_END = re.compile(rb";" + _TRIVIA + rb"\Z", re.S)
+_STANDALONE = re.compile(rb"[ \t\r]*(?:\n|;|$)")
 _BLANK = bytes(c if c in (10, 13) else 32 for c in range(256))
 
 
@@ -218,6 +267,16 @@ def prepare(source: bytes) -> tuple[bytes, dict[int, str]]:
             start = opening.start()
             if opening["attribute"]:
                 output[start:end] = source[start:end].translate(_BLANK)
+            elif (
+                opening["macro"]
+                and not stack
+                and _STANDALONE.match(source, end)
+                and _STATEMENT_END.search(source, opening.end(), end - 1)
+            ):
+                # A complete statement inside a wrapper cannot serve as the
+                # type of the next declaration. Keep a file-scope marker.
+                spellings[start] = opening["macro"].decode()
+                output[start:end] = b";" + source[start + 1 : end].translate(_BLANK)
             elif opening["type"] or (opening["macro"] and _FOLLOW.match(source, end)):
                 args = source[opening.end() : end - 1].decode().strip()
                 macro = (opening["type"] or opening["macro"]).decode()

@@ -153,6 +153,18 @@ def test_bad_active_directives_report_location(tmp_path, line):
         Parser().parse_model([str(tmp_path)], config=Config(defines={}))
 
 
+def test_ascii_conditions_preserve_quoted_names_and_escapes():
+    source = r"""
+#if 'A' == 65 && '0' == 48 && LETTER == 'A' && '/' == 47 /* ASCII */
+#if '\n' == 10 && '\0' == 0 && '\'' == 39 && '\\' == 92
+yes
+#endif
+#endif
+"""
+    assert selected(source, {"A": 1, "LETTER": "'A'"}) == ["yes"]
+    assert selected(source, {"LETTER": "'B'"}) == []
+
+
 def test_object_macros_are_substituted_before_arithmetic():
     source = """\
 #define SUM 1 + 2
@@ -200,6 +212,10 @@ def test_integer_conditions_follow_c_rules(condition):
         ("1 >> -1", "shift count"),
         ("1 << 1000000000", "shift count"),
         ("0x10000000000000000ULL", "exceeds 64 bits"),
+        ("'AB'", "unsupported character"),
+        ("L'A'", "unsupported character"),
+        ("'é'", "unsupported character"),
+        (r"'\xFF'", "unsupported character"),
         ("08", "invalid integer"),
         ("1 ? 1", "expected ':'"),
         ("0 && (1 + )", "expected integer"),
@@ -464,7 +480,9 @@ typedef int __IO; __IO field;
     assert prepare(opaque, {**defines, "X": "volatile"})[0] == opaque
     mixed = "A B MIX EMPTY CALL(RO_FLAG) OTHER"
     macros = {**defines, "A": "B", "B": "A", "MIX": "volatile int", "EMPTY": ""}
-    assert prepare("#define CALL(x) volatile\n" + mixed, macros)[0].strip() == mixed
+    assert prepare("#define CALL(x) volatile\n" + mixed, macros)[
+        0
+    ].strip() == mixed.replace("EMPTY", " ")
 
 
 def test_qualifier_expansion_joins_identifiers_before_macro_lookup():
@@ -660,8 +678,9 @@ def test_numeric_flags_do_not_exhaust_specifier_probes(monkeypatch):
 
     flags = {f"FLAG{i}": " 0x1 " for i in range(128)}
     flags.update({f"ALIAS{i}": "LOCAL" for i in range(15)})
+    flags["MASK"] = "UINT8_C(1)"
     flags["LOCAL"] = "static inline"
-    source = "#if FLAG0\nint f(void){return FLAG1;}\n#endif"
+    source = "#if FLAG0\n/** \\brief Read. */\nint f(void){return FLAG1;}\n#endif"
     monkeypatch.setattr(preprocessor, "CODE_WORDS", None)
     assert "return FLAG1" in PreprocessorManager().prepare(source, flags)[0]
 
@@ -682,6 +701,46 @@ API0 int unchanged;
     text = PreprocessorManager().prepare(source, flags)[0]
     assert "extern int imported;" in text
     assert "API0 int unchanged;" in text
+
+
+def test_stringifier_names_follow_object_aliases_at_both_stages(caplog):
+    source = """#define RAW(x) #x
+#define STR(x) RAW(x)
+#define SELECT STR
+#include SELECT(BOARD)
+#undef SELECT
+#define SELECT ALT
+#define ALT(x) SECOND(x)
+#define SECOND RAW
+#include SELECT(NEXT)
+#undef SECOND
+#define SECOND SELECT
+#include SELECT(LOOP)
+#include RAW(BOARD)
+"""
+    flags = {"BOARD": "boards/a.h", "NEXT": "boards/b.h", "LOOP": "wrong.h"}
+    file = CParser().parse_source(source, defines=flags)
+    assert file.include_order == ["boards/a.h", "boards/b.h"]
+    assert len(caplog.records) == 2
+
+
+def test_include_alias_stringifies_at_use_site(caplog):
+    source = """#define RAW(x) #x
+#define STR(x) RAW(x)
+#define HEADER STR(BOARD)
+#define SELECTED HEADER
+#define BOARD boards/a.h
+#include SELECTED
+#undef BOARD
+#define BOARD boards/b.h
+#include HEADER
+#undef STR
+#include SELECTED
+"""
+    file = CParser().parse_source(source, defines={})
+    assert file.include_order == ["boards/a.h", "boards/b.h"]
+    assert len(caplog.records) == 1
+    assert "main.c:11: Skipped '#include SELECTED'" in caplog.text
 
 
 def test_two_stage_include_stringification_tracks_current_macros():
@@ -738,3 +797,173 @@ def test_unexpanded_include_warning_is_specific_to_active_explicit_builds(caplog
     assert model.includes == {"board.h"}
     assert len(caplog.records) == 1
     assert "main.c:4: Skipped '#include FIRST'" in caplog.text
+
+
+def test_empty_export_annotation_preserves_header_return_type():
+    header = "#ifndef API\n#define API\n#endif\n#define PUBLIC API\nPUBLIC int read_value(void);"
+    for defines in ({}, {"API": ""}):
+        text = (
+            Project.load(roots="api.h", defines=defines)
+            .render_sources({"api.h": header})
+            .single()
+        )
+        assert "+ int read_value()" in text
+
+
+def test_empty_annotation_scope_and_alias_limits():
+    source = '#define API\nAPI int x; "API" /* API */\n#undef API\nAPI int y;'
+    assert (
+        PreprocessorManager().prepare(source, {})[0].strip()
+        == 'int x; "API" /* API */\n\nAPI int y;'
+    )
+    macros = {"A0": ""}
+    for i in range(1, 26):
+        macros[f"A{i}"] = f"A{i - 1} A{i - 1}"
+    assert PreprocessorManager().prepare("A25 int x;", macros)[0] == "A25 int x;"
+
+
+def test_empty_annotation_keeps_adjacent_tokens_separate():
+    source = "int x=8+API+2; int a[8+API+2]; int y=8/API*p;"
+    assert PreprocessorManager().prepare(source, {"API": ""})[0] == source.replace(
+        "API", " "
+    )
+
+
+def test_header_version_error_explains_file_local_defines():
+    files = {
+        "api.h": "#define API_VERSION 3",
+        "api.c": '#include "api.h"\n#if API_VERSION != 3\n#error version mismatch\n#endif\nint ready(void) { return 1; }',
+    }
+    for defines in ({}, {"API_VERSION": 2}):
+        with pytest.raises(ConditionalError) as exc:
+            Project.load(defines=defines).render_sources(files)
+        assert str(exc.value).endswith(
+            "api.c: line 3: #error version mismatch "
+            "(Check defines for this build. Includes do not import macros.)"
+        )
+    assert (
+        "ready()"
+        in Project.load(defines={"API_VERSION": 3}).render_sources(files).single()
+    )
+
+
+@pytest.mark.parametrize(
+    "prefix", ["", '#if 0\n#include "unused.h"\n#endif\n#if 1\n', '#include "api.h"\n']
+)
+def test_error_without_conditional_include_context_stays_concise(prefix):
+    with pytest.raises(ConditionalError) as exc:
+        PreprocessorManager().prepare(prefix + "#error board disabled", {})
+    assert (
+        str(exc.value) == f"line {len(prefix.splitlines()) + 1}: #error board disabled"
+    )
+
+
+def test_identity_returns_are_local_to_the_selected_build():
+    header = """#ifndef EXPORT
+#define API(T) T
+#else
+#define API(T) T CALL
+#endif
+typedef struct Node { int id; } Node;
+API(Node *) make(void);
+API(const char*) label(void);
+API(void) reset(void);
+"""
+    files = {
+        "api.h": header,
+        "api.c": '#include "api.h"\nAPI(Node *) make(void) { return 0; }',
+    }
+    project = Project.load(defines={})
+    text = project.render_sources(files).single()
+    assert text.count("API(Node *) make(") == 1
+    assert "+ Node * make()" in text
+    assert "+ const char * label()" in text
+    assert "+ void reset()" in text
+    for other in (Project.load(), Project.load(defines={"EXPORT": 1})):
+        assert "API(void) reset(" in other.render_sources(files).single()
+
+
+def test_identity_returns_respect_source_order_and_protected_text():
+    source = """#define API(T) T
+/*
+API(int) comment(void);
+*/
+const char *s = "API(int) literal(void)";
+API(void) (*cb)(int);
+API(const struct Node *)get(void);
+#undef API
+API(int) unknown(void);
+#define API(T) T CALL
+API(int) changed(void);
+"""
+    text = PreprocessorManager().prepare(source, {})[0]
+    assert text.splitlines()[1:6] == source.splitlines()[1:6]
+    assert text.splitlines()[6] == "    const struct Node * get(void);"
+    assert "API(int) unknown" in text and "API(int) changed" in text
+
+
+def test_split_return_wrapper_preserves_function_location():
+    source = "#define API(T) T\nAPI(const char *)\n  version\n(void);\n"
+    text = PreprocessorManager().prepare(source, {})[0]
+    assert text.splitlines()[2:] == source.splitlines()[2:]
+    diagram = (
+        Project.load(roots="api.h", defines={})
+        .render_sources({"api.h": source})
+        .single()
+    )
+    assert "+ const char * version()" in diagram
+    for suffix in ("(*callback)(void);", "#undef API\nversion(void);"):
+        code = "#define API(T) T\nAPI(int)\n" + suffix
+        assert "API(int)" in PreprocessorManager().prepare(code, {})[0]
+
+
+@pytest.mark.parametrize(
+    "defines, expected",
+    [
+        ({}, "int8_t"),
+        ({"STATUS": "int16_t"}, "int16_t"),
+        ({"STATUS": "signed char"}, "signed char"),
+        ({"STATUS": "int"}, "int"),
+    ],
+)
+def test_integer_interface_types(defines, expected):
+    source = """#ifndef STATUS
+#define STATUS int8_t
+#endif
+#define RESULT STATUS
+typedef RESULT (*Read)(void);
+typedef struct { Read read; STATUS status; } Device;
+"""
+    text = (
+        Project.load(roots="api.h", defines=defines)
+        .render_sources({"api.h": source})
+        .single()
+    )
+    assert f"alias of {expected}(* Read)" in text
+    assert f"+ {expected} status" in text
+    assert "TYPEDEF_DEVICE ..> TYPEDEF_READ : <<uses>>" in text
+
+
+def test_fixed_width_specifier_limits():
+    macros = {"REG": "volatile uint32_t", "BAD": "REG int8_t", "CUSTOM": "device_t"}
+    source = 'REG data; BAD x; CUSTOM y; "REG" /* REG */'
+    assert PreprocessorManager().prepare(source, macros)[0] == source.replace(
+        "REG", "volatile uint32_t", 1
+    )
+
+
+def test_whole_integer_aliases_do_not_resolve_partial_types():
+    macros = {"WORD": "unsigned long long int", "BAD": "WORD char", "LOOP": "LOOP"}
+    source = "#define RESULT WORD\nRESULT a; BAD b; LOOP c;\n#undef WORD\nRESULT d;"
+    text = PreprocessorManager().prepare(source, macros)[0]
+    assert text.strip() == "unsigned long long int a; BAD b; LOOP c;\n\nRESULT d;"
+
+
+def test_plain_specifiers_keep_complete_initializer_words():
+    prepare = PreprocessorManager().prepare
+    source = "LOCAL int table[] = {0xFFu, 12u, 7LOCAL, NAME_2, LOCALITY};"
+    defines = {"LOCAL": "static", "u": "const", "xFFu": "", "NAME": "volatile"}
+    expected = source.replace("LOCAL", "static", 1)
+    assert prepare(source, defines)[0] == expected
+    assert prepare(source + " /* LOCAL */", defines)[0] == expected + " /* LOCAL */"
+    assert prepare("123 int n;", {"123": "static"})[0] == "static int n;"

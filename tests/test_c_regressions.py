@@ -321,3 +321,77 @@ def test_comment_inside_spliced_string_and_later_error():
     CParser().parse_source(source)
     with pytest.raises(ValueError, match="line 4: unterminated block comment"):
         CParser().parse_source(source + "/* unfinished")
+
+
+def test_included_function_typedef_preserves_linkage_and_object_pointers(tmp_path):
+    files = {
+        "types.h": "typedef int Handler(int channel);",
+        "api.h": '#include "types.h"\nvoid before(void); extern Handler read_pin, *vector, write_pin; void after(void);',
+        "pin.c": '#include "api.h"\nint read_pin(int channel) {return channel;}',
+        "other.h": "typedef int Handler;",
+        "other.c": '#include "other.h"\nHandler count;',
+    }
+    project = Project.load()
+    result = project.render_sources(files)
+    api = result.model.files["api.h"]
+    assert [fn.name for fn in api.functions] == [
+        "before",
+        "read_pin",
+        "write_pin",
+        "after",
+    ]
+    assert [obj.name for obj in api.globals] == ["vector"]
+    assert result.model.files["other.c"].globals[0].name == "count"
+    assert "+ int read_pin(int channel)" in result.diagrams["pin.puml"]
+    assert (
+        project.render_sources(dict(reversed(list(files.items())))).diagrams
+        == result.diagrams
+    )
+    path = tmp_path / "model.json"
+    result.model.save(path)
+    assert ProjectModel.load(path) == result.model
+    api.functions[1].parameters[0].name = "edited"
+    assert api.functions[2].parameters[0].name == "channel"
+
+
+def test_function_alias_chain_binds_at_each_header():
+    files = {
+        "base.h": "typedef int Handler(int channel);",
+        "interface.h": '#include "base.h"\ntypedef Handler Input; typedef Input *Callback;',
+        "api.h": '#include "interface.h"\ntypedef Input Sample; extern Sample sample, *vector; extern Callback hook;',
+        "pin.c": '#include "api.h"\nint sample(int channel) {return channel;}',
+        "unrelated.h": "typedef float Handler;",
+    }
+    project = Project.load()
+    result = project.render_sources(files)
+    api = result.model.files["api.h"]
+    assert [fn.name for fn in api.functions] == ["sample"]
+    assert [obj.name for obj in api.globals] == ["vector", "hook"]
+    assert "+ int sample(int channel)" in result.single()
+    for provider in ('#include "unrelated.h"', "typedef Input Handler;", ""):
+        files["interface.h"] = provider + "\ntypedef Handler Input;"
+        assert not project.render_sources(files).model.files["api.h"].functions
+
+
+def test_handler_requires_agreement_on_an_earlier_sibling():
+    files = {
+        "common/types.h": "typedef int Handler(int pin);",
+        "common/api.h": "extern Handler sample, *vector;",
+        "common/board.h": '#include "types.h"\n#include "api.h"',
+        "board/input.c": '#include "../common/board.h"\nint sample(int pin) {return pin;}',
+        "other.h": "typedef float Handler;",
+    }
+    project = Project.load()
+    result = project.render_sources(files)
+    assert "+ int sample(int pin)" in result.single()
+    assert [g.name for g in result.model.files["api.h"].globals] == ["vector"]
+    for consumer in (
+        '#include "api.h"',
+        '#include "api.h"\n#include "types.h"',
+        '#include "other.h"\n#include "api.h"',
+        '#include "cycle.h"\n#include "api.h"\n#include "types.h"',
+    ):
+        result = project.render_sources(
+            {**files, "second.c": consumer, "cycle.h": '#include "second.c"'}
+        )
+        assert not result.model.files["api.h"].functions

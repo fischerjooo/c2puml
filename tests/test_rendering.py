@@ -472,6 +472,25 @@ int mode;
     assert "unsigned mode" in text and "int mode" in text
 
 
+def test_header_displays_each_full_signature_once():
+    from c2puml import Project
+
+    files = {
+        "driver.h": """static inline unsigned status(unsigned reg);
+            static inline unsigned status(unsigned reg) { return reg & 1u; }
+            extern int poll(void);
+            int poll(void);""",
+        "bus.c": '#include "driver.h"\nint poll(void) { return status(1); }',
+    }
+    project = Project.load()
+    result = project.render_sources(files)
+    assert len(result.model.files["driver.h"].functions) == 4
+    assert result.single().count("+ static inline unsigned status(") == 1
+    assert result.single().count("+ int poll()") == 2  # Header and source
+    project.config.render = {"format": {"function": "custom"}}
+    assert project.render_sources(files).single().count("custom") == 5
+
+
 def test_static_header_declarations_do_not_publish_unrelated_definitions():
     from c2puml import Project
 

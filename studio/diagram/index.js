@@ -17,7 +17,7 @@ export async function renderDiagram(puml) {
   cancelDiagram();
   if (puml.length > 1024 * 1024 || new Blob([puml]).size > 1024 * 1024) {
     throw new Error(
-      "Diagram exceeds the 1 MiB preview limit. Download the PlantUML instead.",
+      "PlantUML preview exceeds 1 MiB. Narrow the view or export PlantUML.",
     );
   }
   if (

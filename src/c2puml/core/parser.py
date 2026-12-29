@@ -4,24 +4,34 @@ from __future__ import annotations
 
 import logging
 import os
+import posixpath
+from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
+from copy import copy
 from functools import partial
 from pathlib import Path
 from typing import Optional
 
 from ..config import Config
-from ..models import FileModel, ProjectModel
+from ..models import FileModel, Function, ProjectModel
 from ..outputs import protect_inputs
-from ..references import qualify_shared_tags
+from ..references import (
+    IncludeGraph,
+    include_paths,
+    ordered_headers,
+    qualify_shared_tags,
+    typedef_names,
+)
 from ..utils import read_source
 from .declarations import extract_declarations
 from .parser_tokenizer import SourceError
 from .preprocessor import (
+    _MAX_INCLUDE_WARNINGS,
     ConditionalError,
-    IncludeWarning,
+    ParseWarning,
     PreprocessorManager,
-    include_warnings,
-    log_include_warning,
+    log_parse_warning,
+    parse_warnings,
 )
 from .verifier import ModelVerifier
 from .workers import Source, parse_files
@@ -35,24 +45,149 @@ class DuplicateFilenameError(RuntimeError):
     """Two distinct source files cannot share a model key."""
 
 
+def _warn_shadowed(
+    file: FileModel, files: dict[str, FileModel], excluded: set[str]
+) -> None:
+    """Check only quoted paths known to have been filtered from these inputs."""
+    if not file._quoted_includes:
+        return
+    parent = posixpath.dirname(file.file_path.replace("\\", "/"))
+    count = 0
+    for name, line in file._quoted_includes.items():
+        spelling = name.replace("\\", "/")
+        local = posixpath.normpath(posixpath.join(parent, spelling))
+        if local not in excluded:
+            continue
+        target = files.get(posixpath.basename(spelling))
+        if (
+            target is None
+            or target is file
+            or posixpath.normpath(target.file_path.replace("\\", "/")) == local
+        ):
+            continue
+        count += 1
+        if count > _MAX_INCLUDE_WARNINGS:
+            log_parse_warning(
+                file.file_path,
+                line,
+                "Further local header conflicts in this file suppressed.",
+            )
+            break
+        _logger.warning(
+            "%s:%d: Model uses %s by basename. Local header %s is outside the "
+            "selection. Check source folders and filters.",
+            file.file_path,
+            line,
+            target.file_path,
+            local,
+            extra={"c2puml_location": (file.file_path, line), "c2puml_shadowed": True},
+        )
+
+
+def _resolve_handlers(files: dict[str, FileModel]) -> None:
+    """A bare function typedef declares a function even across includes."""
+    names = {name for file in files.values() for name in file._function_types}
+    if not any(
+        isinstance(t, Function)
+        for f in files.values()
+        for t in f._function_types.values()
+    ):
+        return
+    owners: dict[str, set[str]] = {}
+    for file in files.values():
+        for name in typedef_names(file):
+            if name in names:
+                owners.setdefault(name, set()).add(file.name)
+    graph = IncludeGraph({key: tuple(include_paths(key, files)) for key in files})
+
+    order = ordered_headers(files.values())
+
+    def resolve(source: str, name: str) -> Function | None:
+        # Each bare alias binds in its own header, not in the final consumer.
+        seen = set()
+        while name in owners and (source, name) not in seen:
+            seen.add((source, name))
+            visible = graph.visible(source, owners[name])
+            if not visible:
+                visible = graph.common_predecessor(source, owners[name], order)
+            if len(visible) != 1:
+                return None
+            source = visible.pop()
+            target = files[source]._function_types.get(name)
+            if not isinstance(target, str):
+                return target
+            name = target
+        return None
+
+    for file in files.values():
+        handlers: dict[int, list[Function]] = defaultdict(list)
+        prototypes: dict[str, Function | None] = {}
+        converted = set()
+        for index, (position, name) in file._possible_handlers.items():
+            if name not in owners:
+                continue
+            item = file.globals[index]
+            if item.type not in (name, f"extern {name}", f"static {name}"):
+                continue
+            if name not in prototypes:
+                prototypes[name] = resolve(file.name, name)
+            prototype = prototypes[name]
+            if prototype is None:
+                continue
+            fn = copy(prototype)
+            fn.parameters = [copy(arg) for arg in prototype.parameters]
+            fn.name = item.name
+            fn.return_type = item.type.removesuffix(name) + fn.return_type
+            fn.is_static = item.type.startswith("static ")
+            handlers[position].append(fn)
+            converted.add(index)
+        if handlers:
+            functions = []
+            for position, original in enumerate(file.functions):
+                functions.extend(handlers.get(position, []))
+                functions.append(original)
+            functions.extend(handlers.get(len(file.functions), []))
+            file.functions = functions
+            file.globals = [
+                item for i, item in enumerate(file.globals) if i not in converted
+            ]
+
+
 def _assemble(
-    name: str, folder: str, files: Iterable[FileModel], *, sort: bool = True
+    name: str,
+    folder: str,
+    files: Iterable[FileModel],
+    excluded: set[str],
+    *,
+    sort: bool = True,
 ) -> ProjectModel:
     """Collect translation units and resolve references once across the project."""
     model = ProjectModel(name, folder)
     for file in files:
         previous = model.files.get(file.name)
         if previous is not None:
+            advice = (
+                "Both files have the same source-relative path. Select one source "
+                "folder or use a common parent with file_filters.exclude."
+                if previous.relative_path == file.relative_path
+                else "Use file_filters.exclude to exclude one source-relative path."
+            )
             raise DuplicateFilenameError(
                 f"Duplicate filename detected: {file.name!r} from {previous.file_path!r} "
-                f"and {file.file_path!r}. Use file_filters to select one relative path."
+                f"and {file.file_path!r}. {advice} Diagram roots apply after parsing."
             )
         model.files[file.name] = file
     if sort:
         model.files = dict(sorted(model.files.items()))
+    _resolve_handlers(model.files)
     qualify_shared_tags(model.files)
     model.update_uses_fields()
     for file in model.files.values():
+        if excluded:
+            _warn_shadowed(file, model.files, excluded)
+        file._possible_handlers.clear()
+        file._function_types.clear()
+        file._quoted_includes = None
         # Match the order of dictionary keys in a saved and reloaded model.
         for key in (
             "structs",
@@ -95,11 +230,16 @@ class CParser:
     ) -> ProjectModel:
         """Read a single folder and resolve references across its files."""
         root = source_directory(source_folder)
-        files = self._parse_folders([root], recursive_search, config)
-        return _assemble(root.name or "project", str(root), files, sort=False)
+        excluded: set[str] = set()
+        files = self._parse_folders([root], recursive_search, config, excluded)
+        return _assemble(root.name or "project", str(root), files, excluded, sort=False)
 
     def _parse_folders(
-        self, roots: list[Path], recursive: bool, config: Optional[Config]
+        self,
+        roots: list[Path],
+        recursive: bool,
+        config: Optional[Config],
+        excluded: set[str] | None = None,
     ) -> Iterator[FileModel]:
         """Read each selected path once and preserve discovery order across workers."""
 
@@ -108,6 +248,8 @@ class CParser:
             for root in roots:
                 for path, relative in self._find_c_files(root, recursive):
                     if config is not None and not config.includes_file(relative):
+                        if excluded is not None:
+                            excluded.add(path.replace("\\", "/"))
                         continue
                     if len(roots) > 1:
                         if path in seen:
@@ -124,15 +266,15 @@ class CParser:
             partial(self._parse_input, defines=defines), sources(), jobs
         ):
             for notice in notices:
-                log_include_warning(*notice)
+                log_parse_warning(*notice)
             yield model
 
     def _parse_input(
         self, source: Source, defines: dict[str, str | int | bool] | None
-    ) -> tuple[FileModel, list[IncludeWarning]]:
+    ) -> tuple[FileModel, list[ParseWarning]]:
         path, relative = source
-        notices: list[IncludeWarning] = []
-        token = include_warnings.set(notices)
+        notices: list[ParseWarning] = []
+        token = parse_warnings.set(notices)
         try:
             return self.parse_file(path, relative, defines=defines), notices
         except SourceError:
@@ -140,7 +282,7 @@ class CParser:
         except (OSError, ValueError) as exc:
             raise RuntimeError(f"Failed to parse {path}: {exc}") from exc
         finally:
-            include_warnings.reset(token)
+            parse_warnings.reset(token)
 
     @staticmethod
     def _find_c_files(root: Path, recursive: bool) -> Iterator[Source]:
@@ -187,11 +329,13 @@ class CParser:
         if not name or not filename.strip():
             raise ValueError("filename must be a non-empty filename")
         order: list[str] = []
+        quoted: dict[str, int] = {}
         try:
             active, includes, macros = self.preprocessor.prepare(
                 source.removeprefix("\ufeff"),
                 defines,
                 include_order=order,
+                quoted=quoted,
                 filename=filename,
             )
         except ConditionalError as exc:
@@ -204,6 +348,7 @@ class CParser:
             include_order=order if len(order) > 1 else [],
             macros=macros,
         )
+        model._quoted_includes = quoted or None
         extract_declarations(active, model)
         return model
 
@@ -275,9 +420,10 @@ class Parser:
                 "\n".join(errors),
             )
 
-        files = self.c_parser._parse_folders(roots, recursive_search, config)
+        excluded: set[str] = set()
+        files = self.c_parser._parse_folders(roots, recursive_search, config, excluded)
         name = config.project_name if config else "C_Project"
-        model = _assemble(name, ",".join(source_folders), files)
+        model = _assemble(name, ",".join(source_folders), files, excluded)
         _logger.info(
             "Parsed %d files in %d source folders",
             len(model.files),
@@ -298,6 +444,8 @@ class Parser:
                 "sources must map filenames to C text. Use convert() for a single string."
             )
 
+        excluded: set[str] = set()
+
         def files() -> Iterator[FileModel]:
             defines = config.defines if config else None
             for path, text in sources.items():
@@ -306,5 +454,9 @@ class Parser:
                 path = path.replace("\\", "/")
                 if config is None or config.includes_file(path):
                     yield self.c_parser.parse_source(text, path, defines=defines)
+                else:
+                    excluded.add(posixpath.normpath(path))
 
-        return _assemble(config.project_name if config else "C_Project", ".", files())
+        return _assemble(
+            config.project_name if config else "C_Project", ".", files(), excluded
+        )
