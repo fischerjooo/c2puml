@@ -240,9 +240,10 @@ set -o pipefail
 gcc -E -P -Iinclude -DFEATURE=1 src/main.c | c2puml --stdin main.c
 ```
 
-Keep the original sources for include diagrams. Expanded input folds headers
-into one file, including any inline helpers. Use `gcc -MM` with the same flags
-to check project header dependencies. See [parser limits](specification.md#limits).
+Use original sources and headers for include diagrams and API visibility.
+Expanded input folds header helpers into the source and can mark exported
+functions private because their prototypes no longer belong to a header.
+Use `gcc -MM` with the same flags to check project header dependencies. See [parser limits](specification.md#limits).
 
 ## Choose a command
 

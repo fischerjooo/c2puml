@@ -195,7 +195,11 @@ _CANDIDATE = re.compile(rb"\b(?:" + _WORD + b"|" + _CALL + rb")")
 # A type macro before a declarator can contain commas or nested macro calls.
 # Comments and literals are opaque, including any parentheses inside them.
 _EXTENSION = re.compile(_OPAQUE + b"|" + _CANDIDATE.pattern + rb"|[()]", re.S)
-_FOLLOW = re.compile(_TRIVIA + rb"(?!(?:" + _ATTRIBUTE + rb")\b)(?=[a-zA-Z_*]|\(\s*\*)")
+# A typedef starts its own declaration. Treating a preceding standalone
+# macro as its type can turn both "typedef" and the alias into globals.
+_FOLLOW = re.compile(
+    _TRIVIA + rb"(?!(?:typedef|" + _ATTRIBUTE + rb")\b)(?=[a-zA-Z_*]|\(\s*\*)"
+)
 _BLANK = bytes(c if c in (10, 13) else 32 for c in range(256))
 
 
