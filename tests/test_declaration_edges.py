@@ -289,3 +289,28 @@ def test_annotation_evidence_excludes_macros_tags_and_parameter_names(caplog):
     file = CParser().parse_source(source, "api.h")
     assert [f.name for f in file.functions] == ["test", "real"]
     assert caplog.text.count("Skipped ambiguous function") == 1
+
+
+def test_linkage_blocks_recover_annotated_returns_and_keep_callbacks():
+    source = """
+        #ifdef __cplusplus
+        extern "C" {
+        #endif
+        typedef int (*Callback)(int);
+        API int run(Callback cb);
+        API const unsigned char *text(int index);
+        API unsigned long length(void);
+        static void local(void) { int hidden(void); }
+        #ifdef __cplusplus
+        }
+        #endif
+    """
+    for defines, prefix in [(None, "API "), ({"API": ""}, "")]:
+        file = CParser().parse_source(source, "api.h", defines=defines)
+        assert {f.name: f.return_type for f in file.functions} == {
+            "run": prefix + "int",
+            "text": prefix + "const unsigned char *",
+            "length": prefix + "unsigned long",
+            "local": "static void",
+        }
+        assert "Callback" in file.aliases
