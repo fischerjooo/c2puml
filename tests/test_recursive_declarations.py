@@ -257,3 +257,21 @@ def test_continued_strings_use_the_same_physical_lines_without_directives(newlin
     model = CParser().parse_source(source)
     assert [g.name for g in model.globals] == ["message", "after"]
     assert model.globals[0].value == '"line\\\ntwo \\" end"'
+
+
+def test_later_anonymous_family_still_reserves_explicit_names():
+    model = CParser().parse_source("""
+        enum { A };
+        struct Parent {
+            struct { int x; } data;
+            struct { int y; } next;
+        };
+        struct Parent_next { long keep; };
+        enum { B };
+    """)
+    assert [f.type for f in model.structs["Parent"].fields] == [
+        "Parent_data",
+        "Parent_next_2",
+    ]
+    assert model.structs["Parent_next"].fields[0].name == "keep"
+    assert set(model.enums) == {"__anonymous_enum__", "__anonymous_enum_2__"}

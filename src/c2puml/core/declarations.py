@@ -85,7 +85,7 @@ class Declarations:
     """One translation unit. No typedefs or synthetic names escape its scope."""
 
     def __init__(self, model: FileModel, root: Node, source_map: SourceMap) -> None:
-        self.root = root
+        self.unscanned_root: Node | None = root
         self.warned_definition = False
         self.model = model
         self.source, self.spellings = source_map
@@ -186,9 +186,17 @@ class Declarations:
         return " ".join(result)
 
     def anonymous_name(self, base: str, suffix: str = "") -> str:
-        """Reserve explicit type names before assigning the first synthetic name."""
-        if not self.names:
-            stack = [self.root]
+        """Reserve explicit type names only when a collision is possible."""
+        key = base, suffix
+        # Every numbered candidate contains its base. Probe once per family,
+        # then bound repeated source scans on files with many nested records.
+        if (
+            self.unscanned_root is not None
+            and key not in self.numbering
+            and (len(self.numbering) >= 4 or base.encode() in self.source)
+        ):
+            stack = [self.unscanned_root]
+            self.unscanned_root = None
             while stack:
                 node = stack.pop()
                 if node.type in {"type_identifier", "primitive_type"}:
@@ -196,7 +204,6 @@ class Declarations:
                 elif node.type not in {"compound_statement", "initializer_list"}:
                     stack.extend(node.named_children)
         # Resume at the next suffix instead of rescanning all previous siblings.
-        key = base, suffix
         index = self.numbering.get(key, 1)
         name = base + suffix if index == 1 else f"{base}_{index}{suffix}"
         while name in self.names:

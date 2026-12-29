@@ -1189,6 +1189,23 @@ gave default medians 85.1 → 76.7 and 81.4 → 73.3 ms. Compact medians
 Three warm Chromium worker runs gave 354 → 200 ms median on default raw
 input (sequential batches). No general speed claim for other workloads.
 
+### 80 · Defer indexing explicit C names
+
+The first anonymous record triggered a full syntax tree walk. Check whether
+the generated base occurs in the source first. Index on a possible collision
+or after four distinct bases to bound repeated scans. All 15 collision and
+scaling controls through 1,250 nested records retained identical output.
+
+831 installed tests passed. Both wheels matched all model and diagram bytes
+for 88 zlib and FreeRTOS outputs. Candidate Chromium matched those diagrams
+and 137 examples. Twelve alternating pairs on EPYC 9V45, single-worker
+Project.run, gave compiler-expanded zlib and FreeRTOS medians of 192.7 →
+169.1 and 86.5 → 76.9 ms. Median peak RSS fell about 0.25 MiB in both.
+Warm Chromium worker medians (three runs, then reverse order) were 1157 →
+856 and 1248 → 873 ms for expanded zlib, 532 → 446 and 556 → 423 ms for
+expanded FreeRTOS. No consistent raw-source gain. Include context and
+macro expansion remain separate concerns when choosing the input.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
