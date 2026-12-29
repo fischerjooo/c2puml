@@ -5,15 +5,17 @@ from __future__ import annotations
 import logging
 import os
 import posixpath
+from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
+from copy import deepcopy
 from functools import partial
 from pathlib import Path
 from typing import Optional
 
 from ..config import Config
-from ..models import FileModel, ProjectModel
+from ..models import FileModel, Function, ProjectModel
 from ..outputs import protect_inputs
-from ..references import qualify_shared_tags
+from ..references import IncludeGraph, include_paths, qualify_shared_tags, typedef_names
 from ..utils import read_source
 from .declarations import extract_declarations
 from .parser_tokenizer import SourceError
@@ -76,6 +78,50 @@ def _warn_shadowed(
         )
 
 
+def _resolve_handlers(files: dict[str, FileModel]) -> None:
+    """A bare function typedef declares a function even across includes."""
+    names = {name for file in files.values() for name in file._function_types}
+    if not names:
+        return
+    owners: dict[str, set[str]] = {}
+    for file in files.values():
+        for name in typedef_names(file):
+            if name in names:
+                owners.setdefault(name, set()).add(file.name)
+    graph = IncludeGraph({key: tuple(include_paths(key, files)) for key in files})
+    for file in files.values():
+        handlers: dict[int, list[Function]] = defaultdict(list)
+        converted = set()
+        for index, (position, name) in file._possible_handlers.items():
+            if name not in owners:
+                continue
+            item = file.globals[index]
+            if item.type not in (name, f"extern {name}", f"static {name}"):
+                continue
+            visible = graph.visible(file.name, owners[name])
+            if len(visible) != 1:
+                continue
+            prototype = files[visible.pop()]._function_types.get(name)
+            if prototype is None:
+                continue
+            fn = deepcopy(prototype)
+            fn.name = item.name
+            fn.return_type = item.type.removesuffix(name) + fn.return_type
+            fn.is_static = item.type.startswith("static ")
+            handlers[position].append(fn)
+            converted.add(index)
+        if handlers:
+            functions = []
+            for position, original in enumerate(file.functions):
+                functions.extend(handlers.get(position, []))
+                functions.append(original)
+            functions.extend(handlers.get(len(file.functions), []))
+            file.functions = functions
+            file.globals = [
+                item for i, item in enumerate(file.globals) if i not in converted
+            ]
+
+
 def _assemble(
     name: str,
     folder: str,
@@ -102,11 +148,14 @@ def _assemble(
         model.files[file.name] = file
     if sort:
         model.files = dict(sorted(model.files.items()))
+    _resolve_handlers(model.files)
     qualify_shared_tags(model.files)
     model.update_uses_fields()
     for file in model.files.values():
         if excluded:
             _warn_shadowed(file, model.files, excluded)
+        file._possible_handlers.clear()
+        file._function_types.clear()
         file._quoted_includes = None
         # Match the order of dictionary keys in a saved and reloaded model.
         for key in (

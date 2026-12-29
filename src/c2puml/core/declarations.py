@@ -695,6 +695,16 @@ class Declarations:
                         self.function(node, decl, base, prototype)
                     )
             else:
+                if (
+                    not owner
+                    and not decl.operators
+                    and spec.type == "type_identifier"
+                    and decl.node.type != "init_declarator"
+                    and _text(spec) not in self.typedefs
+                ):
+                    self.model._possible_handlers[
+                        len(self.model.globals) + len(fields)
+                    ] = (len(self.model.functions), _text(spec))
                 value = width = None
                 if decl.node.type == "init_declarator":
                     value = clean_value_string(self.after(decl.node, "="))
@@ -720,4 +730,8 @@ def extract_declarations(source: str, model: FileModel) -> None:
     root, source_map = translation_unit(source.encode())
     if root.has_error or "<<<<<<<" in source:
         check_source_tokens(source, model.file_path)
-    Declarations(model, root, source_map).visit(root)
+    declarations = Declarations(model, root, source_map)
+    declarations.visit(root)
+    model._function_types = {
+        name: fn for name, fn in declarations.typedefs.items() if fn is not None
+    }
