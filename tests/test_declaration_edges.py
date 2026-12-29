@@ -183,3 +183,20 @@ def test_standalone_macro_cannot_consume_the_following_typedef():
         assert not model.globals
         assert model.functions[-1].return_type == "WIDTH(32)"
         assert "TYPEDEF_PACKET ..> TYPEDEF_BYTE" in result.single()
+
+
+def test_adjacent_assertions_do_not_declare_a_synthetic_global(caplog):
+    source = """int before;
+CHECK(sizeof(int) >= 2, width)
+CHECK(sizeof(long) >= 4, length)
+struct Packet { int count; };
+WIDTH(32) after;
+static TASK(Job, arg) {}
+"""
+    model = CParser().parse_source(source, "api.c")
+    assert [(g.name, g.type) for g in model.globals] == [
+        ("before", "int"),
+        ("after", "WIDTH(32)"),
+    ]
+    assert model.structs["Packet"].fields[0].name == "count"
+    assert "api.c:6: Skipped a function definition" in caplog.text

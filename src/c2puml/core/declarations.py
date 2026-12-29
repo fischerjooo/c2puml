@@ -445,6 +445,11 @@ class Declarations:
             Declarator.read(n)
             for n in node.children_by_field_name("declarator")
             if not n.is_missing
+            # Recovery can parse an inserted type placeholder as an object
+            # name after consecutive macros. Only accept source identifiers.
+            and not (
+                n.type == "identifier" and self.origin + n.start_byte in self.spellings
+            )
         ]
         spec = node.child_by_field_name("type")
         if not spec or spec.is_missing:
