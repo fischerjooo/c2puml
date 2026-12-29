@@ -2,6 +2,7 @@
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,6 +12,7 @@ def _run(*args):
 
 
 RTOS_FLAGS = ["-Iinclude", "-DconfigUSE_TIMERS=1", "-DconfigUSE_MUTEXES=1"]
+TASKS = {"tasks.c": "prvIdleTask", "timers.c": "prvTimerTask"}
 BOSCH_DEFINES = {"BME280_DOUBLE_ENABLE": 1, "BME280_INTF_RET_TYPE": "signed char"}
 
 
@@ -49,6 +51,28 @@ def kernel_defines():
         "PRIVILEGED_DATA": "",
         "PRIVILEGED_FUNCTION": "",
     }
+
+
+def expanded_tasks(symbols):
+    """Check the documented compiler-to-stdin workflow separately from raw input."""
+    expected, detected = set(), set()
+    for file, task in TASKS.items():
+        key = f"{file}:{task}"
+        source = _run("gcc", *RTOS_FLAGS, "-E", "-P", Path("src", file))
+        if key not in symbols or not re.search(
+            rf"static void {task}\(\s*void \*\s*pvParameters\s*\)\s*{{", source
+        ):
+            raise ValueError(f"Unexpected GCC task definition: {key}")
+        expected.add(key)
+        diagram = subprocess.check_output(
+            [sys.executable, "-m", "c2puml", "--stdin", file],
+            input=source,
+            text=True,
+            timeout=60,
+        )
+        if diagram.count(f"- static void {task}(void * pvParameters)") == 1:
+            detected.add(key)
+    return expected, detected
 
 
 def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
@@ -120,6 +144,8 @@ def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
         ):
             raise ValueError(f"Unexpected {name} GCC scope: {scope}")
         checks = {"definitions": (symbols, definitions)}
+        if name == "freertos":
+            checks["expanded tasks"] = expanded_tasks(symbols)
         if headers:
             checks["headers"] = (headers, links)
         return checks

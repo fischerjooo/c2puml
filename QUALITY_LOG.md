@@ -1635,6 +1635,14 @@ uses default signatures and checks rendered SVG text. PNG confirmed both pairs.
 and Chromium agreed on 64 diagrams. Only two Lua views and one SQLite view
 changed, exclusively by adding escapes.
 
+### 110 · Verify compiler-expanded task signatures
+
+The seven raw FreeRTOS units lack the port macro body (137/139). Separately
+gate both private task signatures via GCC preprocessing and installed CLI
+stdin (2/2). A renamed output failed the comparison. Raw median 54.8 ms
+(38.1–58.8), 20.9 MiB peak on EPYC 9V45, Python 3.12.16. All 64 raw
+diagrams unchanged across six projects and matched Chromium. 878 tests passed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

@@ -16,7 +16,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from statistics import median
 
-from upstream_gcc import BOSCH_DEFINES, kernel_defines, oracle
+from upstream_gcc import BOSCH_DEFINES, TASKS, kernel_defines, oracle
 
 import c2puml
 
@@ -294,7 +294,7 @@ def main():
                     f"{key} {m['expected']} → {m['detected']} ({m['f1']:.4f})"
                 )
                 allowed = (
-                    {"tasks.c:prvIdleTask", "timers.c:prvTimerTask"}
+                    {f"{file}:{task}" for file, task in TASKS.items()}
                     if (name, key) == ("freertos", "definitions")
                     else set()
                 )
@@ -340,7 +340,7 @@ def main():
                 **env
             ),
             "",
-            "Counts cover selected public declarations, return types, function definitions and transitive headers only. FreeRTOS includes two known macro-generated task gaps in its score. See the methodology for scope. Peak RSS covers the native Python process.",
+            "Counts cover selected public declarations, return types, function definitions and transitive headers only. FreeRTOS raw definitions include two known macro gaps. Expanded tasks check the compiler-to-CLI pipeline separately, outside timing and browser parity. See the methodology for scope. Peak RSS covers the native Python process.",
         ]
     )
 
