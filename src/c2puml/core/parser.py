@@ -7,7 +7,7 @@ import os
 import posixpath
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
-from copy import deepcopy
+from copy import copy
 from functools import partial
 from pathlib import Path
 from typing import Optional
@@ -131,7 +131,8 @@ def _resolve_handlers(files: dict[str, FileModel]) -> None:
             prototype = resolve(file.name, name)
             if prototype is None:
                 continue
-            fn = deepcopy(prototype)
+            fn = copy(prototype)
+            fn.parameters = [copy(arg) for arg in prototype.parameters]
             fn.name = item.name
             fn.return_type = item.type.removesuffix(name) + fn.return_type
             fn.is_static = item.type.startswith("static ")

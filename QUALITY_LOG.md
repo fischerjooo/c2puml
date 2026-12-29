@@ -1786,6 +1786,18 @@ This cannot reconstruct conditional guard state. Serial and two-worker CLI
 outputs matched. 896 installed tests passed, 138 example renders and 65
 upstream diagrams unchanged.
 
+### 125 · Copy only mutable handler records
+
+GCC C11 -aux-info confirmed 1,024 generated extern declarations sharing
+a three-parameter function typedef in another header. Copy each function
+and parameter separately, sharing immutable strings. On EPYC 9V45, Python
+3.12, one pinned CPU, installed Project.load through run (jobs=1), two
+warmups then 24 alternating pairs, median fell from 27.09 to 17.07 ms.
+Repeat medians were 26.35 (22.88–39.27) and 16.18 (14.51–21.36) ms.
+Both processes peaked at 31,104 KiB. Serial and parallel CLI matched.
+896 installed tests passed. Seven upstream model and diagram hashes and
+138 example renders matched. No general speed or memory gain claimed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
