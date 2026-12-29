@@ -91,6 +91,10 @@ def _root_pattern(root: str | Path, config: Config) -> tuple[str, Path | None]:
         # Keep the original literal selector for excluded paths and saved models.
         if first is not None:
             return escape(first.as_posix()), absolute
+        # Keep the identity of an explicit working-directory file even when
+        # only a same-named file inside the source folders can be selected.
+        if pattern.startswith("./"):
+            return escape(pattern[2:]), absolute
     return pattern.removeprefix("./"), None
 
 
