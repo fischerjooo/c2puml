@@ -217,7 +217,7 @@ def run(files, config, root, template, profile, transformations):
     diagnostics.check_includes(result.model, files, project.config.defines)
     return dict(
         diagrams=result.diagrams,
-        model=json.loads(result.model.to_bytes()),
+        model_json=result.model.to_bytes().decode("utf-8"),
         roots=auto_roots,
     )
 
@@ -276,7 +276,8 @@ def generate(data):
         diagnostics.active = False
         os.chdir(original)
         shutil.rmtree(WORKSPACE)
-    return json.dumps(
+    model_json = result.pop("model_json", None)
+    response = json.dumps(
         {
             **result,
             "diagnostics": diagnostics.items,
@@ -284,3 +285,8 @@ def generate(data):
             "version": c2puml.__version__,
         }
     )
+    if model_json is None:
+        return response
+    # Only ProjectModel.to_bytes() supplies this complete JSON value. Append it
+    # to the nonempty response object without rebuilding the model in Python.
+    return response[:-1] + ',"model":' + model_json + "}"

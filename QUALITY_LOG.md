@@ -1060,6 +1060,10 @@ Studio now skips unchanged text while updating status. Local headless Chromium o
 
 Studio now updates the selected row and rebuilds the tree on project refresh or when opening a hidden file. On the same 403-header ZIP and shared EPYC host as pass 68, local Chromium ran old/new then new/old, three batches of seven switches per run. Median synchronous click through forced layout fell from 24–29.5 to 3.1–4.4 ms (paint excluded). Tree child mutations fell from 8,526 to zero per run. Live edits through generation including debounce stayed at 1.29–1.31 s. Local startup took 2.43–2.96 s, import with project creation 2.30–2.34 s, final post-GC page heap 8.50–8.55 MiB excluding workers. Export and reload retained the edits.
 
+### 70 · Studio worker model memory
+
+Reuse the complete JSON from ProjectModel.to_bytes() inside the worker reply. In local Chromium, identical warmed workers on the same host ran Motor, BME280 and 402 sources (400 headers × 20 prototypes plus main.c and api.h). Pyodide WebAssembly capacity stayed at 30 MiB on controls and fell from 43.25 to 36 MiB on 402 sources in both orders. Doubling the generated headers reached 51.94 vs 43.25 MiB. This excludes browser and JS memory. Response hashes matched after removing timing and sorting top-level keys. Two runs of 12 warm requests per build on 402 sources gave median round trips of 746→766 and 864→716 ms. Time outside generation including messaging varied from 14 to 19 ms and page heap after GC stayed at 4.06 MiB. No general latency claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
