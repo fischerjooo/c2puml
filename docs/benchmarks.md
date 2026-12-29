@@ -12,7 +12,7 @@ profiles on similar hosts.
 
 | Pinned inputs | What must match | Median limit |
 | --- | --- | --- |
-| Lua 5.4.7, 61 C and header files, overview | 154 public names from GCC preprocessing of lua.h, lauxlib.h and lualib.h | 2 s |
+| Lua 5.4.7, 61 C and header files, overview | 154 public header names, raw and expanded linkage against 339 GCC external definitions | 2 s |
 | SQLite 3.46.1, sqlite3.h only, empty defines | 291 names paired with return types from GCC auxiliary declarations | 1.5 s |
 | SQLite 3.46.1, sqlite3.c after GCC preprocessing | All function definitions by name and linkage, six directed type links | 8 s |
 | zlib 1.3.1, 26 core files, default Linux profile | 152 definitions and 60 root-to-header memberships | 1.5 s |
@@ -25,7 +25,13 @@ in GCC objects at -O0 and diagram header targets with GCC -MM dependencies.
 These are transitive sets per root. They do not check every intermediate edge.
 The [manifest](../scripts/qualify.py) pins archives, SHA-256 hashes and profiles.
 The [compiler checks](../scripts/upstream_gcc.py) define the exact comparison sets.
-Lua internal declaration wrappers can still require preprocessing. The Bosch
+Lua's three public headers and implementation linkage are separate checks.
+GCC auxiliary records identify external definitions by file and name.
+Raw `is_static=False` includes 19 helpers whose storage comes from a header
+macro. The report counts these extras and lists them in JSON. Their written
+return types must match GCC after removing the annotation. All 34 expanded
+units must match external linkage exactly in a separate native parser check,
+outside raw timing and Chromium parity. The Bosch
 fixture places the driver, example sources and headers in one input directory.
 
 SQLite implementation timing covers the expanded translation unit (about

@@ -549,6 +549,19 @@ class Declarations:
         self, node: Node, decl: Declarator, base: str, prototype: Function | None = None
     ) -> Function:
         modifiers = base.split()
+        # An opaque prefix can occupy the type slot, leaving the actual
+        # return type as a recovered identifier before the declarator.
+        if node.has_error and prototype is None:
+            spec = node.child_by_field_name("type")
+            if spec and spec.type == "type_identifier":
+                extra = spec.next_named_sibling
+                if (
+                    extra
+                    and extra.is_error
+                    and extra.next_named_sibling == decl.node
+                    and _text(extra).isidentifier()
+                ):
+                    base += " " + _text(extra)
         if prototype is None:
             args = self.parameters(node, decl)
         else:
