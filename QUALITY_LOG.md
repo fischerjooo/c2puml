@@ -1684,6 +1684,16 @@ replay. 884 tests passed, 137 examples and 64 upstream diagrams unchanged.
 100/400/800 consumer renders took 5/20/42 ms median. Lua full builds across
 14 alternating pairs took 135→136 ms (EPYC 9V45, Python 3.12.16).
 
+### 115 · Qualify the expanded SQLite implementation
+
+Reuse the verified SQLite 3.46.1 archive. GCC 14.2 produced 90,357 lines.
+Matched 2,534 function definitions by name and linkage and six selected
+pointer relationships. Negative controls caught altered linkage and edges.
+Offline wheel median 613 ms (566–661), 78.1 MiB peak on EPYC 9V45, Python
+3.12.16, excluding preprocessing. Chromium matched all 65 diagrams. The
+original 64 stayed identical. 884 tests passed. Raw macro coverage remains
+separate from this compiler-expanded check.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
