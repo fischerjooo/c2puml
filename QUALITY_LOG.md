@@ -1480,6 +1480,20 @@ paired single-worker load/check medians on EPYC 9V45 in ms were SQLite
 64.9 → 69.8, Lua 151.6 → 152.5 and zlib 100.8 → 99.8. SQLite recovery cost
 2,384 KiB extra median peak RSS. Controls changed by at most 6 KiB.
 
+### 99 · Reduce annotated header recovery memory
+
+Release the original tree before reparsing and pass the completed buffer
+directly to Tree-sitter. Two sets of 12 alternating single-worker load/check
+pairs on EPYC 9V45 reduced SQLite 3.46.1 median peak RSS from 26,266 to
+24,470 KiB and 26,260 to 24,472 KiB. Median times were 80.9 → 80.8 and
+82.4 → 80.9 ms. Lua, zlib and nanopb RSS varied by at most 48 KiB.
+No speed claim. All four model and diagram hashes matched their baselines.
+
+873 installed tests passed. SQLite retained 291 GCC functions with matching
+return types, 44 usage links and eight optional overview APIs. CLI build,
+freshness and replay passed. Chromium matched native SQLite and Lua views
+and 137 examples. Tree-sitter 0.23.2 also matched the SQLite overview.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

@@ -1,5 +1,7 @@
 """Tree-sitter C grammar and the translation boundary for compiler extensions."""
 
+from __future__ import annotations
+
 import re
 from typing import Iterator, NamedTuple
 
@@ -11,7 +13,7 @@ from .parse_utils import CHARACTER, COMMENT, SPLICE, STRING
 _C = Language(tree_sitter_c.language())
 
 
-def parse(source: bytes) -> Tree:
+def parse(source: bytes | bytearray) -> Tree:
     """Share the immutable grammar, keep parse state local to a call."""
     return Parser(_C).parse(source)
 
@@ -186,7 +188,9 @@ def _parse_unit(source: bytes) -> tuple[Node, SourceMap]:
                 spellings[start] = " ".join(match[0].decode().split())
                 output[start:end] = b"int".ljust(end - start)
         if output is not None:
-            root = parse(bytes(output)).root_node
+            # Both nodes retain the first syntax tree. Release it before reparsing.
+            del root, node
+            root = parse(output).root_node
     return root, SourceMap(source, spellings)
 
 
