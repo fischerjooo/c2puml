@@ -452,7 +452,7 @@ c2puml -c module.yaml --stdout
 | `recursive_search` | Defaults to `true`. Set `false` to skip subdirectories. |
 | `render.roots` | Case-sensitive globs match a basename or source-relative path after renaming. The default `["*.c"]` selects implementations. |
 | `include_depth` | `0` shows only the root. `1`, the default, adds direct includes. `2` also follows includes from those files. |
-| `file_specific` | An exact relative path wins over a basename. Both `/` and `\` separate directories. Use one spelling per layer. The root's `include_filter` regular expressions match included filenames or include paths throughout traversal. |
+| `file_specific` | An exact relative path wins over a basename. Both `/` and `\` separate directories. Use one spelling per layer. `./main.c` targets only the top level, while `main.c` matches any directory. The root's `include_filter` regular expressions match included filenames or include paths throughout traversal. |
 | `include_filter_local_only` | When true, adds the root's matching `.h` filename to the allowed include patterns. |
 | `always_show_includes` | When true, filtered headers in the model remain visible as empty placeholders. Use `convert_empty_class_to_artifact: true` for a compact symbol. |
 

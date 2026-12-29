@@ -167,15 +167,25 @@ def _read_file(path):
         raise ConfigError(f"Invalid YAML: {exc}") from exc
 
 
+def _exact_file_key(path: str) -> str:
+    """Keep a top-level path distinct from a basename fallback."""
+    if path.startswith("./"):
+        path = re.sub(r"^(?:\./)+", "", path)
+    return path if "/" in path else "./" + path
+
+
 def _file_settings(settings):
     """Match source-relative separators without treating names as patterns."""
     entries = _mapping(settings, "file_specific")
-    if not any("\\" in name for name in entries):
+    if not any("\\" in name or name.startswith("./") for name in entries):
         return entries
+
+    def key(name):
+        path = name.replace("\\", "/")
+        return _exact_file_key(path) if "/" in path else path
+
     try:
-        return unique_mapping(
-            (name.replace("\\", "/"), value) for name, value in entries.items()
-        )
+        return unique_mapping((key(name), value) for name, value in entries.items())
     except ValueError as exc:
         raise ConfigError(f"file_specific: {exc}") from exc
 
