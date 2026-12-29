@@ -416,3 +416,32 @@ def test_local_include_conflicts_are_bounded(caplog: pytest.LogCaptureFixture) -
     parser.parse_sources(sources, config)
     assert len(caplog.messages) == 51
     assert "suppressed" in caplog.messages[-1]
+
+
+@pytest.mark.parametrize(
+    "stage, destination",
+    [("transform", "model_transformed.json"), ("generate", "main.puml")],
+)
+def test_stage_preserves_linked_input_model(tmp_path, stage, destination):
+    project = Project.load(output=tmp_path)
+    snapshot = tmp_path / destination
+    raw = tmp_path / "model.json"
+    data = Parser().parse_sources(SOURCES).to_bytes()
+    snapshot.write_bytes(data)
+    try:
+        raw.symlink_to(snapshot)
+    except OSError:
+        pytest.skip("symlinks are unavailable")
+
+    project.run(stage)
+    with pytest.raises(ValueError, match="overwrite an input"):
+        project.run(stage, write=True)
+    assert raw.is_symlink() and raw.read_bytes() == data
+    assert set(tmp_path.iterdir()) == {snapshot, raw}
+
+    snapshot.rename(tmp_path / "original.json")
+    raw.unlink()
+    raw.symlink_to(tmp_path / "original.json")
+    project.run(stage, write=True)
+    assert raw.read_bytes() == data
+    assert snapshot.read_bytes() != data
