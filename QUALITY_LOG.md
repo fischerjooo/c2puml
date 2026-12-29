@@ -1083,6 +1083,21 @@ Python Path objects already discard `./`, so use a string or absolute path.
 alternating fresh-process temperature builds per wheel had identical output,
 median 9.31 → 9.24 ms and peak RSS 19,262 → 19,264 KiB (median). No speed claim.
 
+### 73 · Preserve tag and callback links after renaming
+
+Renaming Bosch BME280’s read callback to the calibration tag spelling
+lost two of five device dependencies on 2026.3.0 and 4c456b5. Reuse tag
+qualification after type changes and rebind dependencies only when a tag
+was qualified. All five links survive across three profiles, fresh and
+saved renders. The candidate flags previous diagrams as stale.
+
+An occupied qualified tag now fails before overwrite (review regression).
+824 installed tests passed. Native and candidate Chromium matched across
+137 unchanged examples and 12 transformed BME280 diagrams. GCC checked
+the source profiles. Sixteen alternating temperature builds per wheel
+gave median 9.83 → 9.76 ms and median peak RSS 19,304 → 19,264 KiB.
+Unmodified control 9.33 → 9.27 ms, identical output. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

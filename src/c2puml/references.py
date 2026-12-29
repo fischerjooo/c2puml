@@ -174,7 +174,7 @@ def forward_kind(name: str, spelling: str) -> str | None:
     return kind if tag == name and kind in ("struct", "union", "enum") else None
 
 
-def qualify_shared_tags(files: dict[str, FileModel]) -> None:
+def qualify_shared_tags(files: dict[str, FileModel]) -> bool:
     """Qualify bare tags that share a translation unit with a distinct typedef."""
     ordinary: dict[str, set[str]] = {}
     for file in files.values():
@@ -187,7 +187,8 @@ def qualify_shared_tags(files: dict[str, FileModel]) -> None:
             if forward_kind(name, alias.original_type) is None:
                 ordinary.setdefault(name, set()).add(file.name)
     if not ordinary:
-        return
+        return False
+    changed = False
     graph = None
     for file in files.values():
         conflicts = [
@@ -205,6 +206,8 @@ def qualify_shared_tags(files: dict[str, FileModel]) -> None:
         for kind, name in conflicts:
             if not visible.isdisjoint(ordinary[name]):
                 file._qualify_tag(kind, name)
+                changed = True
+    return changed
 
 
 class TypeIndex:
