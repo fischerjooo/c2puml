@@ -12,7 +12,10 @@ All Actions dependencies use commit hashes. Dependabot checks them monthly.
 | [10. Release](10-release.yml) | Manual run on main | Builds and tests the distribution, updates the release branch and tag, and attaches the tested packages to a GitHub release |
 | [11. Publish to PyPI](11-pypi.yml) | Manual run on main | Verifies the selected release and uploads those packages to PyPI |
 
-Workflow 02 caches only the PlantUML jar by version and SHA-256. Each run
+Workflows 02 and 10 verify [pinned upstream C projects](../../docs/benchmarks.md)
+and archive the qualification JSON. Both verify cached source archives by SHA-256.
+
+Workflow 02 caches the PlantUML jar by version and SHA-256. Each run
 verifies the restored file. A miss or invalid file triggers a Maven Central
 download, verified before use. Delete a corrupt cache entry in Actions to
 allow a fresh save under the same key.

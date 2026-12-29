@@ -115,6 +115,10 @@ jobs:
           PY
           git add pyproject.toml src/c2puml/__init__.py release-note.md
 
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/c2puml
+          key: upstream-${{ hashFiles('scripts/qualify.py') }}
       - name: Build from source and test the installed wheel
         working-directory: ${{ runner.temp }}/snapshot
         run: |
@@ -125,6 +129,17 @@ jobs:
           (cd dist && sha256sum -- *.whl *.tar.gz) > SHA256SUMS
           git add SHA256SUMS
 
+      - name: Qualify the versioned wheel before tagging
+        working-directory: ${{ runner.temp }}/snapshot
+        run: python scripts/qualify.py --report "$RUNNER_TEMP/results.json"
+      - name: Archive upstream metrics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upstream-qualification-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/results.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Preserve the tested files for release recovery
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

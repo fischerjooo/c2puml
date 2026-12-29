@@ -1598,6 +1598,21 @@ on EPYC 9V45 preserved model and diagram hashes. Median wall times in ms
 were zlib 143 → 144 and nanopb 71 → 68. Median peak RSS rose by at most
 110 KiB. No speed claim.
 
+### 107 · Reproducible upstream qualification
+
+The previous upstream runs were manual. Workflows 02 and 10 now exercise
+the installed wheel against pinned Lua, SQLite (public header), zlib and
+nanopb inputs. See [scope and reproduction](docs/benchmarks.md). FreeRTOS
+and Bosch are still separate audits. No upstream source trees are shipped.
+
+Offline replay on EPYC 9V45 matched GCC for 154 Lua public names, 291 SQLite
+return signatures, 230 definitions and 68 root-to-header memberships.
+Median native load through render times in that order of projects were
+168, 52, 77 and 21 ms. CLI and candidate Chromium matched all 53 outputs.
+877 installed tests passed. A corrupt cache failed verification.
+Three focused views rendered as SVG and PNG. The SQLite view escapes
+double pointers that PlantUML can interpret as bold in default signatures.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
