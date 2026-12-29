@@ -4,7 +4,7 @@
 [JSON](https://fischerjooo.github.io/c2puml/benchmarks/results.json) ·
 [CI runs](https://github.com/fischerjooo/c2puml/actions/workflows/01-test-and-coverage.yml)
 
-Every pull request and main build runs the six cases below in workflow 02.
+Every pull request and main build runs the seven profiles below in workflow 02.
 Workflow 10 repeats the native checks on the versioned wheel before tagging.
 Open the run summary or download the upstream qualification artifact within
 30 days. The report identifies the tested commit and machine. Compare like
@@ -14,6 +14,7 @@ profiles on similar hosts.
 | --- | --- | --- |
 | Lua 5.4.7, 61 C and header files, overview | 154 public names from GCC preprocessing of lua.h, lauxlib.h and lualib.h | 2 s |
 | SQLite 3.46.1, sqlite3.h only, empty defines | 291 names paired with return types from GCC auxiliary declarations | 1.5 s |
+| SQLite 3.46.1, sqlite3.c after GCC preprocessing | All function definitions by name and linkage, six directed type links | 8 s |
 | zlib 1.3.1, 26 core files, default Linux profile | 152 definitions and 60 root-to-header memberships | 1.5 s |
 | nanopb 0.4.9.1, 7 core files, small profile | 78 definitions and 8 root-to-header memberships | 0.75 s |
 | FreeRTOS-Kernel V11.1.0, seven kernel C files, POSIX port | 139 definitions including two known macro gaps | 0.75 s |
@@ -26,6 +27,13 @@ The [manifest](../scripts/qualify.py) pins archives, SHA-256 hashes and profiles
 The [compiler checks](../scripts/upstream_gcc.py) define the exact comparison sets.
 Lua internal declaration wrappers can still require preprocessing. The Bosch
 fixture places the driver, example sources and headers in one input directory.
+
+SQLite implementation timing covers the expanded translation unit (about
+90,000 lines), including system headers. GCC `-E -P` runs before timing.
+Compare `expanded_sha256` in JSON before comparing machines. GCC auxiliary
+records must yield at least 2,528 definitions including 269 external ones.
+C11 assertions verify the pointer fields behind all six non-self uses among
+`sqlite3`, `Vdbe`, `Btree` and `BtShared`. Other edges are outside this check.
 
 FreeRTOS uses GCC's numeric configuration and port definitions with timers
 and mutexes enabled. GCC reads the port headers. The parser processes the
@@ -41,7 +49,7 @@ Any other miss or extra entry fails qualification. Precision divides matches by
 detected entries, recall divides matches by expected entries and F1 is their
 harmonic mean. The API must repeat the same diagrams, CLI output must match
 byte for byte and its freshness check must pass. Chromium loads the candidate
-wheel in a separate worker and compares all 64 diagrams. Its single worker
+wheel in a separate worker and compares all 65 diagrams. Its single worker
 timings are informational. The public Studio keeps its released wheel.
 
 ## Timing and reproduction
@@ -52,7 +60,7 @@ uses physical input lines including comments and blanks divided by median
 seconds. Peak RSS is the Python process high-water mark through measurement.
 Downloads, GCC, CLI startup and browser checks are outside the timed interval.
 The limits allow at least ten times the initial shared-host medians
-of 168, 54, 87, 26, 33 and 9 ms in table order. Only the median gates speed.
+of 168, 54, 579, 87, 26, 33 and 9 ms in table order. Only the median gates speed.
 
 On x86-64 Linux with GCC, binutils, curl and a clean Python 3.12 environment,
 run from the repository root.

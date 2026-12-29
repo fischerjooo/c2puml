@@ -21,6 +21,11 @@ from upstream_gcc import BOSCH_DEFINES, TASKS, kernel_defines, oracle
 import c2puml
 
 # Archive URL, SHA-256, input directory, file/diagram counts, median budget (ms).
+SQLITE = (
+    "https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip",
+    "77823cb110929c2bcb0f5d48e4833b5c59a8a6e40cdea3936b99e199dbbe5784",
+    "sqlite-amalgamation-3460100",
+)
 CASES = {
     "freertos": (
         "https://codeload.github.com/FreeRTOS/FreeRTOS-Kernel/tar.gz/refs/tags/V11.1.0",
@@ -46,14 +51,8 @@ CASES = {
         34,
         2000,
     ),
-    "sqlite": (
-        "https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip",
-        "77823cb110929c2bcb0f5d48e4833b5c59a8a6e40cdea3936b99e199dbbe5784",
-        "sqlite-amalgamation-3460100",
-        1,
-        1,
-        1500,
-    ),
+    "sqlite": (*SQLITE, 1, 1, 1500),
+    "sqlite_impl": (*SQLITE, 1, 1, 8000),
     "zlib": (
         "https://codeload.github.com/madler/zlib/tar.gz/refs/tags/v1.3.1",
         "17e88863f3600672ab49182f217281b6fc4d3c762bde361935e436a95214d05c",
@@ -75,6 +74,7 @@ PROFILES = {
     "freertos": ("POSIX timers + mutexes", ""),
     "bosch": ("double", "defines: " + json.dumps(BOSCH_DEFINES)),
     "lua": ("overview", ""),
+    "sqlite_impl": ("3.46.1 implementation · GCC -E -P", ""),
     "sqlite": ("3.46.1 public header", "render: {roots: ['*.h']}\ndefines: {}"),
     "nanopb": ("small", "defines: {}"),
     "zlib": (
@@ -128,9 +128,17 @@ def sources(name, archive):
     folder = CASES[name][2]
     src = Path("src")
     src.mkdir()
-    if name == "sqlite":
+    if name in ("sqlite", "sqlite_impl"):
         with zipfile.ZipFile(archive) as z:
-            (src / "sqlite3.h").write_bytes(z.read(folder + "/sqlite3.h"))
+            if name == "sqlite":
+                (src / "sqlite3.h").write_bytes(z.read(folder + "/sqlite3.h"))
+            else:
+                Path("sqlite3.c").write_bytes(z.read(folder + "/sqlite3.c"))
+                subprocess.run(
+                    ["gcc", "-E", "-P", "sqlite3.c", "-o", src / "sqlite3.c"],
+                    check=True,
+                    timeout=60,
+                )
     else:
         with tarfile.open(archive) as tar:
             if name == "bosch":
@@ -231,6 +239,11 @@ def measure(name, archive, browser):
             project=folder,
             profile=profile,
             sha256=digest,
+            **(
+                {"expanded_sha256": hashlib.sha256(paths[0].read_bytes()).hexdigest()}
+                if name == "sqlite_impl"
+                else {}
+            ),
             files=count,
             loc=loc,
             diagrams=diagrams,
@@ -340,7 +353,7 @@ def main():
                 **env
             ),
             "",
-            "Counts cover selected public declarations, return types, function definitions and transitive headers only. FreeRTOS raw definitions include two known macro gaps. Expanded tasks check the compiler-to-CLI pipeline separately, outside timing and browser parity. See the methodology for scope. Peak RSS covers the native Python process.",
+            "Counts cover selected public declarations, return types, function definitions, selected type links and transitive headers. SQLite implementation timing excludes GCC preprocessing. FreeRTOS raw definitions include two known macro gaps. Expanded tasks check the compiler-to-CLI pipeline separately, outside timing and browser parity. See the methodology for scope. Peak RSS covers the native Python process.",
         ]
     )
 

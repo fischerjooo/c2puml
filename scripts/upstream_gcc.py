@@ -75,6 +75,71 @@ def expanded_tasks(symbols):
     return expected, detected
 
 
+def sqlite_implementation(result, aux):
+    # Check all non-self uses among these four records.
+    fields = (
+        ("sqlite3", "pVdbe", "Vdbe"),
+        ("Vdbe", "db", "sqlite3"),
+        ("Btree", "db", "sqlite3"),
+        ("Btree", "pBt", "BtShared"),
+        ("BtShared", "db", "sqlite3"),
+        ("BtShared", "pWriter", "Btree"),
+    )
+    checks = "".join(
+        f'_Static_assert(_Generic((({owner}*)0)->{field}, {target}*: 1, default: 0), "{owner}.{field}");\n'
+        for owner, field, target in fields
+    )
+    subprocess.run(
+        [
+            "gcc",
+            "-fsyntax-only",
+            "-aux-info",
+            aux,
+            "-include",
+            "src/sqlite3.c",
+            "-x",
+            "c",
+            "-",
+        ],
+        input=checks,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    # NF marks a definition. Skip the outer (*name...) of pointer returns.
+    text = aux.read_text()
+    pairs = re.findall(r":NF \*/ (static|extern) .*?\b(\w+) \((?!\*)", text)
+    functions = [
+        f for f in result.model.files["sqlite3.c"].functions if not f.is_declaration
+    ]
+    if (
+        len(set(pairs)) != text.count(":NF */")
+        or len(pairs) < 2528
+        or sum(k == "extern" for k, _ in pairs) != 269
+    ):
+        raise ValueError(f"Unexpected expanded SQLite GCC scope: {len(pairs)}")
+    if len(functions) != len({f.name for f in functions}):
+        raise ValueError("Duplicate expanded SQLite function definitions")
+    records = {owner.upper() for owner, _, _ in fields}
+    edges = {
+        f"{a} -> {b}"
+        for a, b in re.findall(
+            r"^TYPEDEF_(\w+) \.\.> TYPEDEF_(\w+) : <<uses>>$", result.single(), re.M
+        )
+        if a != b and a in records and b in records
+    }
+    return {
+        "definitions": (
+            {f"{k} {n}" for k, n in pairs},
+            {f"{'static' if f.is_static else 'extern'} {f.name}" for f in functions},
+        ),
+        "selected links": (
+            {f"{a.upper()} -> {b.upper()}" for a, _, b in fields},
+            edges,
+        ),
+    }
+
+
 def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
     files = result.model.files
     if name == "lua":
@@ -91,6 +156,8 @@ def oracle(name: str, result) -> dict[str, tuple[set[str], set[str]]]:
         return {"public": (expected, set(actual))}
 
     with TemporaryDirectory() as tmp:
+        if name == "sqlite_impl":
+            return sqlite_implementation(result, Path(tmp, "impl.txt"))
         if name == "sqlite":
             aux = Path(tmp, "api.txt")
             _run("gcc", "-x", "c", "-fsyntax-only", "-aux-info", aux, "src/sqlite3.h")
