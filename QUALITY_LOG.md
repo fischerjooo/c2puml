@@ -1148,7 +1148,7 @@ with median peak RSS within 6 KiB. No stable speed difference established.
 
 In nanopb 0.4.9.1 a standalone assertion consumed the following typedef
 as a global. Exclude typedef from possible declarator names after a type
-macro. Restored pb_byte_t and 14 incoming uses across three diagrams per
+macro. Restored pb_byte_t and 11 uses plus 3 declaration links across three diagrams per
 profile. Consecutive unsupported assertions can still produce a false int
 global. Expanded input loses header-based visibility (36 exports per profile).
 
