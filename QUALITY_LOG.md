@@ -1113,6 +1113,22 @@ across three GCC-checked profiles. Sixteen alternating temperature builds
 per wheel gave median 10.56 → 10.61 ms and median peak RSS 19,260 → 19,342
 KiB. No speed claim.
 
+### 75 · Reject recovered arguments masquerading as globals
+
+FreeRTOS-Kernel V11.1.0 (GCC POSIX port, seven kernel sources, timers and
+mutexes off/on) exposed a false pvParameters global in timers.c. Ignore
+the arguments between recovery fragments of an opaque invocation.
+Keep valid grouped objects and function pointers. 826 installed tests passed.
+
+With explicit definitions on sources alone and separately with GCC -E -P,
+the models contained all 81/104 exported function names from nm. Fresh,
+saved, CLI check and candidate Chromium agreed on 28 diagrams. The 137
+examples stayed identical. Raw input still misses macro-generated private
+tasks. Header guards depend on include context and preprocessing flattens
+the graph. Sixteen alternating full-profile builds per wheel on EPYC 9V45
+gave median 34.36 → 34.05 ms and median peak RSS 20,428 → 20,434 KiB.
+No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
