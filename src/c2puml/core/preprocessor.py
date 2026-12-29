@@ -310,7 +310,8 @@ class _MacroTable:
             if value is None:
                 return None
             name = value.strip()
-            if name not in self._values:
+            # Function-like macros end an object-like alias chain.
+            if self._values.get(name) is None:
                 return name
         return None
 
@@ -397,12 +398,15 @@ class _MacroTable:
             return _PLAIN_WORDS.sub(replace, source)
         return CODE_WORDS.sub(replace, source)
 
+    def _stringizer(self, name: str) -> str | None:
+        return self._stringizers.get(self._replacement(name) or name)
+
     def _stringized_header(self, operand: str) -> str | None:
         call = _INCLUDE_CALL.fullmatch(operand)
         if not call:
             return None
-        inner = self._stringizers.get(call[1])
-        if not inner or self._stringizers.get(inner) != "#":
+        inner = self._stringizer(call[1])
+        if not inner or self._stringizer(inner) != "#":
             return None
         # The outer call expands its argument before the inner # operator.
         # Reject partial substitutions, quoting and token manipulation.

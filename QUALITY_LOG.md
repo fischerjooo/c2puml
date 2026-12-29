@@ -1835,6 +1835,17 @@ and diagram hashes and 138 examples matched. Six alternating pairs per
 profile (same setup as 127) gave Lua 135→137 ms and zlib 72→71 ms
 medians. No speed claim.
 
+### 129 · Follow aliases to either stringification wrapper
+
+A board selector aliased the outer wrapper and later switched to a
+wrapper with an aliased inner function. GCC C11 -MM and -E found two
+headers. The old CLI skipped both. Stop object-alias lookup at a function
+name and check both wrapper signatures. Cycles and single-stage calls
+still warn. Installed check, CLI and API matched GCC order and both links.
+902 tests passed, seven model and diagram hashes and 138 example renders
+matched. Six alternating pairs per profile as in 127 gave expanded SQLite
+377→377 ms and Lua 144→148 ms medians. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

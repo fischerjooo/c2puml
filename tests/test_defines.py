@@ -703,6 +703,27 @@ API0 int unchanged;
     assert "API0 int unchanged;" in text
 
 
+def test_stringifier_names_follow_object_aliases_at_both_stages(caplog):
+    source = """#define RAW(x) #x
+#define STR(x) RAW(x)
+#define SELECT STR
+#include SELECT(BOARD)
+#undef SELECT
+#define SELECT ALT
+#define ALT(x) SECOND(x)
+#define SECOND RAW
+#include SELECT(NEXT)
+#undef SECOND
+#define SECOND SELECT
+#include SELECT(LOOP)
+#include RAW(BOARD)
+"""
+    flags = {"BOARD": "boards/a.h", "NEXT": "boards/b.h", "LOOP": "wrong.h"}
+    file = CParser().parse_source(source, defines=flags)
+    assert file.include_order == ["boards/a.h", "boards/b.h"]
+    assert len(caplog.records) == 2
+
+
 def test_include_alias_stringifies_at_use_site(caplog):
     source = """#define RAW(x) #x
 #define STR(x) RAW(x)
