@@ -517,3 +517,43 @@ def test_disconnected_tag_does_not_hide_a_later_completion(name):
     ambiguous = project.render_sources(sources)
     assert ambiguous.model.files["api.h"].structs["Owner"].uses == []
     assert "TYPEDEF_OWNER ..>" not in ambiguous.single()
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_mixed_completion_order_binds_each_consumer_without_a_global_guess(named):
+    sources = {
+        "api.h": "struct State; struct Owner { struct State *p; };",
+        "early.h": "typedef struct State {int id;} Left;"
+        if named
+        else "struct State {int id;};",
+        "a.c": '#include "early.h"\n#include "api.h"',
+        "b.c": '#include "api.h"\n'
+        + (
+            "typedef struct State {int raw;} Right;"
+            if named
+            else "struct State {int raw;};"
+        ),
+    }
+    config = Config(include_depth=1)
+    result = Project(config).render_sources(sources)
+    assert result.model.files["api.h"].structs["Owner"].uses == []
+    for root, target in zip(
+        ("a", "b"), ("LEFT", "RIGHT") if named else ("STATE", "STATE")
+    ):
+        assert (
+            f"TYPEDEF_OWNER ..> TYPEDEF_{target} : <<uses>>"
+            in result.diagrams[root + ".puml"]
+        )
+
+    # A legacy snapshot selected only the earlier sibling.
+    restored = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    owner = restored.files["api.h"].structs["Owner"]
+    owner.uses = ["Left" if named else "State"]
+    before = restored.to_bytes()
+    assert Generator(config).render_project(restored) == result.diagrams
+    combined = Config(include_depth=1, render={"scope": "project"})
+    assert "TYPEDEF_OWNER ..>" not in Project(combined).render_sources(sources).single()
+    assert "TYPEDEF_OWNER ..>" not in next(
+        iter(Generator(combined).render_project(restored).values())
+    )
+    assert restored.to_bytes() == before
