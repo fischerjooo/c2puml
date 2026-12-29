@@ -1144,6 +1144,21 @@ matched for 28 kernel diagrams. The 137 examples were unchanged. Two
 16-pair full-profile runs gave 35.08 → 37.11 and 37.88 → 37.99 ms median
 with median peak RSS within 6 KiB. No stable speed difference established.
 
+### 77 · Preserve typedefs after standalone macros
+
+In nanopb 0.4.9.1 a standalone assertion consumed the following typedef
+as a global. Exclude typedef from possible declarator names after a type
+macro. Restored pb_byte_t and 14 incoming uses across three diagrams per
+profile. Consecutive unsupported assertions can still produce a false int
+global. Expanded input loses header-based visibility (36 exports per profile).
+
+828 installed tests passed. Source and GCC -E -P matched the 78/82 compiled
+function names with default versus malloc and 32-bit fields. Source header
+sets matched GCC -MM. Fresh and saved renders agreed. Chromium matched all
+12 diagrams and 137 unchanged examples. CI check flagged all three stale
+large-profile diagrams. Sixteen alternating large-profile builds per wheel
+gave median 18.64 → 18.67 ms and median peak RSS 19,526 → 19,522 KiB.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

@@ -1,6 +1,6 @@
 """Translation-unit recovery, declaration scope and large repeat groups."""
 
-from c2puml import CParser, convert
+from c2puml import CParser, Project, convert
 
 
 def test_bad_prototype_does_not_hide_the_rest_of_a_header():
@@ -160,3 +160,26 @@ static API(int) actual(void) {}
     assert caplog.text.count("Skipped a function definition") == 1
     assert "tasks.c:4:" in caplog.text and "TASK" in caplog.text
     assert "preprocess" in caplog.text
+
+
+def test_standalone_macro_cannot_consume_the_following_typedef():
+    source = """
+        CHECK_SIZE(1, platform)
+        /* The byte type depends on the selected build. */
+        #ifdef WIDE
+        typedef unsigned short Byte;
+        #else
+        typedef uint8_t Byte;
+        #endif
+        struct Packet { Byte payload[8]; };
+        WIDTH(32) checksum(void);
+    """
+    for defines, spelling in [({}, "uint8_t"), ({"WIDE": 1}, "unsigned short")]:
+        result = Project.load(roots="api.h", defines=defines).render_sources(
+            {"api.h": source}
+        )
+        model = result.model.files["api.h"]
+        assert model.aliases["Byte"].original_type == spelling
+        assert not model.globals
+        assert model.functions[-1].return_type == "WIDTH(32)"
+        assert "TYPEDEF_PACKET ..> TYPEDEF_BYTE" in result.single()
