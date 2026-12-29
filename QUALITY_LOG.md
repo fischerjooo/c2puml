@@ -1056,6 +1056,10 @@ With 163 C headers and five rapid profile switches, an open Export menu download
 
 Studio now skips unchanged text while updating status. Local headless Chromium on shared EPYC 9V45, old/new then new/old, 403 headers (400 × 20 prototypes plus three roots), 77,652-byte ZIP, 3,112,957-character JSON, Live off. Across six batches of nine space insertions per build, median Playwright input through forced layout fell from 763–1,160 to 2.6–6.9 ms. Redundant text replacements fell from 27 to zero per run. Three profile switches took 3.00–4.01 s each before and 2.54–2.82 s after. Post-GC page JS heap was 11.2 vs 8.3 MiB, excluding workers. Local startup (3.0–4.23 s) and import including project creation (2.36–3.68 s) varied. Copy matched JSON export, an over-limit ZIP preserved the model and reopening retained profile and diagram.
 
+### 69 · File selection with Live enabled
+
+Studio now updates the selected row and rebuilds the tree on project refresh or when opening a hidden file. On the same 403-header ZIP and shared EPYC host as pass 68, local Chromium ran old/new then new/old, three batches of seven switches per run. Median synchronous click through forced layout fell from 24–29.5 to 3.1–4.4 ms (paint excluded). Tree child mutations fell from 8,526 to zero per run. Live edits through generation including debounce stayed at 1.29–1.31 s. Local startup took 2.43–2.96 s, import with project creation 2.30–2.34 s, final post-GC page heap 8.50–8.55 MiB excluding workers. Export and reload retained the edits.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
