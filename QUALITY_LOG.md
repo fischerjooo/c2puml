@@ -1371,6 +1371,20 @@ Median wall/CPU ms on EPYC 9V45 were 129/108 → 115/104 for zlib and
 51/50 → 53/51 for nanopb, peak RSS medians within 12 KiB. An initial
 12-pair run was slower on both projects. No reliable speed conclusion.
 
+### 92 · Reject NUL characters in decoded C input
+
+With zlib’s inffast.h saved as unmarked UTF-16LE, inflate_fast disappeared
+from both profiles while build and freshness check passed. Report the file
+and physical line before preprocessing. This catches decoded NULs without
+guessing encodings. Escaped C literals and marked UTF-16/32 still work.
+
+859 installed tests passed. API and CLI preserved previous outputs. The
+Chromium worker matched both errors and recovery. All 137 examples matched.
+Twelve alternating single-worker pairs on EPYC 9V45 retained model and
+diagram hashes. Median load and check took 94.1 → 95.0 ms for zlib and
+39.2 → 41.6 ms for nanopb, median peak RSS within 120 KiB. Isolated NUL
+searches took about 11 and 1 µs per corpus. No end-to-end speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

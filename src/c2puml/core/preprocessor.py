@@ -650,6 +650,12 @@ class PreprocessorManager:
     ) -> tuple[str, set[str], list[str]]:
         """Select active text, includes and macros before parsing any declarations."""
         source = source.replace("\r\n", "\n").replace("\r", "\n")
+        if (nul := source.find("\0")) != -1:
+            line = source.count("\n", 0, nul) + 1
+            raise SourceError(
+                f"{filename}: line {line}: NUL character in C source. "
+                "Check the file encoding or save as UTF-8."
+            )
         check_block_comments(source, filename)
         if not has_directive_marker(source):
             source = normalize_splice_spaces(source)

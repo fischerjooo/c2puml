@@ -81,6 +81,7 @@ selects header declarations (`.h`) or implementation definitions (`.c`).
 The CLI sends PlantUML to stdout and errors to stderr. In the development
 version, redirected `--stdin` and `--stdout` diagrams use the same UTF-8
 bytes as generated files, regardless of the console encoding.
+For C input, use UTF-8 or include a byte-order mark with UTF-16 or UTF-32.
 
 ```sh
 c2puml --stdin api.h -DTRACE < include/api.h
