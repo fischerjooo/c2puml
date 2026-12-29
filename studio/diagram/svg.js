@@ -45,7 +45,7 @@ function copyShape(node, target, doc) {
 
 export function cleanSvg(svg) {
   if (svg.length > 8 * 1024 * 1024 || new Blob([svg]).size > 8 * 1024 * 1024)
-    throw new Error("Preview exceeds 8 MiB.");
+    throw new Error("SVG preview exceeds 8 MiB. Narrow the view or export PlantUML.");
   const root = new DOMParser().parseFromString(
     svg,
     "image/svg+xml",

@@ -169,3 +169,22 @@ test("warning overflow stays visible and navigable through recovery", async ({ p
   await ready(page);
   await expect(panel).toBeHidden();
 });
+
+test("a preview limit keeps the new PlantUML available without blaming YAML", async ({ page }) => {
+  await page.goto("./");
+  await ready(page);
+  const name = "LongName" + "W".repeat(1200);
+  await replace(page, `void ${name}(void);`);
+  await expect(page.locator("#status")).toHaveText("Preview unavailable");
+  const problem = page.locator("#problems .error");
+  await expect(problem).toContainText("8192 pixels");
+  await expect(problem).not.toContainText("yaml");
+  await expect(page.locator("#stale")).toBeVisible();
+  await problem.click();
+  await expect(page.locator("#raw pre")).toContainText(name);
+  expect((await download(page, "PlantUML")).toString()).toContain(name);
+  await page.locator("[data-view=diagram]").click();
+  await replace(page, "void Small(void);");
+  await ready(page);
+  await expect(page.locator("#problems")).toBeHidden();
+});
