@@ -1846,6 +1846,17 @@ still warn. Installed check, CLI and API matched GCC order and both links.
 matched. Six alternating pairs per profile as in 127 gave expanded SQLite
 377→377 ms and Lua 144→148 ms medians. No speed claim.
 
+### 130 · Display repeated header signatures once
+
+GCC C11 and nm confirmed two functions in a driver with a prototype
+and inline definition plus repeated extern and ordinary declarations.
+The installed default CLI now shows two header lines instead of four.
+The source definition, all model records and custom formatting remain.
+Unnamed padding is intentionally omitted, so diagrams cannot prove layout.
+903 installed tests passed. Seven model and diagram hashes and 138 examples
+matched. Six pairs as in 127 gave Lua 136→130 ms and zlib 69→73 ms
+medians. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
