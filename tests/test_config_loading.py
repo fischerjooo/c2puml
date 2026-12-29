@@ -373,3 +373,38 @@ def test_reused_project_sees_filter_edits_and_recovers_from_invalid_regex(tmp_pa
     assert project.run().diagrams == expected
     config.file_filters.clear()
     assert project.render_sources(sources).diagrams == original
+
+
+def test_legacy_profile_settings_do_not_mutate_shared_sections(tmp_path):
+    (tmp_path / "base.yaml").write_text(
+        "file_filters: &files {include: ['*.c']}\n"
+        "render: &layout {roots: ['*.c']}\n"
+        "profiles:\n"
+        "  limited:\n"
+        "    file_filters: *files\n"
+        "    filters: {remove_files: ['driver.c']}\n"
+        "    render: *layout\n"
+        "    group_by_visibility: false\n"
+        "  full: {file_filters: *files, render: *layout}\n"
+    )
+    path = tmp_path / "view.yaml"
+    path.write_text("extends: base.yaml\n")
+    files = {"app.c": "void run(void) {}", "driver.c": "int value;"}
+    for profile in (None, "limited", "full"):
+        project = Project.load(path, profile=profile)
+        result = project.render_sources(files)
+        assert ("driver.puml" in result.diagrams) == (profile != "limited")
+        assert project.config.render.get("group_by_visibility", True) == (
+            profile != "limited"
+        )
+
+
+def test_nested_settings_take_precedence_over_legacy_defaults():
+    config = Config(
+        group_by_visibility=False,
+        render={"group_by_visibility": True},
+        filters={"remove_files": ["driver.c"]},
+        file_filters={"exclude": []},
+    )
+    assert config.render["group_by_visibility"] is True
+    assert config.includes_file("driver.c")

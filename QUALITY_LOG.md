@@ -1268,6 +1268,21 @@ on EPYC 9V45 retained identical control model and diagram hashes. Median
 load plus read-only check was 90.7 → 88.2 ms for zlib and 35.3 → 36.0 ms
 for nanopb. Median peak RSS differed by at most 26 KiB. No speed claim.
 
+### 85 · Keep legacy profile settings local
+
+An unselected profile sharing YAML anchors dropped pb_encode.c and disabled
+visibility grouping in every inherited nanopb view. Apply legacy defaults
+in new section mappings, preserving explicit nested settings. Default,
+decode-only and full views now match 78, 48 and 82 compiled functions.
+Fresh, reused, saved and CLI freshness results agreed. Explicit roots,
+variables, defines and external rename rules matched across API and CLI.
+
+843 installed tests passed. Chromium matched 237 controls and eight profile
+diagrams. Twelve alternating pairs on EPYC 9V45 retained identical control
+hashes. Median load plus read-only check was 103.1 → 100.9 ms for zlib and
+47.8 → 43.5 ms for nanopb. Median peak RSS differed by at most 52 KiB.
+Shared host load varied. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
