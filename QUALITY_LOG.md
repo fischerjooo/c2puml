@@ -1341,6 +1341,21 @@ Median load and check was 93.8 → 92.1 ms for zlib and 40.8 → 40.9 ms for
 nanopb, peak RSS medians within 34 KiB. No speed claim. Cross-category
 type renames can still create ambiguous names.
 
+### 90 · Reject conflicting typedef names
+
+Renaming zlib’s compress_func to config produced two config classes and
+lost the callback link. Check surviving typedefs across aliases and records
+in each changed file before rewriting references. Separate tags remain valid.
+Both nanopb profiles previously passed a conflicting rename in CI check.
+The installed API and CLI now reject it before writes, preserving prior
+outputs. Corrected rules matched saved replay and Chromium in both profiles.
+
+855 installed tests passed. All 137 example diagrams matched. Twelve
+alternating single-worker pairs on EPYC 9V45 with valid typedef renames
+retained model and diagram hashes. Median load and check took 86.9 → 87.3 ms
+for zlib and 37.6 → 38.2 ms for nanopb, median peak RSS within 124 KiB.
+No speed claim. This check does not infer collisions across files.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

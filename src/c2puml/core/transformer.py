@@ -19,6 +19,7 @@ from ..references import (
     include_paths,
     is_bare_tag,
     qualify_shared_tags,
+    typedef_names,
 )
 from .c_grammar import declarator_parts
 from .rendering import RenderOptions, macro_definition, relative_path, select_roots
@@ -253,6 +254,17 @@ def _update_types(files: dict[str, FileModel], targets: set[str], rules: dict) -
                     element.name = new_name
                     result[new_name] = element
             setattr(file, attr, dict(sorted(result.items())))
+
+        # Check surviving names after all categories have applied moves and removals.
+        if key in local:
+            destinations = set(local[key].values())
+            seen: set[str] = set()
+            for target in typedef_names(file):
+                if target in seen and target in destinations:
+                    raise ValueError(
+                        f"{file.name}: rename would merge typedefs into {target!r}"
+                    )
+                seen.add(target)
 
     # A name may have independent definitions in different translation units.
     # Avoid changing unrelated references when a definition retained its name.
