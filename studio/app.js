@@ -20,6 +20,7 @@ import {
   importFiles,
   exportZip,
   saveProject,
+  markOpened,
   loadProject,
   listProjects,
   deleteProject,
@@ -44,6 +45,7 @@ import {
 init();
 let p,
   saveTimer,
+  version,
   serial = 0,
   unsaved = false;
 const closed = new Set();
@@ -94,7 +96,7 @@ async function flush() {
   clearTimeout(saveTimer);
   const seq = ++serial;
   try {
-    await saveProject(p);
+    await saveProject(p, version);
     if (seq === serial) {
       unsaved = false;
       saved("Saved locally");
@@ -193,7 +195,7 @@ function syncExampleLink() {
     history.replaceState(null, "", url);
   }
 }
-function refresh() {
+function refresh(restoring = false) {
   $("#name").textContent = p.name;
   document.title = p.name + " · c2puml Studio";
   const names = keys();
@@ -215,14 +217,24 @@ function refresh() {
   refreshProfiles();
   syncExampleLink();
   openFile(p.active, false);
-  persist();
+  if (!restoring) persist();
 }
 function mount(next) {
   out.reset();
   editor.clear();
   closed.clear();
   p = validateProject({ ...defaults(), ...next });
-  refresh();
+  // A reset keeps the same project and any in-flight save.
+  if (version?.id !== p.id) version = { id: p.id, updatedAt: p.updatedAt };
+  const restoring = p.updatedAt !== undefined;
+  if (restoring) {
+    clearTimeout(saveTimer);
+    serial++;
+    unsaved = false;
+    saved("Saved locally");
+    markOpened(p.id).catch(() => notice("Could not update recent projects."));
+  }
+  refresh(restoring);
   pane("editor");
   out.setView("diagram");
   out.changed(true);
@@ -665,7 +677,7 @@ async function projects() {
               null,
               "Delete",
               async () => {
-                await deleteProject(id);
+                await deleteProject(id, updatedAt);
                 projects();
               },
             ),
@@ -706,7 +718,12 @@ function projectMenu(e) {
           "Create",
           (name) => {
             if (!name) throw Error("Name required");
-            return switchProject({ ...p, id: crypto.randomUUID(), name });
+            return switchProject({
+              ...p,
+              id: crypto.randomUUID(),
+              updatedAt: undefined,
+              name,
+            });
           },
         ),
     ],

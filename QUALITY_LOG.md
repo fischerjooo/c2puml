@@ -1044,6 +1044,10 @@ the exported diagram gave identical bytes. Check selection persistence next.
 
 Reopening a two-root ZIP reset zeta.puml to alpha.puml. The optional diagram name in the existing ZIP comment now selects only a regenerated output. On desktop and 375 px touch Chromium, the extended profile, active header and PlantUML bytes survived reopening. Missing, removed and malformed selections fell back to the first output. Invalid YAML disabled selection until recovery. Nine browser tests passed and both released and candidate workers matched their native outputs across 149 diagrams each.
 
+### 66 · Local workspace recovery
+
+Two tabs reported successful saves while the last snapshot erased the first edit. Saves and deletes now check the existing timestamp inside the write transaction. Reopening updates only picker recency. In desktop and 375 px touch Chromium the first edit survived reopening and the stale tab exported its own edit as ZIP. Conflicts require manual reconciliation. Reset and duplicate survived reload. Corrupt, duplicate-path, unsafe and binary-only archives left the current project intact, malformed comments were ignored, and both workers matched their native wheels on 149 diagrams each.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

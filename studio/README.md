@@ -112,7 +112,8 @@ tab resumes the saved copy. Shared links exclude your local edits.
 
 Studio saves workspaces to IndexedDB in this browser profile. Clearing site
 data or closing private browsing can remove them. Export a **Project ZIP** for
-a backup. A ZIP comment records the selected configuration, root, profile,
+a backup. If another tab saves or deletes the project first, export your
+unsaved edits as a ZIP before reloading. A ZIP comment records the selected configuration, root, profile,
 transformation file, template and diagram for a new or empty Studio project.
 If the selected diagram is no longer generated, Studio shows the first one.
 The files are ordinary text files and can be extracted without Studio. Export

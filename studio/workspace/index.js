@@ -8,6 +8,7 @@ export {
 } from "./model.js";
 export {
   saveProject,
+  markOpened,
   listProjects,
   loadProject,
   deleteProject,
