@@ -236,21 +236,25 @@ def test_header_hint_respects_configured_roots(tree):
     assert "--root '*.h'" not in str(exc.value)
 
 
-def test_filtered_disk_root_cannot_fall_back_to_same_basename(tree, capsys):
+@pytest.mark.parametrize("root", [Path("src/motor.h"), "./motor.h", r".\motor.h"])
+def test_filtered_disk_root_cannot_fall_back_to_same_basename(
+    tree, capsys, monkeypatch, root
+):
     Path("src/motor.h").write_text("void Excluded(void);")
     tree.write_text("source_folders: [src]\nfile_filters: {include: ['^api/']}\n")
-    path = Path("src/motor.h")
-    project = Project.load(tree, roots=path)
+    if isinstance(root, str):
+        monkeypatch.chdir("src")
+    project = Project.load(tree, roots=root)
     with pytest.raises(ValueError, match="motor.h"):
         project.run(write=True)
     for stage in (["check", "--json"], ["--stdout"]):
-        assert main([*stage, "-c", str(tree), "--root", str(path)]) == 1
+        assert main([*stage, "-c", str(tree), "--root", str(root)]) == 1
         result = capsys.readouterr()
         if "--json" in stage:
             assert json.loads(result.out)["ok"] is False
         else:
             assert not result.out and "motor.h" in result.err
-    assert not Path("output").exists()
+    assert not (tree.parent / "output").exists()
     logical = Project.load(tree, roots="motor.h")
     assert "Motor_start()" in logical.run().single()
     assert "Motor_start()" in project.render_sources(SOURCES).single()

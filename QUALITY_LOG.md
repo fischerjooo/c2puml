@@ -1070,6 +1070,19 @@ A filtered a/api.h silently rendered b/nested/api.h and passed check. Fresh buil
 
 BME280 temperature root, Linux Python 3.12, jobs=1, 16 alternating fresh-process pairs per batch: median run time 9.41→9.83 and 10.87→13.04 ms, median peak RSS 19,230–19,294 KiB. Hash unchanged. Timing was noisy: 60 in-process pairs with the provenance check disabled/enabled gave 13.18/12.61 ms. The check alone averaged 3.25 µs for one root.
 
+### 72 · Current-directory roots
+
+Published 2026.3.0 and 7f554f9 accepted filtered `./api.h` and rendered a
+renamed function from `nested/api.h`. Defer removing the prefix until
+logical fallback. Fresh API builds and CLI check/stdout now reject both
+slash styles. Bare names and offline snapshots retain logical selection.
+Python Path objects already discard `./`, so use a string or absolute path.
+
+822 installed tests passed. Candidate Chromium matched native output for
+137 examples and 12 GCC-checked Bosch BME280 profile diagrams. Sixteen
+alternating fresh-process temperature builds per wheel had identical output,
+median 9.31 → 9.24 ms and peak RSS 19,262 → 19,264 KiB (median). No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
