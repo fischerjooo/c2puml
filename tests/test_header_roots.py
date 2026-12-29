@@ -280,3 +280,21 @@ def test_file_rename_cannot_redirect_a_physical_root(tree):
     with pytest.raises(ValueError, match="requested root"):
         Project.load(tree, roots="src/motor.c").run()
     assert "private_impl()" in Project.load(tree, roots="motor.c").run().single()
+
+
+@pytest.mark.parametrize("root", ["./motor.h", r".\motor.h"])
+def test_existing_cwd_root_outside_sources_cannot_select_a_namesake(tree, root, capsys):
+    Path("motor.h").write_text("void Intended(void);")
+    logical = Project.load(tree, profile="public", roots="motor.h")
+    expected = logical.run(write=True).single()
+    assert "Motor_API_start()" in expected
+    project = Project.load(tree, profile="public", roots=root)
+    with pytest.raises(ValueError, match="requested root"):
+        project.run(write=True)
+    args = ["check", "-c", str(tree), "--profile", "public", "--up-to-date", "--json"]
+    assert main([*args, "--root", "motor.h"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+    assert main([*args, "--root", root]) == 1
+    assert "requested root" in json.loads(capsys.readouterr().out)["error"]
+    assert project.run("generate").single() == expected
+    assert project.render_sources(SOURCES).single() == expected

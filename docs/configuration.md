@@ -47,6 +47,8 @@ Explicit `--root` arguments replace the profile's roots for this run.
 Every selector must match after filtering and renaming. Overlapping matches
 appear once. With overlapping source folders, an existing file path uses
 the first folder that selects it after recursion and file filters apply.
+For a fresh build, `--root ./api.h` identifies an existing file in the
+working directory. Use `--root api.h` to match by basename instead.
 
 ### Minimal inputs for the commands in this guide
 

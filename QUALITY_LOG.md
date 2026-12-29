@@ -1283,6 +1283,20 @@ hashes. Median load plus read-only check was 103.1 → 100.9 ms for zlib and
 47.8 → 43.5 ms for nanopb. Median peak RSS differed by at most 52 KiB.
 Shared host load varied. No speed claim.
 
+### 86 · Preserve explicit working-directory root identity
+
+With a second pb_decode.c outside the configured sources, both nanopb
+profiles passed check --up-to-date against the wrong file. Keep existing
+./ and .\ paths for the fresh-build identity check. Both now reject the
+collision before writing. Basename selection, selected source paths and
+offline replay still work. Verified inherited YAML from a separate CI cwd.
+
+845 installed tests passed. Chromium matched 245 native diagrams on valid
+inputs. Twelve alternating pairs on EPYC 9V45 retained control model and
+diagram hashes. Median load plus read-only check was 87.9 → 88.4 ms for
+zlib and 36.7 → 36.0 ms for nanopb, peak RSS medians within 34 KiB.
+Portable file_specific keys still need forward slashes.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
