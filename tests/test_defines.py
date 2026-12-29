@@ -901,3 +901,13 @@ def test_whole_integer_aliases_do_not_resolve_partial_types():
     source = "#define RESULT WORD\nRESULT a; BAD b; LOOP c;\n#undef WORD\nRESULT d;"
     text = PreprocessorManager().prepare(source, macros)[0]
     assert text.strip() == "unsigned long long int a; BAD b; LOOP c;\n\nRESULT d;"
+
+
+def test_plain_specifiers_keep_complete_initializer_words():
+    prepare = PreprocessorManager().prepare
+    source = "LOCAL int table[] = {0xFFu, 12u, 7LOCAL, NAME_2, LOCALITY};"
+    defines = {"LOCAL": "static", "u": "const", "xFFu": "", "NAME": "volatile"}
+    expected = source.replace("LOCAL", "static", 1)
+    assert prepare(source, defines)[0] == expected
+    assert prepare(source + " /* LOCAL */", defines)[0] == expected + " /* LOCAL */"
+    assert prepare("123 int n;", {"123": "static"})[0] == "static int n;"

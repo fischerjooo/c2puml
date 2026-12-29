@@ -1223,6 +1223,23 @@ Median peak RSS changed by at most 22 KiB. Five warm Chromium worker runs
 gave 218 → 204, 125 → 128 and 63 → 64 ms (nanopb small). Browser results
 varied. Numeric macro scanning remains a separate profiling target.
 
+### 82 · Simplify macro matching in plain source regions
+
+One active zlib CRC region had 4,098 numeric words in 4,108 matches.
+Without slash, quote or backslash, match complete word runs with the
+existing replacement callback. Skipping numbers outright would change
+low-level handling of malformed defines. All 100,000 differential cases
+matched. The installed wheel passed 832 tests. Both Chromium wheels
+matched 237 native diagrams, including zlib, FreeRTOS and nanopb.
+
+On EPYC 9V45, alternating only the matcher over zlib 1.3.1 crc32.h,
+four 20-pair batches across default and compact profiles improved in
+79/80 pairs. Median preprocessing fell from 6.57–6.82 to 5.42–5.67 ms.
+Peak traced allocation stayed near 1.17 MB. Fresh-process model hashes
+matched across all four project profiles, median peak RSS within 42 KiB.
+Compact warmed builds improved in 34/40 pairs. Default whole builds and
+browser timings varied. No general speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
