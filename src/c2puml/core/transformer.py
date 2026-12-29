@@ -12,7 +12,13 @@ from ..config import Config, load_config_from_path
 from ..literals import sub_unquoted
 from ..models import FileModel, IncludeRelation, ProjectModel
 from ..outputs import protect_inputs
-from ..references import TYPE_REFERENCE, TypeIndex, include_paths, is_bare_tag
+from ..references import (
+    TYPE_REFERENCE,
+    TypeIndex,
+    include_paths,
+    is_bare_tag,
+    qualify_shared_tags,
+)
 from .c_grammar import declarator_parts
 from .rendering import RenderOptions, macro_definition, relative_path, select_roots
 
@@ -319,6 +325,10 @@ def _apply_stage(model: ProjectModel, stage: dict) -> None:
     # Bind against this stage's input before filtering values or include edges.
     if categories.intersection(_TYPES):
         _update_types(model.files, targets, rules)
+        # A rename can make distinct C namespaces share a spelling. Rebind
+        # from declarations before the next stage reads those dependencies.
+        if qualify_shared_tags(model.files):
+            model.update_uses_fields()
     for key in sorted(targets):
         file = model.files[key]
         for attr in ("functions", "globals", "macros"):

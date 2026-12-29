@@ -426,3 +426,20 @@ def test_later_sibling_cannot_supply_an_earlier_declaration():
     order = {"main.c": {"z.h": 0, "a.h": 1}}
     assert graph.earlier("nested.h", {"z.h"}, order) == {"z.h"}
     assert graph.earlier("z.h", {"nested.h"}, order) == set()
+
+
+def test_renamed_callback_keeps_both_tag_and_typedef_dependencies():
+    sources = {
+        "main.c": '#include "api.h"\nstruct Device { Read read; struct Data data; };',
+        "api.h": '#include "data.h"\ntypedef void (*Read)(struct Data *);',
+        "data.h": "struct Data { int value; };",
+    }
+    config = Config(
+        include_depth=2, transformations={"rename": {"typedef": {"Read": "Data"}}}
+    )
+    result = Project(config).render_sources(sources)
+    model = ProjectModel.from_dict(json.loads(result.model.to_bytes()))
+    assert model.files["main.c"].structs["Device"].uses == ["Data", "struct Data"]
+    assert model.files["api.h"].aliases["Data"].uses == ["struct Data"]
+    assert result.single().count("<<uses>>") == 3
+    assert Generator(config).render_project(model) == result.diagrams
