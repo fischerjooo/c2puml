@@ -8,6 +8,7 @@ unchanged to objects, parameters, members, aliases and function definitions.
 from __future__ import annotations
 
 import logging
+import re
 from copy import copy
 from dataclasses import dataclass
 
@@ -154,6 +155,12 @@ class Declarations:
 
     def words(self, node: Node, owner: str = "") -> str:
         """Spell syntax leaves in source order without retokenizing reconstructed types."""
+        # For plain integer tables, clean_value_string already normalizes
+        # every separator. Avoid constructing a node per literal and comma.
+        if node.type == "initializer_list" and not node.has_error:
+            data = node.text or b""
+            if re.fullmatch(rb"[0-9a-fA-FxXuUlL{},\s]+", data):
+                return data.decode()
         if not node.child_count and not node.is_missing:
             return self.spellings.get(self.origin + node.start_byte) or _text(node)
         result = []
