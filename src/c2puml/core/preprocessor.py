@@ -646,6 +646,7 @@ class PreprocessorManager:
         defines: dict[str, str | int | bool] | None = None,
         *,
         include_order: list[str] | None = None,
+        quoted: dict[str, int] | None = None,
         filename: str = "<source>",
     ) -> tuple[str, set[str], list[str]]:
         """Select active text, includes and macros before parsing any declarations."""
@@ -678,6 +679,8 @@ class PreprocessorManager:
                 match = _INCLUDE.match(region.value.replace("\n", ""))
                 if match:
                     path = match[1] or match[2]
+                    if quoted is not None and match[1]:
+                        quoted.setdefault(path, region.line)
                     if include_order is not None and path not in includes:
                         include_order.append(path)
                     includes.add(path)

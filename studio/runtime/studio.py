@@ -70,6 +70,7 @@ class Diagnostics(logging.Handler):
     def reset(self):
         self.truncated = False
         self.items = []
+        self.shadowed = set()
         self.source = None
 
     def audit(self, event, args):
@@ -111,6 +112,10 @@ class Diagnostics(logging.Handler):
                 name = match[1]
                 key = pending.pop(name)
                 if key in model.files:
+                    if key == file.name:
+                        continue
+                    if (path, token.line) in self.shadowed:
+                        continue
                     spelling = name.replace("\\", "/")
                     local = posixpath.normpath(posixpath.join(posixpath.dirname(path), spelling))
                     selected = Path(model.files[key].file_path).relative_to(WORKSPACE).as_posix()
@@ -132,7 +137,11 @@ class Diagnostics(logging.Handler):
         if not self.truncated:
             path, line = getattr(record, "c2puml_location", ("", 1))
             message = record.getMessage().removeprefix(f"{path}:{line}: ")
-            self.add(message, path.removeprefix("/project/"), line)
+            path = path.removeprefix("/project/")
+            if getattr(record, "c2puml_shadowed", False):
+                self.shadowed.add((path, line))
+                message = message.replace(" /project/", " ", 2)
+            self.add(message, path, line)
 
     def add(self, message, path="", line=1, severity="warning", column=None):
         # Stop only after observing an extra warning. Errors always survive.
