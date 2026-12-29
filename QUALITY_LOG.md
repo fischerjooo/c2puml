@@ -1758,6 +1758,16 @@ the destination. Register resolved saved inputs with batch preflight.
 Installed CLI rejected both collisions without changing bytes and succeeded
 with separate targets. 893 installed tests passed.
 
+### 122 · Function declarations through included typedefs
+
+GCC C11 and nm confirmed an exported driver function declared via a
+function typedef in a separate header. It previously appeared as a global
+and its definition rendered private. Resolve bare declarations from one
+reachable provider, keeping pointer objects and declaration order intact.
+No saved schema change. Include reachability does not model textual order
+or types supplied solely by sibling consumers. Installed CLI outputs
+matched with one and two workers. 894 installed tests passed.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.

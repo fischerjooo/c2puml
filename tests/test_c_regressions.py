@@ -321,3 +321,34 @@ def test_comment_inside_spliced_string_and_later_error():
     CParser().parse_source(source)
     with pytest.raises(ValueError, match="line 4: unterminated block comment"):
         CParser().parse_source(source + "/* unfinished")
+
+
+def test_included_function_typedef_preserves_linkage_and_object_pointers(tmp_path):
+    files = {
+        "types.h": "typedef int Handler(int channel);",
+        "api.h": '#include "types.h"\nvoid before(void); extern Handler read_pin, *vector, write_pin; void after(void);',
+        "pin.c": '#include "api.h"\nint read_pin(int channel) {return channel;}',
+        "other.h": "typedef int Handler;",
+        "other.c": '#include "other.h"\nHandler count;',
+    }
+    project = Project.load()
+    result = project.render_sources(files)
+    api = result.model.files["api.h"]
+    assert [fn.name for fn in api.functions] == [
+        "before",
+        "read_pin",
+        "write_pin",
+        "after",
+    ]
+    assert [obj.name for obj in api.globals] == ["vector"]
+    assert result.model.files["other.c"].globals[0].name == "count"
+    assert "+ int read_pin(int channel)" in result.diagrams["pin.puml"]
+    assert (
+        project.render_sources(dict(reversed(list(files.items())))).diagrams
+        == result.diagrams
+    )
+    path = tmp_path / "model.json"
+    result.model.save(path)
+    assert ProjectModel.load(path) == result.model
+    api.functions[1].parameters[0].name = "edited"
+    assert api.functions[2].parameters[0].name == "channel"
