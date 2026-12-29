@@ -364,3 +364,14 @@ def test_opaque_return_prefix_preserves_spelling_without_inventing_linkage():
         "static inline Count *",
     ]
     assert all(f.is_static and f.is_inline for f in configured.functions[:2])
+
+
+def test_ordinary_names_do_not_hide_later_reserved_record_names():
+    for count in (1, 100):
+        source = "/* é */" + "int Owner_x(void);\n" * count
+        source += "struct Owner { struct { int value; } x; };"
+        assert "Owner_x" in CParser().parse_source(source).structs
+        source += "struct Owner_x { int keep; }; typedef int Owner_x_2;"
+        records = CParser().parse_source(source).structs
+        assert records["Owner_x"].fields[0].name == "keep"
+        assert records["Owner_x_3"].fields[0].name == "value"

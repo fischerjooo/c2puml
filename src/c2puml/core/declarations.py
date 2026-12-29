@@ -138,6 +138,7 @@ class Declarations:
 
     def __init__(self, model: FileModel, root: Node, source_map: SourceMap) -> None:
         self.unscanned_root: Node | None = root
+        self.name_probes = 64
         self.warned_definition = False
         self.warned_signature = False
         self.warned_wrapper = False
@@ -283,17 +284,31 @@ class Declarations:
         self._scan_names()
         return name in self.parameter_types
 
+    def _reserve_family(self, base: str) -> None:
+        # All numbered candidates contain the base. Ordinary identifiers
+        # (e.g. a function of the same name) cannot reserve a type name.
+        root = self.unscanned_root
+        if root is None:
+            return
+        needle = base.encode()
+        start = 0
+        # Bound both source searches and tree lookups across all families.
+        while self.name_probes:
+            self.name_probes -= 1
+            pos = self.source.find(needle, start)
+            if pos < 0:
+                return
+            hit = root.descendant_for_byte_range(pos, pos + len(needle))
+            if hit is None or hit.type != "identifier":
+                break
+            start = pos + 1
+        self._scan_names()
+
     def anonymous_name(self, base: str, suffix: str = "") -> str:
         """Reserve explicit type names only when a collision is possible."""
         key = base, suffix
-        # Every numbered candidate contains its base. Probe once per family,
-        # then bound repeated source scans on files with many nested records.
-        if (
-            self.unscanned_root is not None
-            and key not in self.numbering
-            and (len(self.numbering) >= 4 or base.encode() in self.source)
-        ):
-            self._scan_names()
+        if key not in self.numbering:
+            self._reserve_family(base)
         # Resume at the next suffix instead of rescanning all previous siblings.
         index = self.numbering.get(key, 1)
         name = base + suffix if index == 1 else f"{base}_{index}{suffix}"
