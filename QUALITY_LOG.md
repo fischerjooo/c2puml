@@ -1385,6 +1385,20 @@ diagram hashes. Median load and check took 94.1 → 95.0 ms for zlib and
 39.2 → 41.6 ms for nanopb, median peak RSS within 120 KiB. Isolated NUL
 searches took about 11 and 1 µs per corpus. No end-to-end speed claim.
 
+### 93 · Stop generation on unresolved merge markers
+
+In a split source/include BME280 fixture, both profiles accepted a Git
+conflict at bme280.h line 85. Freshness checks passed with two APIs and
+HEAD as a return type. GCC rejected the header. The existing token check
+now reports the opening marker in selected code, excluding comments and
+literals. This does not diagnose general incomplete declarations.
+
+861 installed tests passed. CLI and reused Project preserved existing files.
+Chromium matched both rejections and recovery. All 137 examples matched.
+Twelve alternating single-worker pairs on EPYC 9V45 retained model and
+diagram hashes. Median load and check took 87.0 → 86.0 ms on zlib and
+37.3 → 36.5 ms on nanopb, median peak RSS within 68 KiB. No speed claim.
+
 ### Consolidated release draft
 
 - **Regenerate saved models from C** after upgrading or downgrading.
