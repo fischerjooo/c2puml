@@ -1,7 +1,5 @@
-# c2puml v2026.3.0
+# c2puml v2026.4.0
 
-Built on 2026-12-27 from afde19b1abd4c4932d8dc0955b3156eb6de53e75.
+Built on 2026-12-30 from e0ac281ee859ca3c5c4e5df22bd70ec33ae28af1.
 
 The source distribution includes the documentation, controller and AUTOSAR examples, and tests.
-
-Use `--transform FILE` or `Project.load(transformations=...)` to apply optional YAML or JSON rules after project and profile settings. The examples now derive diagrams from C declarations, includes and type references. The AUTOSAR example replaces scripted routes with actual header dependencies and removes the manually authored sequence. Updated guides show how source edits change the diagrams.

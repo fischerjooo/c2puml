@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from functools import cached_property
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
-from ..models import FileModel, ProjectModel
-from ..references import IncludeGraph
+from ..models import Alias, FileModel, ProjectModel
+from ..references import (
+    IncludeGraph,
+    TypeIndex,
+    basename,
+    forward_kind,
+    record_tags,
+)
 from .parse_utils import LITERAL
 from .rendering import (
     ARROWS,
@@ -98,8 +105,8 @@ def is_header(file: DiagramFile) -> bool:
     return file.name.lower().endswith((".h", ".hpp", ".hxx"))
 
 
-def basename(path: str) -> str:
-    return path.strip('<>"').replace("\\", "/").rpartition("/")[2]
+def is_static_object(spelling: str) -> bool:
+    return "static" in spelling.partition("[")[0].split()
 
 
 class ProjectIndex:
@@ -107,21 +114,93 @@ class ProjectIndex:
 
     def __init__(self, project: ProjectModel, *, templated=False):
         self.name = project.project_name
+        self._project = project
         self.files: dict[str, DiagramFile] = {}
         self._stems: dict[str, str] = {}
         self.headers: set[str] = set()
         self.functions: set[str] = set()
         self.globals: set[str] = set()
+        self._internal: defaultdict[str, set[str]] = defaultdict(set)
         for file in project.files.values():
             if file.name in self.files:
                 raise ValueError(f"Ambiguous filename in model: {file.name}")
             self.files[file.name] = TemplateFile(file) if templated else file
+            for function in file.functions:
+                if function.is_static:
+                    self._internal[function.name].add(file.name)
+            for variable in file.globals:
+                if is_static_object(variable.type):
+                    self._internal[variable.name].add(file.name)
             if is_header(file):
                 self.headers.add(file.name)
-                self.functions.update(
-                    f.name for f in file.functions if f.is_declaration
+
+        for name in self.headers:
+            header = self.files[name]
+            functions = {
+                f.name
+                for f in header.functions
+                if f.is_declaration and not self.internal(name, f.name)
+            }
+            objects = {
+                g.name for g in header.globals if not self.internal(name, g.name)
+            }
+            contested = (functions | objects) & self._internal.keys()
+            if contested:
+                consumers = self._include_graph.consumers(name, self.headers) or {name}
+                # In valid C a static declaration must precede a matching
+                # extern. One consumer without it establishes an external API.
+                for symbol in contested:
+                    if all(self.internal(root, symbol) for root in consumers):
+                        functions.discard(symbol)
+                        objects.discard(symbol)
+            self.functions.update(functions)
+            self.globals.update(objects)
+
+    @cached_property
+    def contested(self):
+        """Recover consumer-dependent tag references once per shared declaration."""
+        types = TypeIndex(self._project.files)
+        if not any(len(paths) > 1 for paths in types.tags.values()):
+            return {}
+        result = {}
+        for file in self._project.files.values():
+            if file.name not in self.headers:
+                continue
+            for item in chain(
+                file.structs.values(), file.unions.values(), file.aliases.values()
+            ):
+                spellings = (
+                    [item.original_type]
+                    if isinstance(item, Alias)
+                    else {member.type for member in item.fields}
                 )
-                self.globals.update(g.name for g in file.globals)
+                conflicts: list[dict[str, str]] = []
+                stable = types.dependencies(file.name, spellings, conflicts=conflicts)
+                if conflicts:
+                    # Older snapshots can contain a name from just one consumer.
+                    stale = {
+                        name for group in conflicts for name in group.values()
+                    } - stable
+                    result[id(item)] = (set(item.uses) - stale, conflicts)
+        return result
+
+    @cached_property
+    def _include_graph(self) -> IncludeGraph:
+        # Linkage is independent of the diagram's include depth and filters.
+        return IncludeGraph(
+            {
+                name: {basename(path) for path in file.includes}
+                for name, file in self.files.items()
+            }
+        )
+
+    def internal(self, filename: str, symbol: str) -> bool:
+        """A visible static declaration gives later extern declarations internal linkage."""
+        sites = self._internal.get(symbol)
+        return bool(
+            sites
+            and (filename in sites or self._include_graph.visible(filename, sites))
+        )
 
     def stem(self, name: str) -> str:
         if name not in self._stems:
@@ -201,13 +280,14 @@ class Diagram:
         self._aliases: dict[str, int] = {}
         self._file_ids: dict[str, str] = {}
         self._types: defaultdict[str, dict[str, str | None]] = defaultdict(dict)
-        self._nodes(index)
+        self._opaque: dict[tuple[str, str], Collection[str]] = {}
+        self._nodes(index, roots)
         # The default groups types by file. An explicit alternative order
         # can put e.g. enums before records or headers before sources.
         if options.kinds != list(KINDS):
             self.nodes.sort(key=lambda node: options.kinds.index(node.kind))
         if options.relationships:
-            self._edges()
+            self._edges(index)
 
     def hide_empty_nodes(self):
         """A blank node hook also removes its edges from the layout context."""
@@ -233,7 +313,53 @@ class Diagram:
         self._aliases[alias] = 1
         return alias
 
-    def _nodes(self, index: ProjectIndex) -> None:
+    def _forward_targets(
+        self, index: ProjectIndex, roots: list[DiagramFile]
+    ) -> dict[tuple[str, str], tuple[str, str]]:
+        """Bind direct same-name tag aliases only within a selected translation unit."""
+        if "alias" not in self.options.kinds:
+            return {}
+        forwards: dict[str, dict[str, str]] = defaultdict(dict)
+        for file in self.files:
+            for name, alias in file.aliases.items():
+                kind = forward_kind(name, alias.original_type)
+                if kind is not None and kind in self.options.kinds:
+                    forwards[file.name][name] = kind
+        if not forwards:
+            return {}
+
+        definitions: dict[tuple[str, str], dict[str, str]] = defaultdict(dict)
+        for file in self.files:
+            for kind, tag, name in record_tags(file):
+                if tag == name or name == f"{kind} {tag}":
+                    definitions[kind, tag][file.name] = name
+
+        # A shared opaque header can be completed differently by separate
+        # roots. Never choose one implementation for the entire diagram.
+        targets: dict[tuple[str, str], str | None] = {}
+        for root in roots:
+            hidden = set(root.placeholder_headers)
+            visible = {root.name}
+            visible.update(
+                target for _, target, _ in index._links(root) if target not in hidden
+            )
+            for filename in visible & forwards.keys():
+                for name, kind in forwards[filename].items():
+                    matches = visible & definitions[kind, name].keys()
+                    target = matches.pop() if len(matches) == 1 else None
+                    key = (filename, name)
+                    if targets.setdefault(key, target) != target:
+                        targets[key] = None
+        bound = {}
+        for (filename, name), target in targets.items():
+            records = definitions[forwards[filename][name], name]
+            if target is None:
+                self._opaque[filename, name] = records.keys()
+            else:
+                bound[filename, name] = target, records[target]
+        return bound
+
+    def _nodes(self, index: ProjectIndex, roots: list[DiagramFile]) -> None:
         for kind in ("source", "header"):
             if kind not in self.options.kinds:
                 continue
@@ -260,6 +386,7 @@ class Diagram:
 
         if set(self.options.kinds) <= {"source", "header"}:
             return
+        forwards = self._forward_targets(index, roots)
         for file in self.files:
             if not (file.structs or file.enums or file.aliases or file.unions):
                 continue
@@ -272,6 +399,8 @@ class Diagram:
                 if kind not in self.options.kinds:
                     continue
                 for name, data in sorted(collection.items()):
+                    if kind == "alias" and (file.name, name) in forwards:
+                        continue
                     alias = self._unique("TYPEDEF_" + name)
                     # A tag and a typedef can legitimately share a name.
                     # Saved "uses" entries have no namespace, so keep both
@@ -297,6 +426,9 @@ class Diagram:
                         )
                     )
 
+        for (filename, name), (target, key) in forwards.items():
+            self._types[name][filename] = self._types[key][target]
+
     @cached_property
     def _graph(self) -> IncludeGraph:
         graph: dict[str, set[str]] = {}
@@ -314,10 +446,29 @@ class Diagram:
             return next(iter(candidates.values()))
         # A project diagram may contain independent definitions with the same
         # spelling. Only walk selected includes for ambiguous names.
-        matches = self._graph.visible(filename, candidates)
-        return candidates[matches.pop()] if len(matches) == 1 else None
+        matches = self._graph.type_sources(filename, candidates)
+        # Keep an opaque alias for consumers that cannot see a completion.
+        # Where both are visible, only the completed type is a candidate.
+        targets = {
+            candidates[path]
+            for path in matches
+            if matches.isdisjoint(self._opaque.get((path, name), ()))
+        }
+        return targets.pop() if len(targets) == 1 else None
 
-    def _edges(self):
+    def _uses(self, node: Node, index: ProjectIndex) -> Collection[str]:
+        binding = index.contested.get(id(node.data))
+        if not binding:
+            return getattr(node.data, "uses", ())
+        stable, conflicts = binding
+        uses = stable.copy()
+        for candidates in conflicts:
+            matches = self._graph.type_sources(node.filename, candidates)
+            if len(matches) == 1:
+                uses.add(candidates[matches.pop()])
+        return uses
+
+    def _edges(self, index: ProjectIndex):
         groups = defaultdict(list)
         seen = set()
 
@@ -356,7 +507,7 @@ class Diagram:
             if "uses" in self.options.relationships and not node.name.startswith(
                 "__anonymous_"
             ):
-                for used in sorted(getattr(node.data, "uses", ())):
+                for used in sorted(self._uses(node, index)):
                     target = self._type_id(node.filename, used)
                     if target not in anonymous:
                         add("uses", node.id, target)

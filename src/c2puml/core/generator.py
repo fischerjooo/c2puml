@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..config import Config
 from ..literals import sub_unquoted
-from ..models import FileModel, Function, ProjectModel
+from ..models import Field, FileModel, Function, ProjectModel
 from ..outputs import safe_relative_path, write_outputs
 from .diagram import Diagram, Node, ProjectIndex, is_header, pointer_slot
 from .parse_utils import clean_type_string, normalize_type_and_name_for_arrays
@@ -34,6 +34,31 @@ _STORAGE = re.compile(r"\b(?:extern|LOCAL_INLINE)\s+")
 _NodeCache = dict[tuple[str, str, str], tuple[str, dict[str, list[str]]]]
 
 
+def _source_globals(fields: list[Field]) -> list[Field]:
+    """Keep definitions, preferring initializers over matching tentative objects."""
+    if not fields:
+        return fields
+    result: list[Field] = []
+    positions: dict[tuple[str, str], int] = {}
+    for item in fields:
+        spelling = item.type
+        if "extern" in spelling and "extern" in spelling.partition("[")[0].split():
+            if item.value is None:
+                continue
+            spelling = sub_unquoted(re.compile(r"\bextern\b\s*"), "", spelling).strip()
+        key = (item.name, spelling)
+        if key in positions:
+            index = positions[key]
+            if item.value is None:
+                continue
+            if result[index].value is None:
+                result[index] = item
+                continue
+        positions[key] = len(result)
+        result.append(item)
+    return result
+
+
 def _declaration(type_name: str, name: str) -> tuple[str, str]:
     """Return both the abstract type and the named C declaration.
 
@@ -55,6 +80,13 @@ def _declaration(type_name: str, name: str) -> tuple[str, str]:
                 pointer.end() :
             ]
     return type_name, f"{type_name} {name}".strip()
+
+
+def _literal_pointers(declaration: str) -> str:
+    """PlantUML treats a pair of double pointers on one line as Creole bold."""
+    if declaration.count("**") >= 2:
+        return declaration.replace("**", "~**")
+    return declaration
 
 
 def _signature(return_type: str, name: str, params: list[str], limit: int) -> str:
@@ -86,6 +118,7 @@ class Generator:
     ) -> None:
         """Snapshot settings, optionally reusing identical inline snippets."""
         config = config or Config()
+        self._name_override = config._name_override
         self.options = RenderOptions.load(deepcopy(config.render))
         self.templates: Templates = Templates(
             self.options,
@@ -152,10 +185,11 @@ class Generator:
     ) -> tuple[str, str]:
         diagram = Diagram(index, roots, self.options)
         root = None if self.options.scope == "project" else roots[0]
-        stem = identifier(index.name) if root is None else index.stem(root.name)
+        project_name = self._name_override or index.name
+        stem = identifier(project_name) if root is None else index.stem(root.name)
         path = relative_path(root) if root else ""
         context = {
-            "project_name": index.name,
+            "project_name": project_name,
             "stem": stem,
             "relative_path": path,
             "source_dir": path[: path.rfind("/") + 1],
@@ -251,7 +285,7 @@ class Generator:
             for item in node.data.fields:
                 type_name = clean_type_string(item.type)
                 type_name, declaration = _declaration(type_name, item.name)
-                default = "+ " + declaration
+                default = "+ " + _literal_pointers(declaration)
                 if item.bit_width is not None:
                     default += f" : {item.bit_width}"
                 fields.append(
@@ -278,7 +312,9 @@ class Generator:
                 )
             node.sections["values"] = values
         else:
-            default = "alias of " + clean_type_string(node.data.original_type)
+            default = "alias of " + _literal_pointers(
+                clean_type_string(node.data.original_type)
+            )
             node.sections["alias"] = [
                 self.templates.render(
                     "format.alias", context, default, node=node, item=node.data
@@ -309,19 +345,24 @@ class Generator:
         header = is_header(file)
         for section in self.options.sections:
             items = []
-            for item in getattr(file, section):
+            entries = getattr(file, section)
+            if section == "globals" and not header:
+                entries = _source_globals(entries)
+            for item in entries:
                 if section == "functions":
                     if (header and not (item.is_declaration or item.is_inline)) or (
                         not header and item.is_declaration
                     ):
                         continue
                     exported = header or (
-                        item.name in index.functions and not item.is_static
+                        item.name in index.functions
+                        and not item.is_static
+                        and not index.internal(file.name, item.name)
                     )
                 elif section == "globals":
                     exported = header or (
                         item.name in index.globals
-                        and not re.search(r"\bstatic\b", item.type)
+                        and not index.internal(file.name, item.name)
                     )
                 else:
                     exported = header
@@ -350,6 +391,15 @@ class Generator:
                         members.append("\n")
                     members.append(line)
                     previous = visibility
+            # A prototype and inline definition can print the same signature.
+            # Shortened or custom formats can also hide distinct signatures.
+            if (
+                header
+                and section == "functions"
+                and not self.max_function_signature_chars
+                and not {"function", "parameter"}.intersection(self.options.format)
+            ):
+                members = list(dict.fromkeys(members))
             if members:
                 node.sections[section] = members
 
@@ -366,6 +416,7 @@ class Generator:
         else:
             type_name, name = normalize_type_and_name_for_arrays(item.type, item.name)
             type_name, declaration = _declaration(type_name, name)
+            declaration = _literal_pointers(declaration)
             hook, details = "format.global", {"type_name": type_name}
         return self.templates.render(
             hook,
@@ -403,6 +454,8 @@ class Generator:
         if limit > 0:
             limit = max(1, limit - len(self.options.indent) - len(prefix))
         default = prefix + _signature(return_type, item.name, params, limit)
+        if "parameter" not in self.options.format:
+            default = _literal_pointers(default)
         if "function" not in self.options.format:
             return default
         return self.templates.render(

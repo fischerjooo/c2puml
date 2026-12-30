@@ -1,17 +1,30 @@
-# Two projects, five views
+# Generate different views from the same C sources
+
+Choose a view by the question you need to answer. All diagrams below
+come from C declarations, field types and includes. Profiles change which
+code is active, which symbols are visible and how the output is formatted.
+
+| Goal | Feature to use |
+| --- | --- |
+| [Map file dependencies](#map-the-firmware) | Project scope and include relationships |
+| [Document public operations](#publish-the-header-api) | Header roots, transformation rules and signature formatting |
+| [Inspect internal state](#inspect-the-implementation) | Implementation roots and private members |
+| [Compare build variants](#compare-two-build-variants) | Preprocessor definitions and named profiles |
+| [Check the result in Python](#check-the-difference-from-python) | The transformed model and generated PlantUML |
 
 Run these commands from the repository root or the unpacked source distribution.
 They need c2puml and Python 3.9 or later. To see the finished images without
 installing PlantUML, open the [diagram gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html).
 
-For a larger project, [open the AUTOSAR Crypto Stack in Studio](https://fischerjooo.github.io/c2puml/playground/?example=autosar)
+For a larger project, [open the AUTOSAR Crypto Stack in Studio](https://fischerjooo.github.io/c2puml/playground/?studio=1.1.2&example=autosar)
 and switch between file dependencies, job structures and public APIs.
 
 ## Map the firmware
 
-Which files depend on the pump header? Look at the include edges from
-[monitor.c](src/monitor.c) and [pump.c](src/pump.c). Both end at
-[pump.h](src/pump.h). Each arrow comes from an include directive.
+Set `render.scope: project` to show several files together and select
+`relationships: [include]` to map direct header dependencies. Each arrow
+comes from a C include directive. The [configuration](c2puml.yaml) selects
+the files and the [layout](architecture.puml.j2) groups them.
 
 ```sh
 c2puml -c examples/controller/c2puml.yaml --profile architecture
@@ -19,10 +32,9 @@ c2puml -c examples/controller/c2puml.yaml --profile architecture
 
 ![The monitor and pump implementations both include pump.h](system.svg)
 
-The [layout](architecture.puml.j2) draws one component for each file.
-It iterates over `node.data.functions`, skipping private static helpers such as
-`clamp`. Add `--var group=Controls` to change the package name from Firmware
-to Controls. The result is `examples/controller/output/architecture/system.puml`.
+Here [monitor.c](src/monitor.c) and [pump.c](src/pump.c) both include
+[pump.h](src/pump.h). The layout lists public operations for each file.
+Use `--var group=Controls` to override the package label for one run.
 
 Try changing the dependencies in memory. Give the monitor its own header
 for a new component and include arrow. Keep the same YAML and
@@ -50,9 +62,10 @@ assert link in after.single()
 
 ## Publish the header API
 
-Use the [API profile](c2puml.yaml) to keep `Pump_` functions and strip the
-prefix in the diagram. The C identifiers stay intact. The formatting hooks
-turn `void Pump_SetSpeed(unsigned int rpm);` into `+ SetSpeed(rpm: unsigned int) : void`.
+Select header roots to show the exported declarations. The [API profile](c2puml.yaml)
+keeps functions matching a prefix and removes that prefix in the model.
+Format hooks change the signature in the diagram. The original C names
+stay intact.
 
 ```sh
 c2puml -c examples/controller/c2puml.yaml --profile api --stdout
@@ -65,8 +78,8 @@ Here `--stdout` prints one diagram without writing files. Drop it to save
 
 ## Inspect the implementation
 
-Run the base configuration to see private functions, global state and
-macros. Compare the `clamp` helper in `pump.puml` with the compact API view.
+Select C implementations as roots to show private functions, global state
+and macros. This project uses the default `*.c` roots for that view.
 
 ```sh
 c2puml -c examples/controller/c2puml.yaml --diagrams-only
@@ -76,10 +89,10 @@ This writes `pump.puml` and `monitor.puml` under `examples/controller/output/det
 
 ## Compare two build variants
 
-The [telemetry header](telemetry/packet.h) declares a packet containing a
-sample. A channel enum identifies the measurement. The
-[telemetry settings](telemetry.yaml) select just records and enums, so the
-field types determine the arrows. Start with the compact packet.
+Inject a preprocessor definition to include or exclude a conditional field
+without changing the C source or template. The [configuration](telemetry.yaml)
+sets a Boolean macro to false in the base build. The [header](telemetry/packet.h)
+uses `#if` to test its value inside an include guard.
 
 ```sh
 c2puml -c examples/controller/telemetry.yaml --stdout
@@ -87,20 +100,25 @@ c2puml -c examples/controller/telemetry.yaml --stdout
 
 ![Packet contains a sequence number and sample. Sample uses Channel.](packet.svg)
 
-The `timestamped` profile sets `WITH_TIME` to one. The same source now yields
-an extra `time_ms` field in `Packet`.
+Use a named profile to repeat a build or pass a one-off definition with
+`-D`. Both commands below activate the same field.
 
 ```sh
 c2puml -c examples/controller/telemetry.yaml --profile timestamped --stdout
+c2puml -c examples/controller/telemetry.yaml -DWITH_TIME=1 --stdout
 ```
 
 ![Timestamped packet includes time_ms between sequence and sample](packet-time.svg)
 
-For a one-off check, use `-DWITH_TIME=1` on the base configuration. The
-profile also sets a separate output directory and filename. When the flag
-changes, run the full conversion so the parser selects the correct branch.
+The added member is `time_ms`. Its presence depends on the macro value.
+A guard written as `#ifdef WITH_TIME` would include the field in both
+builds because the macro is defined in both. See [build profiles](../../docs/configuration.md#build-profiles)
+for branch selection and macro scope.
 
 ## Check the difference from Python
+
+Compare the extracted fields for each profile and verify the corresponding
+PlantUML output in the same test.
 
 ```python
 from c2puml import Project

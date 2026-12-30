@@ -8,11 +8,12 @@ import sys
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from itertools import chain, islice
+from typing import TypeVar
 
 from ..config import Jobs
-from ..models import FileModel
 
 Source = tuple[str, str]
+_Result = TypeVar("_Result")
 _logger = logging.getLogger(__name__)
 
 # Bound both the cost of the estimate and the number of automatic workers.
@@ -75,8 +76,8 @@ def _enough_work(paths: list[Source]) -> bool:
 
 
 def parse_files(
-    parse: Callable[[Source], FileModel], paths: Iterator[Source], jobs: Jobs
-) -> Iterator[FileModel]:
+    parse: Callable[[Source], _Result], paths: Iterator[Source], jobs: Jobs
+) -> Iterator[_Result]:
     """Admit a process pool only when the input justifies its startup cost."""
     if jobs == "auto":
         while window := list(islice(paths, _WINDOW)):

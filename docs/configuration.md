@@ -2,107 +2,265 @@
 
 [CI guide](ci.md) · [Python API](specification.md) · [Templates and formatting](puml_template.md) · [Example gallery](https://fischerjooo.github.io/c2puml/artifacts/output_example/diagram_index.html)
 
-**Start with one header** to preview a public API. The first examples
-run directly on C files in an empty directory after installing `c2puml`.
-Add YAML when you want to reuse settings. You can keep transformation
-rules in a separate file and use the built-in layout throughout.
+Use `-s` to choose which directories to parse and `--root` to choose which
+files to diagram. Supply `-D` to evaluate conditional compilation for a
+specific build. These options work directly on C files. Save settings in
+YAML or JSON to reuse them across runs.
 
 | Task | Where to start |
 | --- | --- |
 | Preview a single file | [Header roots](#start-a-diagram-at-a-header) or [stdin](#pipe-one-file) |
-| Check for stale documentation | [CI checks and JSON reports](ci.md#read-a-check-report) |
+| Select active declarations and includes | [Preprocessor definitions and build profiles](#build-profiles) |
 | Save diagrams and reuse a model | [Commands](#choose-a-command) |
 | Share one setup across teams | [Paths](#configuration-files-and-paths) and [profiles](#share-settings-and-select-a-profile) |
 | Reduce a large tree to one module | [File and include filters](#select-files-and-includes) and [parallel parsing](#large-projects) |
 | Filter or rename C symbols | [Optional rules file](#ordered-transformations) |
-| Select a build | [Build profiles](#build-profiles) |
+| Check for stale documentation | [CI checks and JSON reports](ci.md#read-a-check-report) |
 
 ## Start a diagram at a header
 
-Create these two files. The header declares a public operation and an optional
-diagnostic function. The implementation uses a private helper.
-
-**`include/pump.h`**
-
-```c
-void Pump_SetSpeed(unsigned int rpm);
-#if TRACE
-void Pump_Trace(void);
-#endif
-```
-
-**`src/pump.c`**
-
-```c
-#include "pump.h"
-
-static unsigned int speed;
-static unsigned int clamp(unsigned int rpm) {
-    return rpm > 3000 ? 3000 : rpm;
-}
-void Pump_SetSpeed(unsigned int rpm) {
-    speed = clamp(rpm);
-}
-#if TRACE
-void Pump_Trace(void) { /* send speed to the diagnostic port */ }
-#endif
-```
-
-Preview the header with tracing disabled. `--stdout` prints one diagram
-and writes no files.
+Use `--root` with an existing header path to preview its declarations.
+`--stdout` requires exactly one diagram and writes no files.
 
 ```sh
-c2puml --root include/pump.h -DTRACE=0 --stdout
+c2puml --root include/api.h --stdout
 ```
 
-The operation appears as a public member. `clamp` belongs to the source file.
-
-```plantuml
-+ void Pump_SetSpeed(unsigned int rpm)
-```
-
-To see the implementation and its header together, pass both source
-directories. The second command writes `diagrams/pump.puml` and two JSON
-models. The third uses those models to preview the header without parsing again.
+With a source tree, pass the implementation and header directories together.
+The default roots are `*.c`. Select `'*.h'` for one diagram per header.
+Quote patterns so your shell passes them to c2puml.
 
 ```sh
-c2puml check -s src -s include -DTRACE=0
-c2puml -s src -s include -DTRACE=0 -o diagrams
-c2puml generate -o diagrams --root pump.h --stdout
+c2puml check -s src -s include
+c2puml -s src -s include -o diagrams
+c2puml -s src -s include --root '*.h' -o diagrams/api --diagrams-only
 ```
 
 | Input | How c2puml resolves it |
 | --- | --- |
-| `--root include/pump.h` alone | With no configuration or `-s`, use an existing file. Its parent directory becomes a source folder. |
-| `-s include --root pump.h` | Match the basename or a path relative to the source folder. Other files stay available for type links and includes. |
-| `-s include --root '*.h'` | Match a case-sensitive glob. Quote it so your shell passes the pattern through. |
-| `-s src -s include --root pump.c --root pump.h` | Both roots share the stem `pump`. Choose distinct filenames or combine them into a project view. |
+| `--root include/api.h` alone | With no configuration or `-s`, the file's parent directory becomes a source folder. |
+| `-s include --root api.h` | Match the basename or a path relative to the source folder. Other files stay available for type links and includes. |
+| `-s include --root '*.h'` | Match a case-sensitive glob. |
+| `-s src -s include --root api.c --root api.h` | By default these outputs would share the same filename. Set `render.filename` to `"{{ root.name }}.puml"` to keep the C extensions, or use `render.scope: project` for one combined diagram. |
 
-Each explicit `--root` selector must match after filtering and renaming.
-The CLI replaces the profile's roots for this run and draws overlapping
-matches once. In Python, use `Project.load(sources=["src", "include"], roots="pump.h")`.
+Explicit `--root` arguments replace the profile's roots for this run.
+Every selector must match after filtering and renaming. Overlapping matches
+appear once. With overlapping source folders, an existing file path uses
+the first folder that selects it after recursion and file filters apply.
+For a fresh build, `--root ./api.h` identifies an existing file in the
+working directory. Use `--root api.h` to match by basename instead.
 
-To keep both outputs, set `filename: "{{ root.name }}.puml"` under
-`render`. That produces `pump.c.puml` and `pump.h.puml`. For one combined
-diagram, set `scope: project` instead.
+### Minimal inputs for the commands in this guide
+
+Substitute your own paths and macro names, or save these files in an empty
+project to run the commands as written.
+
+**`include/api.h`**
+
+```c
+void Api_Init(void);
+#if TRACE
+void Api_Trace(void);
+#endif
+```
+
+**`src/api.c`**
+
+```c
+#include "api.h"
+void Api_Init(void) {}
+#if TRACE
+void Api_Trace(void) {}
+#endif
+```
 
 ## Pipe one file
 
+Use `--stdin` to read one file from a pipeline. The logical filename
+selects header declarations (`.h`) or implementation definitions (`.c`).
+The CLI sends PlantUML to stdout and errors to stderr. Redirected `--stdin` and `--stdout` diagrams use the same UTF-8
+bytes as generated files, regardless of the console encoding.
+For C input, use UTF-8 or include a byte-order mark with UTF-16 or UTF-32.
+
 ```sh
-c2puml --stdin pump.h -DTRACE < include/pump.h
+c2puml --stdin api.h -DTRACE < include/api.h
 ```
 
-The logical filename `pump.h` selects header declarations. With `-DTRACE`,
-the diagram also contains `+ void Pump_Trace()`. Use a `.c` name to show
-definitions. The CLI reads one stream and sends the diagram to stdout and
-errors to stderr. The selected configuration still applies, including any
-`render.roots`. Use directory inputs to resolve included files.
+The selected configuration still applies, including any `render.roots`.
+Use directory inputs to resolve included files.
+
+## Build profiles
+
+**Pass the macros that control your build** to select active declarations,
+type members and includes before parsing. Repeat `-DNAME` or `-DNAME=VALUE`
+for each definition. A bare `-DNAME` sets the value to `1`. The same C
+files can produce different diagrams without edits to the source or layout.
+
+```sh
+c2puml --root include/api.h -DTRACE=0 --stdout
+c2puml --root include/api.h -DTRACE=1 --stdout
+```
+
+`#if` tests a value. `#ifdef` and `defined(...)` test whether a name exists.
+C directives can also start with `%:`. For example, `%:if TRACE` selects the
+same branch as `#if TRACE`.
+Setting a macro to zero still defines it.
+
+| Initial definitions | `#if TRACE` | `#ifdef TRACE` | `#ifndef TRACE` |
+| --- | --- | --- | --- |
+| `defines: {}` with no inherited macros | Inactive | Inactive | Active |
+| `defines: {TRACE: false}` or `-DTRACE=0` | Inactive | Active | Inactive |
+| `defines: {TRACE: true}` or `-DTRACE` | Active | Active | Inactive |
+
+Choose how c2puml evaluates conditional directives.
+
+- **Explicit build.** Pass at least one `-D` or supply a `defines` mapping,
+  even an empty one. c2puml evaluates nested conditions, including guards
+  inside headers, and selects the active `#if`, `#elif` or `#else` branch.
+  Unknown identifiers in integer expressions evaluate to zero.
+- **Default overview.** With no definitions supplied, the scanner selects
+  top-level branches and can keep multiple nested alternatives inside a
+  visible guard. A top-level `#if FEATURE` with an unknown name can remain
+  visible. An active `#undef FEATURE` makes that
+  test false until a new definition. Use an explicit build for a variant.
+
+### Save and override definitions
+
+Store shared definitions in the project configuration and add variant-specific
+ones in a profile. Omit a macro from the base if a profile needs it to be
+undefined. Mappings merge, so an empty profile mapping preserves inherited
+definitions. CLI values take precedence over profile and base values.
+
+**`build.yaml`**
+
+```yaml
+source_folders: [src, include]
+output_dir: diagrams/default
+defines: {}
+profiles:
+  debug:
+    output_dir: diagrams/debug
+    defines: {TRACE: true}
+```
+
+```sh
+c2puml -c build.yaml
+c2puml -c build.yaml --profile debug
+c2puml -c build.yaml --profile debug -DTRACE=0 -DVERSION=5 --print-config
+```
+
+Use `--print-config` to inspect the effective settings before running.
+See [Select a build in Python](specification.md#select-a-build) for the
+equivalent library calls.
+
+### Preprocessing scope
+
+Each file starts with a fresh copy of the supplied definitions. Active
+`#define` and `#undef` directives change that file's macro table in source
+order. An `#include` records a dependency without importing the header's
+macros. Supply shared feature flags explicitly, for example `-DENABLE=1`.
+If targets use different values in a shared header, diagram each target
+separately with its own definitions and source selection.
+
+An explicit build accepts an object-like include macro that expands
+to one quoted or angle-bracketed header name. For example, this records
+a dependency on `driver.h` when `FEATURE` is enabled.
+
+```c
+#define DRIVER "driver.h"
+#if FEATURE
+#include DRIVER
+#endif
+```
+
+Aliases follow the definitions in effect at the include, up to 64 levels.
+Explicit builds also recognize two-step stringification of a whole unquoted
+path such as `-DCONFIG=board.h` with these definitions in the same file.
+Object-like aliases can name either wrapper or the whole `STR(CONFIG)` call.
+
+```c
+#define STR(x) RAW(x)
+#define RAW(x) #x
+#include STR(CONFIG)
+```
+
+An explicit profile warns when an active include
+cannot be expanded. The diagram omits that dependency. For `#include DRIVER`,
+set `defines: {DRIVER: '"driver.h"'}`. For unsupported function-like macros,
+use a literal include path or preprocess with your compiler.
+Use a whole header name. Macro substitution inside an angle-bracketed
+replacement such as `#define DRIVER <NAME.h>` is unsupported when `NAME`
+is itself a macro.
+
+Explicit profiles expand object-like macros into
+up to three declaration specifiers. Combine `const`, `volatile`, `restrict`,
+`inline` (also `__inline` or `__inline__`) and `_Noreturn` with at most one
+storage class (`extern` or `static`). For example, `#define LOCAL static inline`
+keeps source helpers private. With `defines: {API: extern}`, source diagrams
+omit `API int remote;` and retain initialized definitions. An empty annotation
+such as `#define API` or `defines: {API: ""}` leaves the return type intact.
+
+If a declaration such as `API Result (read)(void);` is ambiguous, supply
+the export annotation from your build, for example `-DAPI=extern`.
+This lets the parser distinguish the return type from the function name.
+
+An explicit profile also unwraps simple return types such as `API(Node *) make(void);`
+when the same file defines `#define API(T) T`. Start the wrapper on its
+own line. The function name can follow on the next line.
+Wrappers from other files or with extra attributes retain their spelling.
+
+Integer macros also resolve in callback signatures and fields. Override
+a guarded `#define STATUS int8_t` with `defines: {STATUS: "signed char"}`
+or `-DSTATUS=int16_t`. Supply the type in every build that needs it across
+files. Arbitrary typedef names remain opaque.
+
+For register fields, `defines: {__IO: volatile}` turns `__IO uint32_t CTRL;` into
+`volatile uint32_t CTRL;`. Lists such as `#define READ __IO const`
+use the definitions active at each use, including local changes after `#undef`.
+Each file starts with the configured definitions. Includes add dependencies
+without importing macros. If a platform header supplies `__IO`, set it as
+above and run separate profiles for targets with different definitions.
+
+Definitions accept integers, strings and booleans. In explicit builds,
+conditions support integer literals, object-like macro expansion, `defined`,
+parentheses, arithmetic, bitwise operators, shifts, comparisons, logical
+operators and `?:`. Evaluation uses 64-bit signed and unsigned integers with
+C precedence and short-circuiting. Expansion depth and expression size are
+bounded. Invalid conditions and active `#error` directives report the source
+location. If a version check fails, verify the source and header match.
+For a value supplied by a header, pass the same value in the build profile
+(e.g. `defines: {API_VERSION: 3}`) and rerun `c2puml check`.
+
+c2puml evaluates ordinary single ASCII characters such as
+`'A' == 65`, simple C escapes and `\0`. For other character constants,
+non-ASCII targets, casts or function-like calls, preprocess with your compiler.
+Recursive expansion is unsupported.
+
+### Inspect macro-generated functions
+
+Macros can hide a declaration such as `DECLARE(int count;)` or a definition
+such as `static TASK(Idle, argument) { ... }`. c2puml warns once
+per file for each recognized form they skip. Other forms can go undetected.
+A macro sharing a typedef name can make an argument look like a function
+name. To expand wrappers, use your compiler with the same build flags.
+This example uses GCC and Bash.
+
+```bash
+set -o pipefail
+gcc -E -P -Iinclude -DFEATURE=1 src/main.c | c2puml --stdin main.c
+```
+
+Use original sources and headers for include diagrams and API visibility.
+Expanded input folds header helpers into the source and can mark exported
+functions private because their prototypes no longer belong to a header.
+Use `gcc -MM` with the same flags to check project header dependencies. See [parser limits](specification.md#limits).
 
 ## Choose a command
 
-To save a starting configuration and editable Jinja layout, run the following
-in the two-file example. Choose unused filenames because `init` never
-overwrites an existing configuration or template.
+Use `init` to save a starter configuration. Add `--template` if you also
+want an editable Jinja layout. Choose unused filenames because `init`
+never overwrites an existing configuration or template. Give `-o` a
+directory path. It can be new, and the build creates it when writing outputs.
 
 ```sh
 c2puml init -c local.yaml -s src -s include -o diagrams --template layout.j2
@@ -114,7 +272,9 @@ c2puml -c local.yaml --profile api
 
 `init` defaults to `c2puml.yaml`. Use `-c project.json` for JSON. Its
 `api` profile selects public operations while keeping the configured roots.
-Pass `--root '*.h'` at initialization to start from headers by default.
+Use `-s` for an existing directory and `--root` to select files within it.
+For one header, run `c2puml init -s include --root api.h`. Use `--root '*.h'`
+to start from all headers.
 
 | Command | What it reads | What it writes |
 | --- | --- | --- |
@@ -124,11 +284,21 @@ Pass `--root '*.h'` at initialization to start from headers by default.
 | `c2puml transform` | Raw model and rules | `model_transformed.json` |
 | `c2puml generate` | Most recently modified model, preferring the transformed model on a tie | Diagrams only |
 
-`check` requires all source folders and every configured `render.roots` pattern
-to match. Regular builds still allow optional patterns in configuration.
+`check` requires every source directory and every configured `render.roots`
+pattern to match. Regular builds can skip missing directories from configuration
+with a warning. Every directory supplied with `-s` must exist.
 Explicit `--root` arguments always have to match. Add `--up-to-date` to
 compare the expected diagram files and `--json` for machine-readable output.
 See the [CI guide](ci.md) for examples and exit codes.
+
+When restoring CI artifacts, keep both JSON files from the same build.
+Include the c2puml version in cache keys. After a downgrade, rebuild from
+source because older versions may reject newer model fields.
+`generate` checks the raw file against the
+fingerprint in the transformed model when that model wins. A mismatch
+stops generation, even on tied timestamps. Run `transform` if the raw
+model is current, or rebuild if inputs changed. Legacy pairs warn and
+keep the timestamp rule.
 
 **After a change**, keep the output directory fixed and pick the shortest
 run that can see the change.
@@ -138,14 +308,30 @@ run that can see the change.
   include graph. Otherwise the saved relationships carry over.
 - **Rename or removal rules** — run `transform`, then `generate`. A render
   never reapplies transformation rules.
+- **Project name** — `generate` uses an explicit
+  `project_name` without rewriting either model. Omit it to keep the saved
+  name. Run `transform` to persist the name in the transformed model.
 - **Sources, file filters or build flags** — run the full pipeline. A saved
-  model cannot recover excluded declarations.
+  model cannot recover excluded declarations. In Python, use `Project.run()`
+  to apply changed build flags.
+
+For separate stages, use the `local.yaml` created above and the
+[rules file](#ordered-transformations) below. Pass each override to the stage that applies it.
+The CLI rejects misplaced stage options. A single configuration
+file can still supply settings for all stages.
+
+```sh
+c2puml parse -c local.yaml -DTRACE -j 2
+c2puml transform -c local.yaml --transform rules.yaml
+c2puml generate -c local.yaml --template layout.j2 --var team=Firmware
+```
 
 Use `--stdout` on a full run or `generate` for a single diagram. Use
 `--diagrams-only` on a full run to leave any existing models untouched.
 `--print-config` shows merged settings as JSON even before the template
 file exists. `--var team=Firmware` sets `variables.team` to a string.
-Repeat `--var` for more values. Use `-v` for diagnostic logs.
+Repeat `--var` for more layout values. Use `-D` to change C preprocessing
+and `-v` for diagnostic logs.
 
 ## Configuration files and paths
 
@@ -190,7 +376,6 @@ render:
 
 ```yaml
 extends: base.yaml
-project_name: Pump controller
 profiles:
   api:
     output_dir: diagrams/api
@@ -206,10 +391,11 @@ c2puml -c views.yaml check
 c2puml -c views.yaml --profile api
 ```
 
-The base view starts at `pump.c`. The `api` profile writes
-`diagrams/api/pump.puml` from `pump.h`. The
-[controller example](../examples/controller/c2puml.yaml) adds an architecture
-view over the same files.
+Profiles can change the diagram's subject, visibility, content and output
+directory together. Here the default view starts at implementations and
+follows includes. The `api` profile selects public functions in headers
+and hides dependencies. See the [complete configuration](../examples/controller/c2puml.yaml)
+for a project-wide dependency view.
 
 Settings apply in this order.
 
@@ -222,13 +408,33 @@ Settings apply in this order.
 Mappings merge recursively. Later scalar values and lists replace earlier
 ones. A profile can replace an inherited `render.template` with `render.inline`
 or vice versa. Setting both in one layer, duplicate keys within a mapping
-and circular inheritance produce errors.
+and circular inheritance produce errors. For a duplicate YAML key, the
+location points to the repeated key. In Python, catch `ConfigError` and
+check `filename`, `lineno` and `colno`. Positions start at 1. Unavailable
+fields are `None`. Duplicate JSON keys are rejected by name. Python's JSON
+decoder supplies no line or column for duplicates.
 
 ## Select files and includes
 
 Use a **file filter** to skip reading files, a **root** to select the subject
 of each diagram, and an **include filter** to control which dependencies
 appear around that subject.
+
+c2puml links literal `#include "path/name.h"` and `#include <name.h>`
+directives to selected files by basename. Add the header directory to
+`source_folders` or pass it with `-s` to make the file available.
+Diagram roots apply after parsing. To distinguish two files named `api.h`,
+use their common parent as the source folder and exclude one relative path,
+for example `file_filters: {exclude: ['^vendor/api[.]h$']}`.
+
+Check that each active include refers to the selected copy. An excluded
+header can still bind by basename to a different file. c2puml
+warns when a quoted include resolves locally to a filtered file and the model
+selects another copy. Compiler search paths are not inferred. Use separate builds
+when two components require different copies.
+
+If an include pattern is invalid, c2puml rejects the list and reports
+each invalid index.
 
 **`module.yaml`**
 
@@ -239,12 +445,12 @@ file_filters:
   include: ['\.(c|h)$']
   exclude: ['^generated/', '_test\.c$']
 render:
-  roots: ['pump.c']
+  roots: ['api.c']
 include_depth: 1
 file_specific:
-  pump.c:
+  api.c:
     include_depth: 2
-    include_filter: ['^drivers/', '^pump\.h$']
+    include_filter: ['^drivers/', '^api\.h$']
 always_show_includes: true
 ```
 
@@ -258,52 +464,49 @@ c2puml -c module.yaml --stdout
 | `recursive_search` | Defaults to `true`. Set `false` to skip subdirectories. |
 | `render.roots` | Case-sensitive globs match a basename or source-relative path after renaming. The default `["*.c"]` selects implementations. |
 | `include_depth` | `0` shows only the root. `1`, the default, adds direct includes. `2` also follows includes from those files. |
-| `file_specific` | An exact relative path wins over a basename. The root's `include_filter` regular expressions match included filenames or include paths throughout traversal. |
+| `file_specific` | An exact relative path wins over a basename. Both `/` and `\` separate directories. Use one spelling per layer. `./main.c` targets only the top level, while `main.c` matches any directory. The root's `include_filter` regular expressions match included filenames or include paths throughout traversal. |
 | `include_filter_local_only` | When true, adds the root's matching `.h` filename to the allowed include patterns. |
 | `always_show_includes` | When true, filtered headers in the model remain visible as empty placeholders. Use `convert_empty_class_to_artifact: true` for a compact symbol. |
 
 ## Ordered transformations
 
-Build a public API from the header above. Keep the driver's operations,
-remove tracing and strip the library prefix. You can put these stages
-directly in your configuration or profile. From version 2026.3.0 you can
-also save them in a separate rules file and use `--transform` with C files alone.
+Filter or rename declarations in the model without changing the source.
+Use `keep` to select public names, `remove` to exclude matching exceptions,
+and `rename` to drop common prefixes. A separate YAML or JSON file works
+with C files alone from version 2026.3.0. You can also put the stages
+directly in a project configuration or profile.
 
 **`rules.yaml`**
 
 ```yaml
 transformations_01_select:
-  file_selection: ['^pump\.h$']
+  file_selection: ['^api\.h$']
   keep:
-    functions: ['^Pump_']
+    functions: ['^Api_']
   remove:
     functions: ['_Trace$']
 
 transformations_02_label:
-  file_selection: ['^pump\.h$']
+  file_selection: ['^api\.h$']
   rename:
-    functions: {'^Pump_': ''}
+    functions: {'^Api_': ''}
 ```
 
 ```sh
-c2puml --root include/pump.h --transform rules.yaml -DTRACE --stdout
+c2puml --root include/api.h --transform rules.yaml -DTRACE --stdout
 ```
 
-The first stage removes `Pump_Trace` even though the build enables tracing.
-The second stage renames `Pump_SetSpeed` to `SetSpeed` in the model. The
-return type and the `rpm` parameter still come from the C declaration.
+Selection runs before renaming. A matching declaration keeps its return
+type and parameters. The built-in layout renders the resulting operation
+as follows.
 
 ```plantuml
-+ void SetSpeed(unsigned int rpm)
++ void Init()
 ```
 
-Add `void Pump_Stop(void);` to `include/pump.h` and rerun the same command.
-The new operation appears as `+ void Stop()` without any changes to the rules.
-Use the [format hooks](puml_template.md#format-a-header-api) to change how
-the signature reads while keeping the transformed names in the model.
-
-To reuse the rules alongside the project settings and check the same
-view in CI, run
+Use [format hooks](puml_template.md#format-a-header-api) for presentation
+changes that should leave the model intact. To apply the same rules to a
+configured profile and validate it in CI, pass both files.
 
 ```sh
 c2puml -c views.yaml --profile api --transform rules.yaml -DTRACE --stdout
@@ -329,56 +532,15 @@ then `transformations_*` in alphabetical order. Zero-pad numbers so
   quotes in YAML for backreferences like `'\1'`. In JSON, write `"\\1"`.
   Merging distinct declarations in the same file and category fails.
   A function prototype and its definition can share a name.
+  Merging distinct typedef names in one translation unit or
+  renaming distinct includes to one header also
+  fails. Use `remove.includes` to drop unwanted dependencies explicitly.
+  Renaming a qualified tag such as `struct X` to `Y` keeps `struct Y` in
+  C type references and leaves a separate typedef named `X` alone.
 - Categories are `functions`, `globals`, `macros`, `includes`, `typedef`,
   `structs`, `unions` and `enums`. Macro rules match the identifier.
   `rename.files` changes logical filenames and includes while preserving
   the original files. Use `file_filters` to exclude a file completely.
-
-## Build profiles
-
-The following profile enables the diagnostic branch in both files.
-
-**`build.yaml`**
-
-```yaml
-extends: base.yaml
-defines: {VERSION: 3}
-profiles:
-  trace:
-    output_dir: diagrams/trace
-    defines: {TRACE: true}
-```
-
-```sh
-c2puml -c build.yaml --profile trace --root pump.h --stdout
-c2puml -c build.yaml check -DTRACE -DVERSION=5
-```
-
-| Setting | `#if TRACE` | `#ifdef TRACE` |
-| --- | --- | --- |
-| `defines: {}` with no inherited macros | Inactive | Inactive |
-| `defines: {TRACE: false}` | Inactive | Active |
-| `defines: {TRACE: true}` or `-DTRACE` | Active | Active |
-
-Omitting `defines` preserves the legacy overview of nested alternatives.
-The scanner selects a top-level branch, including `#elif` and `#else`,
-and tracks local definitions in active branches. Under a visible outer
-guard it can display declarations from multiple nested alternatives.
-For a specific build, use `defines: {}` to evaluate every level. CLI definitions override configured
-values and also enable branch selection. Values can be integers, strings or
-booleans. Leave the key out of the base settings to test its presence.
-
-Each file starts with a fresh macro table. Active `#define` and `#undef`
-directives take effect in source order. Includes do not import macro state.
-Unknown identifiers evaluate to zero. Conditions accept integer literals,
-object-like macro expansion, `defined`, parentheses, arithmetic, bitwise
-operators, shifts, comparisons, logical operators and `?:`. The evaluator
-uses 64-bit signed and unsigned integers with C precedence and short-circuiting.
-
-Unsupported expressions include character literals, casts, function-like
-macro calls and recursive expansion. Invalid conditions and active `#error`
-directives report the source location. Expansion depth and expression size
-are bounded.
 
 ## Large projects
 
@@ -392,8 +554,8 @@ are bounded.
    a fixed profile limit. Add `--verbose` to see when a pool starts.
 
 ```sh
-c2puml -c views.yaml -j auto --root pump.h -o diagrams/review
-c2puml -c views.yaml generate -o diagrams/review --root pump.c --stdout
+c2puml -c views.yaml -j auto --root api.h -o diagrams/review
+c2puml -c views.yaml generate -o diagrams/review --root api.c --stdout
 ```
 
 Automatic mode samples sizes after filtering in groups of up to 512 paths.
@@ -406,6 +568,11 @@ assembles results in discovery order. A single file stays in one process.
 Inside a daemonic process, even explicit worker requests run serially.
 If worker startup fails or a pool breaks, parsing resumes serially at the
 first outstanding file. Source errors still identify the failing path.
+
+Successful folder parses report skipped includes
+through the caller's `c2puml` logger in file discovery and source order.
+Each file reports up to 50 locations, then one suppression notice. A failed
+batch may stop before all warnings are delivered.
 
 ## Format the output
 

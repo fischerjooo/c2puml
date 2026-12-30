@@ -9,9 +9,12 @@ import os
 import sys
 from pathlib import Path
 
-from .config import Jobs, read_config
+from .config import Config, Jobs, read_config
+from .core.parser import source_directory
 from .core.rendering import RenderOptions
+from .outputs import output_directory, validate_destinations
 from .project import STAGES, Project, Result, convert
+from .utils import decode_source
 
 COMMANDS = ("init", "check", *STAGES)
 CONFIG_FILES = ("c2puml.yaml", "c2puml.yml", "c2puml.json", "config.json")
@@ -73,7 +76,8 @@ def _arguments(argv):
         "--source",
         type=_nonempty,
         action="append",
-        help="Source directory, repeat for more",
+        help="Source directory, repeat for more. All supplied directories must exist. "
+        "transform and generate use saved models and do not reread C files.",
     )
     inputs.add_argument(
         "--stdin",
@@ -108,7 +112,7 @@ def _arguments(argv):
         "--define",
         action="append",
         metavar="NAME[=VALUE]",
-        help="Set a C macro (repeatable)",
+        help="Set a C macro when parsing source (repeatable)",
     )
     add(
         "--var",
@@ -125,7 +129,7 @@ def _arguments(argv):
         dest="transformations",
         metavar="FILE",
         type=_nonempty,
-        help="Apply a YAML or JSON file of transformation stages after configured rules",
+        help="Apply additional YAML or JSON rules during transformation",
     )
     add("-v", "--verbose", action="store_true", help="Show detailed logs")
     mode = parser.add_mutually_exclusive_group()
@@ -164,11 +168,35 @@ def _arguments(argv):
         args.command != "check" or args.print_config or args.list_profiles
     ):
         parser.error("--json and --up-to-date require check without other report modes")
+    if not (args.print_config or args.list_profiles):
+        if args.command in ("transform", "generate") and (
+            args.define or args.jobs is not None
+        ):
+            option = "-D/--define" if args.define else "-j/--jobs"
+            parser.error(
+                f"{args.command} reads a saved model. Use {option} with parse "
+                "or a full build."
+            )
+        if args.transformations and args.command in ("parse", "generate"):
+            parser.error(
+                f"{args.command} does not apply rules. Use --transform/--transformations "
+                "with the transform command or a full build."
+            )
+        if args.command in ("parse", "transform") and (args.template or args.var):
+            option = "--template" if args.template else "--var"
+            parser.error(
+                f"{args.command} does not render diagrams. Use {option} with "
+                "generate or a full build."
+            )
     if args.root and (args.stdin is not None or args.command == "parse"):
         parser.error(
             "--root selects diagram files and cannot be used with --stdin or parse"
         )
     if args.stdin is not None:
+        if args.jobs is not None:
+            parser.error(
+                "--stdin reads one file. Use -j/--jobs with a source directory."
+            )
         if (
             args.command
             or args.diagrams_only
@@ -209,6 +237,14 @@ def _init(args):
     path = Path(args.config or "c2puml.yaml")
     if path.suffix.lower() not in (".yaml", ".yml", ".json"):
         raise ValueError("Choose a .yaml, .yml or .json file for init")
+    for folder in args.source or ():
+        try:
+            source_directory(folder)
+        except ValueError as exc:
+            raise ValueError(
+                f"{exc}. Use -s for an existing directory and --root for a file "
+                "(for example, c2puml init -s . --root api.h)."
+            ) from exc
     base = Path.cwd() if path.suffix.lower() == ".json" else path.parent
     output = _relative(args.output or "output", base)
     settings = {
@@ -239,6 +275,20 @@ def _init(args):
     template = Path(args.template) if args.template else None
     if template:
         settings["render"]["template"] = _relative(template, path.parent)
+    # Preflight the starter files together before creating either parent.
+    starters = [path, template] if template else [path]
+    planned = {item.resolve() for item in starters}
+    if len(planned) != len(starters):
+        raise ValueError("Configuration and template must use different paths")
+    models = (Config.model_output_path, Config.model_transformed_output_path)
+    for view in (settings, *settings["profiles"].values()):
+        destination = base / view["output_dir"]
+        validate_destinations(destination, models, planned)
+        planned.update((destination / name).resolve() for name in models)
+    for item in starters:
+        if os.path.lexists(item):
+            raise FileExistsError(f"File already exists: {item}")
+        output_directory(item.parent, planned)
     text = (
         json.dumps(settings, indent=2) + "\n"
         if path.suffix.lower() == ".json"
@@ -300,6 +350,17 @@ def _report_check(result: Result, output: str, *, compare: bool, as_json: bool) 
     return int(bool(outdated))
 
 
+def _write_diagram(text: str) -> None:
+    """Keep redirected PlantUML byte-identical to the UTF-8 file writer."""
+    stream = sys.stdout
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None or stream.isatty():
+        stream.write(text)
+    else:
+        stream.flush()
+        buffer.write(text.encode("utf-8"))
+
+
 def _run(args):
     if args.command == "init":
         return _init(args)
@@ -339,21 +400,32 @@ def _run(args):
     )
     config = project.config
     if args.stdin is not None:
-        sys.stdout.write(convert(sys.stdin.read(), filename=args.stdin, config=config))
+        buffer = getattr(sys.stdin, "buffer", None)
+        source = sys.stdin.read() if buffer is None else decode_source(buffer.read())
+        _write_diagram(convert(source, filename=args.stdin, config=config))
         return
     if args.print_config:
         settings = config.to_dict()
         settings["render"] = vars(RenderOptions.load(config.render))
         print(json.dumps(settings, indent=2, ensure_ascii=False))
         return
+    if args.command in ("transform", "generate") and args.source:
+        for folder in config.source_folders:
+            try:
+                source_directory(folder)
+            except ValueError as exc:
+                raise ValueError(
+                    f"{exc}. Omit --source to use the saved model offline."
+                ) from exc
     result = project.run(
         args.command or "build",
         write=not args.stdout and args.command != "check",
         diagrams_only=args.diagrams_only,
+        check_writable=not args.up_to_date,
     )
     diagrams = result.diagrams
     if args.stdout:
-        sys.stdout.write(result.single())
+        _write_diagram(result.single())
     elif args.command == "check":
         return _report_check(
             result, config.output_dir, compare=args.up_to_date, as_json=args.json

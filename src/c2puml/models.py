@@ -10,8 +10,22 @@ from itertools import chain
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from .outputs import write_model
 from .references import TypeIndex
 from .utils import unique_mapping
+
+
+def _raw_digest(source: bytes | Path) -> str:
+    """Load hashing support only for paired snapshots. Reuse staged bytes."""
+    from hashlib import sha256
+
+    if isinstance(source, bytes):
+        return sha256(source).hexdigest()
+    digest = sha256()
+    with source.open("rb") as stream:
+        while block := stream.read(128 * 1024):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def _text(value, label):
@@ -77,6 +91,7 @@ class Struct(_Named):
     methods: list[Function] = field(default_factory=list)
     tag_name: str = ""
     uses: list[str] = field(default_factory=list)
+    is_anonymous_typedef: bool = False
 
 
 @dataclass
@@ -88,6 +103,7 @@ class EnumValue(_Named):
 class Enum(_Named):
     values: list[EnumValue] = field(default_factory=list)
     tag_name: str = ""
+    is_anonymous_typedef: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -99,6 +115,7 @@ class Union(_Named):
     fields: list[Field] = field(default_factory=list)
     tag_name: str = ""
     uses: list[str] = field(default_factory=list)
+    is_anonymous_typedef: bool = False
 
 
 @dataclass
@@ -166,6 +183,9 @@ def _named_types(values, model, path):
         if model is Alias:
             fields["original_type"] = entry.get("original_type", "")
         else:
+            fields["is_anonymous_typedef"] = entry.get("is_anonymous_typedef", False)
+            if type(fields["is_anonymous_typedef"]) is not bool:
+                raise ValueError(f"{location}.is_anonymous_typedef must be a boolean")
             fields["tag_name"] = entry.get("tag_name", "")
             if not isinstance(fields["tag_name"], str):
                 raise ValueError(f"{location}.tag_name must be a string")
@@ -204,10 +224,29 @@ class FileModel:
     placeholder_headers: set[str] = field(default_factory=set)
     include_relations_resolved: bool = False
     relative_path: str = ""
+    include_order: list[str] = field(default_factory=list)
 
     def __post_init__(self):
+        # Transient parser evidence, outside the saved model fields.
+        self._possible_handlers: dict[int, tuple[int, str]] = {}
+        self._function_types: dict[str, Function | str] = {}
+        self._quoted_includes: dict[str, int] | None = None
         if not self.name:
             self.name = PureWindowsPath(self.file_path).name
+
+    def _qualify_tag(self, kind: str, name: str) -> None:
+        """Keep the ordinary identifier free for a distinct typedef."""
+        records = getattr(self, kind + "s")
+        qualified = f"{kind} {name}"
+        if qualified in records:
+            raise ValueError(f"{self.name}: cannot overwrite existing {qualified!r}")
+        record = records.pop(name)
+        record.tag_name = name
+        record.name = qualified
+        records[record.name] = record
+        children = self.anonymous_relationships
+        if name in children:
+            children[record.name] = children.pop(name)
 
     def to_dict(self) -> dict:
         """Return a detached copy in the same form as the saved JSON."""
@@ -227,6 +266,7 @@ class FileModel:
         if isinstance(data.get("macros"), dict):
             result["macros"] = list(data["macros"])
         for key, model in (
+            ("include_order", str),
             ("macros", str),
             ("globals", Field),
             ("functions", Function),
@@ -254,6 +294,8 @@ def _encode_record(record: Any) -> dict:
     names = _field_names(record.__class__)
     data = {name: getattr(record, name) for name in names}
     if isinstance(record, FileModel):
+        if not record.include_order:
+            del data["include_order"]
         data["includes"] = sorted(record.includes)
         data["placeholder_headers"] = sorted(record.placeholder_headers)
         data["include_relations"] = sorted(
@@ -268,9 +310,13 @@ def _encode_record(record: Any) -> dict:
             if len(data[key]) > 1:
                 data[key] = dict(sorted(data[key].items()))
     elif isinstance(record, ProjectModel):
+        if record.raw_sha256 is None:
+            del data["raw_sha256"]
         data["files"] = dict(sorted(record.files.items()))
     elif isinstance(record, (Struct, Union, Alias)):
         data["uses"] = sorted(record.uses)
+    if isinstance(record, (Struct, Union, Enum)) and not record.is_anonymous_typedef:
+        del data["is_anonymous_typedef"]
     return data
 
 
@@ -289,6 +335,7 @@ class ProjectModel:
     project_name: str
     source_folder: str
     files: dict[str, FileModel] = field(default_factory=dict)
+    raw_sha256: str | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
         _text(self.project_name, "Project name")
@@ -299,11 +346,18 @@ class ProjectModel:
         return _dumps(self, indent).encode("utf-8")
 
     def save(self, file_path: str | Path, *, indent: int | None = None) -> None:
-        Path(file_path).write_bytes(self.to_bytes(indent=indent))
+        write_model(Path(file_path), self.to_bytes(indent=indent))
 
     @classmethod
     def from_dict(cls, data: dict) -> ProjectModel:
         _object(data, "model")
+        digest = data.get("raw_sha256")
+        if "raw_sha256" in data and (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or any(c not in "0123456789abcdef" for c in digest)
+        ):
+            raise ValueError("Invalid raw_sha256 in transformed model")
         files = {}
         for path, file_data in _object(data.get("files", {}), "files").items():
             try:
@@ -318,17 +372,27 @@ class ProjectModel:
             project_name=data.get("project_name", "Unknown"),
             source_folder=data.get("source_folder", data.get("project_root", "")),
             files=files,
+            raw_sha256=digest,
         )
 
     @classmethod
-    def load(cls, file_path: str | Path) -> ProjectModel:
+    def load(cls, file_path: str | Path, *, as_raw: bool = False) -> ProjectModel:
+        """Load a snapshot. For transformation, fingerprint exactly the bytes parsed."""
         try:
-            return cls.from_dict(
-                json.loads(
-                    Path(file_path).read_text(encoding="utf-8-sig"),
-                    object_pairs_hook=unique_mapping,
-                )
-            )
+            path = Path(file_path)
+            if as_raw:
+                content = path.read_bytes()
+                digest = _raw_digest(content)
+                text = content.decode("utf-8-sig")
+                del content
+            else:
+                text = path.read_text(encoding="utf-8-sig")
+            data = json.loads(text, object_pairs_hook=unique_mapping)
+            del text
+            model = cls.from_dict(data)
+            if as_raw:
+                model.raw_sha256 = digest
+            return model
         except (OSError, ValueError, RecursionError) as exc:
             raise ValueError(f"Failed to load model from {file_path}: {exc}") from exc
 

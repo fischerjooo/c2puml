@@ -88,22 +88,111 @@ _PROTECTED = (
     rf"|(?P<STRING>(?:u8|[LuU])?{STRING}?)"
     rf"|(?P<CHAR_LITERAL>(?:u8|[LuU])?{CHARACTER}?)"
 )
+CODE_WORDS = re.compile(_PROTECTED + rf"|\b\w+(?:(?:{SPLICE})+\w+)*")
+
+# A simple wrapped return followed by a function name. Look ahead across
+# whitespace without consuming newlines or moving the function name.
+WRAPPED_RETURN = re.compile(
+    _PROTECTED + r"|(?<!\\\n)^[ \t]*(?P<wrapper>[A-Za-z_]\w*)[ \t]*"
+    r"\((?P<result>[ \t]*[A-Za-z_]\w*(?:[ \t]+[A-Za-z_]\w*)*[ \t*]*)\)"
+    r"(?=\s*[A-Za-z_]\w*\s*\()",
+    re.MULTILINE,
+)
+
+# C permits %: in place of #, even across physical line splices.
+_DIGRAPH = rf"%(?:{SPLICE})*:"
+_HASH = rf"(?:#|{_DIGRAPH})"
+
+
+def has_directive_marker(source: str) -> bool:
+    # Expanded sources can still contain hashes in format strings. A
+    # directive can only follow whitespace, a line boundary or a comment.
+    # Leave possible comment endings, splices and digraphs to the scanner.
+    pos = source.find("#")
+    while pos >= 0:
+        before = pos - 1
+        while before >= 0 and source[before] != "\n" and source[before].isspace():
+            before -= 1
+        if before < 0 or source[before] in "\n/":
+            return True
+        pos = source.find("#", pos + 1)
+    return "%:" in source or "%\\" in source
+
+
 # Consume complete runs of ordinary lines in bounded chunks. A slash, quote,
-# splice or hash always returns control to the lexical scanner.
+# splice, percent or hash always returns control to the lexical scanner.
+# Start each alternative with a literal so the regex engine can skip ordinary
+# text. The first character identifies the marker, including both comment forms.
 _MARKERS = re.compile(
-    r"""(?=[/"'\\#\n])(?:"""
-    + _PROTECTED
-    + rf"|(?P<SPLICE>{SPLICE})|(?P<HASH>#)"
-    + r"""|(?P<EOL>\n(?:[^/"'\\#\n]{0,256}\n){0,128}))"""
+    rf"{COMMENT}|{STRING}?|{CHARACTER}?"
+    rf"|{SPLICE}|#|{_DIGRAPH}"
+    r"""|\n(?:[^/"'\\#%\n]{0,256}\n){0,128}"""
 )
 _SPLICE = re.compile(SPLICE)
 _COMMAND = re.compile(r"#(?:\s|/\n*\*(?:[^*]|\*(?!\n*/))*\*\n*/)*([a-zA-Z_](?:\n*\w)*)")
 _KINDS = {"define": TokenType.DEFINE, "include": TokenType.INCLUDE}
 
 
+class SourceError(ValueError):
+    """A source diagnostic with its own file and line context."""
+
+
+def _physical_line(source: str, offset: int) -> int:
+    """Map an offset in joined text back to the original source line."""
+    for splice in _SPLICE.finditer(source):
+        if splice.start() > offset:
+            break
+        offset += splice.end() - splice.start()
+    return source.count("\n", 0, offset) + 1
+
+
+# Match complete tokens first. C23 number separators are not character quotes.
+_TOKEN_CHECK = re.compile(
+    r'\b(?:u8|[LuU])?R"(?P<delimiter>[^\s()\\]{0,16})\([\s\S]*?\)(?P=delimiter)"|'
+    r"(?P<conflict>(?m:^<{7,}(?=\s|$)))|"
+    rf"""{COMMENT}|{STRING}|{CHARACTER}|\b[0-9][\w.']*|(?P<opening>["'])"""
+    # Skip ordinary runs without retrying every alternative at each character.
+    # Stop at every possible token start, including raw string prefixes.
+    r"""|[^uULR</0-9"']{2,}"""
+)
+
+
+def check_source_tokens(source: str, filename: str) -> None:
+    """Locate unmatched quotes and conflict markers outside complete tokens."""
+    joined = _SPLICE.sub("", source) if "\\" in source else source
+    for match in _TOKEN_CHECK.finditer(joined):
+        if match.lastgroup == "conflict":
+            line = _physical_line(source, match.start())
+            raise SourceError(f"{filename}: line {line}: unresolved merge conflict")
+        if match.lastgroup == "opening":
+            kind = "string" if match[0] == '"' else "character"
+            line = _physical_line(source, match.start())
+            raise SourceError(f"{filename}: line {line}: unterminated {kind} literal")
+
+
+def check_block_comments(source: str, filename: str) -> None:
+    """Reject a comment reaching EOF before it can hide declarations."""
+    # Only a final opener can be unmatched. Allow overlap (/*/) and
+    # delimiters joined across physical lines before consulting the lexer.
+    if "/\\" not in source and source.find("/*", max(0, source.rfind("*/") - 1)) < 0:
+        return
+    # C joins physical lines before recognizing escapes inside literals.
+    joined = _SPLICE.sub("", source) if "\\" in source else source
+    for match in _MARKERS.finditer(joined):
+        if match.end() == len(joined) and joined[match.start()] == "/":
+            text = match[0]
+            if text.startswith("/*") and not text[2:].endswith("*/"):
+                line = _physical_line(source, match.start())
+                raise SourceError(
+                    f"{filename}: line {line}: unterminated block comment"
+                )
+
+
 def _directive_token(text: str, line: int, column: int) -> Token:
     # Preserve line breaks in displayed macros. Evaluation removes splices.
     value = _SPLICE.sub("\n", text) if "\\" in text else text
+    if value.startswith("%"):
+        value = "#" + value[value.index(":") + 1 :]
     command = _COMMAND.match(value)
     kind = TokenType.PREPROCESSOR
     if command:
@@ -114,18 +203,25 @@ def _directive_token(text: str, line: int, column: int) -> Token:
     return Token(kind, value, line, column)
 
 
+def normalize_splice_spaces(source: str) -> str:
+    """Accept GCC's spaces and tabs after a continuation without losing lines."""
+    if "\\ " in source or "\\\t" in source:
+        return re.sub(r"\\[ \t]+(?=\n)", r"\\", source)
+    return source
+
+
 def source_regions(source: str) -> list[Token]:
     """Separate logical directive lines, keeping all other C in opaque spans."""
+    source = normalize_splice_spaces(source)
     regions = []
     pos = start = 0
     line = first = 1
     leading = True
-    last_hash = source.rfind("#")
+    last_hash = max(source.rfind("#"), source.rfind("%:"), source.rfind("%\\"))
     directive = None
     for match in _MARKERS.finditer(source):
-        if leading and source[pos : match.start()].strip():
-            leading = False
-        if match.lastgroup == "EOL":
+        marker = source[match.start()]
+        if marker == "\n":
             if directive is not None:
                 regions.append(
                     _directive_token(source[directive : match.start()], first, 0)
@@ -137,8 +233,10 @@ def source_regions(source: str) -> list[Token]:
             if match.start() > last_hash:
                 break
             leading = True
-        elif match.lastgroup not in ("COMMENT", "SPLICE"):
-            if leading and match.lastgroup == "HASH":
+        elif leading and source[pos : match.start()].strip():
+            leading = False
+        elif marker not in "/\\":
+            if leading and marker in "#%":
                 directive = match.start()
                 if start < directive:
                     regions.append(
@@ -174,7 +272,7 @@ def _mask_bodies(source: str) -> str:
         left, right = body.start_byte + 1, body.end_byte - 1
         content = data[left:right].decode()
         # A local #define can still affect declarations after this function.
-        if "#" in content and any(
+        if has_directive_marker(content) and any(
             t.type is not TokenType.CODE for t in source_regions(content)
         ):
             continue
@@ -231,7 +329,7 @@ class CTokenizer:
     _scanner = re.compile(
         _PROTECTED + r"|(?P<WHITESPACE>[ \t\f\v]+|\\\n)"
         r"|(?P<NEWLINE>\n)"
-        r"|(?P<PREPROCESSOR>\#[ \t]*[a-zA-Z_]\w*(?:[^\n]*\\[ \t]*\n)*[^\n]*)"
+        rf"|(?P<PREPROCESSOR>{_HASH}[ \t]*[a-zA-Z_]\w*(?:[^\n]*\\[ \t]*\n)*[^\n]*)"
         r"|(?P<IDENTIFIER>[a-zA-Z_]\w*)"
         r"|(?P<NUMBER>0[xX][\da-fA-F]+[uUlL]*|0[bB][01]+[uUlL]*|"
         r"(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[uUlLfF]*)"

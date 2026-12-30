@@ -69,6 +69,18 @@ def test_memory_filters_duplicates_and_single_result():
         Project(config).render_sources({"a.h": ""})
 
 
+@pytest.mark.parametrize(
+    "encoding", ["utf-8", "utf-8-sig", "cp1252", "utf-16", "utf-32"]
+)
+def test_stdin_decodes_source_bytes(encoding, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    source = "// café\n" + HEADER
+    stream = io.TextIOWrapper(io.BytesIO(source.encode(encoding)), encoding="ascii")
+    monkeypatch.setattr("sys.stdin", stream)
+    assert main(["--stdin", "sensor.h"]) == 0
+    assert capsys.readouterr().out == convert(source, filename="sensor.h")
+
+
 def test_stdin_profile_and_error_stream(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     Path("c2puml.yaml").write_text("profiles: {api: {render: {header: 'title API'}}}")
@@ -128,3 +140,70 @@ def test_public_api_reports_invalid_inputs():
         Project.load().render_sources("int x;")
     with pytest.raises(TypeError, match="filenames"):
         Project.load().render_sources({Path("app.c"): "int x;"})
+
+
+def test_explicit_macro_include_matches_literal_diagram():
+    sources = {
+        "app.c": '#define DRIVER "driver.h"\n#if FEATURE\n#include DRIVER\n#endif\nvoid run(void) {}',
+        "driver.h": "void Driver_Start(void);",
+    }
+    project = Project.load(defines={"FEATURE": 1})
+    result = project.render_sources(sources)
+    assert result.model.files["app.c"].includes == {"driver.h"}
+    assert "APP --> HEADER_DRIVER" in result.single()
+    sources["app.c"] = sources["app.c"].replace(
+        "#include DRIVER", '#include "driver.h"'
+    )
+    assert project.render_sources(sources).single() == result.single()
+
+
+@pytest.mark.parametrize("encoding", ["ascii", "cp1252", "utf-8"])
+def test_redirected_diagrams_match_files_byte_for_byte(tmp_path, monkeypatch, encoding):
+    monkeypatch.chdir(tmp_path)
+    source = '#define LABEL "café"\nint read(void) { return 1; }\n'
+    Path("api.c").write_bytes(source.encode())
+    project = Project.load(sources=".", output="out")
+    result = project.run(write=True)
+    expected = Path("out/api.puml").read_bytes()
+    assert b"caf\xc3\xa9" in expected
+    assert (
+        expected
+        == result.single().encode()
+        == convert(source, filename="api.c").encode()
+    )
+    for args in (
+        ["--stdin", "api.c"],
+        ["-s", ".", "--stdout"],
+        ["generate", "-o", "out", "--stdout"],
+    ):
+        stdout = io.TextIOWrapper(io.BytesIO(), encoding=encoding, newline="\r\n")
+        monkeypatch.setattr("sys.stdout", stdout)
+        monkeypatch.setattr("sys.stdin", io.StringIO(source))
+        assert main(args) == 0
+        stdout.flush()
+        assert stdout.buffer.getvalue() == expected
+
+
+def test_text_only_stdout_still_receives_diagrams(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    stdout = io.StringIO()
+    monkeypatch.setattr("sys.stdout", stdout)
+    monkeypatch.setattr("sys.stdin", io.StringIO(HEADER))
+    assert main(["--stdin", "sensor.h"]) == 0
+    assert stdout.getvalue() == convert(HEADER, filename="sensor.h")
+
+
+def test_nul_in_decoded_source_reports_physical_line():
+    source = "// café\r\nint read\0ing(void);"
+    with pytest.raises(ValueError, match="sensor.h: line 2: NUL.*UTF-8"):
+        Project.load(roots="sensor.h").render_sources({"sensor.h": source})
+    assert "read()" in convert(r"char read(void) { return '\0'; }")
+
+
+def test_stdin_rejects_unmarked_utf16_without_partial_output(monkeypatch, capsys):
+    data = HEADER.encode("utf-16-le")
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(data)))
+    assert main(["--stdin", "sensor.h"]) == 1
+    captured = capsys.readouterr()
+    assert "sensor.h: line 1: NUL" in captured.err
+    assert not captured.out

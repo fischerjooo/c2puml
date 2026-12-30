@@ -419,3 +419,137 @@ def test_dotted_filenames_let_plantuml_infer_distinct_output_names(project):
     output = project / "output"
     assert (output / "main.puml").read_text().splitlines()[0] == "@startuml main"
     assert (output / "main.test.puml").read_text().splitlines()[0] == "@startuml"
+
+
+def test_source_global_definitions_preserve_the_model_and_initializer():
+    from c2puml import Project
+
+    sources = {
+        "api.h": "extern int ready; extern int remote;",
+        "main.c": """#include "api.h"
+extern int ready;
+int ready;
+int ready = 1;
+int ready;
+extern int remote;
+static int ticks;
+static int ticks;
+int read_remote(void) { return remote; }
+""",
+    }
+    project = Project.load()
+    result = project.render_sources(sources)
+    assert len(result.model.files["main.c"].globals) == 7
+    text = result.single()
+    assert text.count("+ int ready") == text.count("- static int ticks") == 1
+    assert text.count("extern int remote") == text.count("extern int ready") == 1
+    project.config.render["format"] = {"global": "{{ item.name }}={{ item.value }}"}
+    assert "ready=1" in project.render_sources(sources).single()
+
+
+def test_source_globals_distinguish_storage_from_bounds_and_variants():
+    from c2puml import Project
+
+    sources = {
+        "api.h": "extern void (*process)(int data[static 4]);",
+        "main.c": """#include "api.h"
+void (*process)(int data[static 4]);
+int count;
+extern int count = 2;
+int flags[sizeof("extern")];
+#if FAST
+unsigned mode;
+#endif
+#if !FAST
+int mode;
+#endif
+""",
+    }
+    text = Project.load().render_sources(sources).single()
+    assert "+ void (*process)" in text
+    assert text.count("count") == 1 and "extern int count" in text
+    assert "flags" in text
+    assert "unsigned mode" in text and "int mode" in text
+
+
+def test_header_displays_each_full_signature_once():
+    from c2puml import Project
+
+    files = {
+        "driver.h": """static inline unsigned status(unsigned reg);
+            static inline unsigned status(unsigned reg) { return reg & 1u; }
+            extern int poll(void);
+            int poll(void);""",
+        "bus.c": '#include "driver.h"\nint poll(void) { return status(1); }',
+    }
+    project = Project.load()
+    result = project.render_sources(files)
+    assert len(result.model.files["driver.h"].functions) == 4
+    assert result.single().count("+ static inline unsigned status(") == 1
+    assert result.single().count("+ int poll()") == 2  # Header and source
+    project.config.render = {"format": {"function": "custom"}}
+    assert project.render_sources(files).single().count("custom") == 5
+
+
+def test_static_header_declarations_do_not_publish_unrelated_definitions():
+    from c2puml import Project
+
+    files = {
+        "private.h": "static unsigned reset(void); static unsigned count;",
+        "bridge.h": '#include "private.h"\nextern unsigned reset(void); extern unsigned count;',
+        "sensor.c": '#include "bridge.h"\nunsigned reset(void){return ++count;}',
+        "app.c": "unsigned count; unsigned reset(unsigned value){return value;}",
+    }
+    project = Project.load(roots=["app.c"])
+    text = project.render_sources(files).single()
+    assert "- unsigned count" in text and "- unsigned reset(" in text
+    files["api.h"] = "extern unsigned count; extern unsigned reset(unsigned input);"
+    text = project.render_sources(files).single()
+    assert "+ unsigned count" in text and "+ unsigned reset(" in text
+    sensor = Project.load(roots=["sensor.c"])
+    sensor.config.include_depth = 0
+    assert "- unsigned reset()" in sensor.render_sources(files).single()
+
+
+def test_visible_static_prototype_wins_even_with_identical_external_signature():
+    from c2puml import Project
+
+    files = {
+        "api.h": "int run(int input);",
+        "main.c": "static int run(int); int run(int x){return x;}",
+    }
+    project = Project.load()
+    assert "- int run(" in project.render_sources(files).single()
+    files["main.c"] = "int run(int x){return x;}"
+    assert "+ int run(" in project.render_sources(files).single()
+
+
+def test_header_exports_depend_on_all_consumers_of_the_declaration():
+    from c2puml import Project
+
+    files = {
+        "child.h": "extern unsigned reset(void); extern unsigned count;",
+        "parent.h": 'static unsigned reset(void); static unsigned count;\n#include "child.h"',
+        "sensor.c": '#include "parent.h"\nunsigned reset(void){return ++count;}',
+        "app.c": "unsigned count; unsigned reset(void){return count;}",
+        "other.c": "int unrelated(void){return 1;}",
+    }
+    project = Project.load(roots=["app.c"])
+    text = project.render_sources(files).single()
+    assert "- unsigned reset()" in text and "- unsigned count" in text
+
+    files["private.h"] = "static unsigned reset(void); static unsigned count;"
+    files["parent.h"] = '#include "private.h"\n#include "child.h"'
+    assert project.render_sources(files).single() == text
+
+    files["client.c"] = '#include "child.h"\nunsigned next(void){return reset()+count;}'
+    text = project.render_sources(files).single()
+    assert "+ unsigned reset()" in text and "+ unsigned count" in text
+    assert (
+        "- unsigned reset()"
+        in Project.load(roots=["sensor.c"]).render_sources(files).single()
+    )
+
+    del files["client.c"]
+    files["api.h"] = '#include "child.h"'
+    assert project.render_sources(files).single() == text

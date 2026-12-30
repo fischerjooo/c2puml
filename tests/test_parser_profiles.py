@@ -70,6 +70,14 @@ int selected;
     assert [f.name for f in explicit.functions] == ["release"]
 
 
+@pytest.mark.parametrize(
+    "prefix", [" \t", "/* config */ ", "\\\n  ", "/* split *\\\n/"]
+)
+def test_literal_hashes_do_not_hide_later_directives(prefix):
+    source = 'const char *fmt = "item # %d";\n' + prefix + '#include "api.h"\n'
+    assert CParser().parse_source(source, defines={}).includes == {"api.h"}
+
+
 def test_adjacent_directives_preserve_lines_without_empty_code_spans():
     source = "".join(f"#define ID{i} {i}\n" for i in range(500))
     assert all(region.type is TokenType.DEFINE for region in source_regions(source))
@@ -111,3 +119,38 @@ def test_declarator_normalization_never_rewrites_quoted_bounds():
     assert literal in model.aliases["Label"].original_type
     assert literal in model.globals[0].type
     assert literal in model.functions[0].parameters[0].type
+
+
+@pytest.mark.parametrize("defines", [None, {}])
+def test_active_undef_disables_bare_feature_until_redefined(defines):
+    parser = CParser()
+    model = parser.parse_source(
+        """\
+#define TRACE 1
+#undef TRACE
+#if TRACE
+#include "debug.h"
+int debug(void);
+#else
+#include "release.h"
+int release(void);
+#endif
+#define TRACE 1
+#if 0
+#undef TRACE
+#endif
+#if TRACE
+int restored(void);
+#endif
+#undef EXTRA
+#if 0
+#elif EXTRA
+int wrong(void);
+#endif
+""",
+        defines=defines,
+    )
+    assert model.includes == {"release.h"}
+    assert [f.name for f in model.functions] == ["release", "restored"]
+    other = parser.parse_source("#if EXTRA\nint extra;\n#endif", defines=defines)
+    assert bool(other.globals) == (defines is None)

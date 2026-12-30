@@ -7,15 +7,16 @@ import re
 from ..literals import CHARACTER as CHARACTER
 from ..literals import LITERAL as LITERAL
 from ..literals import LITERALS, sub_unquoted
+from ..literals import SPLICE as SPLICE
 from ..literals import STRING as STRING
 
 # C joins continued lines before recognizing comments. Delimiters can straddle
 # those joins, but the directive scanner still needs the original line numbers.
-SPLICE = r"\\[ \t]*\n"
 _GAP = rf"(?:{SPLICE})*"
+# Skip directly to the first possible closing star, then allow spliced ends.
 COMMENT = (
     rf"/{_GAP}/(?:[^\n]*{SPLICE})*[^\n]*"
-    rf"|/{_GAP}\*[\s\S]*?(?:\*{_GAP}/|\Z)"
+    rf"|/{_GAP}\*[^*]*(?s:.*?)(?:\*{_GAP}/|\Z)"
 )
 
 _WHITESPACE = re.compile(r"\s+")
@@ -83,3 +84,18 @@ def normalize_type_and_name_for_arrays(base_type: str, name: str) -> tuple[str, 
         if split:
             return join_type_with_dims(split[1], [split[3]]), split[2]
     return base_type, name
+
+
+_COMMENT = r"/\*(?:[^*]|\*(?!/))*\*/"
+_DEFINE = re.compile(
+    rf"\s*#\s*define(?:\s|{_COMMENT})+(?P<name>[A-Za-z_]\w*)"
+    rf"(?P<params>\((?:[^/)]|{_COMMENT})*\))?"
+)
+
+
+def macro_definition(text: str) -> tuple[str, re.Match[str] | None]:
+    """Match the logical directive, including names split across physical lines."""
+    # The scanner preserves physical line breaks after removing backslashes.
+    # They must not become separate PlantUML commands or split a C identifier.
+    line = "".join(text.splitlines())
+    return line, _DEFINE.match(line)
